@@ -114,8 +114,10 @@ export const es = {
     empty: "Aún no has agregado ejercicios",
     emptyHint: "Agrega ejercicios para armar esta rutina",
     loadError: "Error al cargar los ejercicios",
-    editExercise: "Editar {name}",
+    setsCount: { one: "{count} serie", other: "{count} series" },
+    editHint: "Toca para editar las series",
     deleteExercise: "Eliminar {name}",
+    deleteExerciseButton: "Eliminar ejercicio",
     deleteExerciseHint: "Elimina este ejercicio de la rutina",
     deleteConfirmTitle: "Eliminar ejercicio",
     deleteConfirmMessage: '¿Eliminar "{name}" de la rutina?',
@@ -128,8 +130,9 @@ export const es = {
       exerciseRemoved: "Ejercicio eliminado",
     },
     reorder: {
-      hint: "Mantén presionado un ejercicio y arrástralo para cambiar el orden",
-      a11yHint: "Usa las acciones Mover arriba o Mover abajo para cambiar el orden",
+      hint: "Arrastra el asa de un ejercicio para cambiar el orden",
+      a11yHint:
+        "Toca para editar las series. Usa las acciones Mover arriba o Mover abajo para cambiar el orden",
       rowA11y: "{name}, ejercicio {n} de {total}",
       moveUp: "Mover arriba",
       moveDown: "Mover abajo",
