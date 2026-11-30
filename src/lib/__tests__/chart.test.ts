@@ -1,4 +1,11 @@
-import { barLayout, linePath, linearScale, nearestIndex, niceTicks } from "../chart";
+import {
+  barLayout,
+  linePath,
+  linearScale,
+  nearestIndex,
+  niceTicks,
+  roundedTopBar,
+} from "../chart";
 
 describe("linearScale", () => {
   it("maps both ends of the domain to both ends of the range", () => {
@@ -85,6 +92,27 @@ describe("nearestIndex", () => {
 
   it("is -1 when there is nothing to find", () => {
     expect(nearestIndex([], 10)).toBe(-1);
+  });
+});
+
+describe("roundedTopBar", () => {
+  it("draws a bar with rounded top corners and a square base on the baseline", () => {
+    expect(roundedTopBar(10, 100, 24, 50, 4)).toBe(
+      "M 10 100 V 54 A 4 4 0 0 1 14 50 H 30 A 4 4 0 0 1 34 54 V 100 Z"
+    );
+  });
+
+  it("rounds no more than the bar allows, so a short bar stays a bar", () => {
+    expect(roundedTopBar(10, 100, 24, 2, 4)).toBe(
+      "M 10 100 V 100 A 2 2 0 0 1 12 98 H 32 A 2 2 0 0 1 34 100 V 100 Z"
+    );
+    expect(roundedTopBar(10, 100, 6, 50, 4)).toBe(
+      "M 10 100 V 53 A 3 3 0 0 1 13 50 H 13 A 3 3 0 0 1 16 53 V 100 Z"
+    );
+  });
+
+  it("is empty for a bar with no height", () => {
+    expect(roundedTopBar(10, 100, 24, 0, 4)).toBe("");
   });
 });
 

@@ -50,6 +50,33 @@ export function linePath(points: Point[]): string {
     .join(" ");
 }
 
+/**
+ * A bar standing on `baseline` with rounded top corners and a square base, as an
+ * SVG path. The rounding is limited to what the bar can hold, so a short or thin
+ * bar stays a bar; a bar with no height has no path.
+ */
+export function roundedTopBar(
+  x: number,
+  baseline: number,
+  width: number,
+  height: number,
+  radius: number
+): string {
+  if (height <= 0) return "";
+  const r = Math.min(radius, width / 2, height);
+  const top = baseline - height;
+  const right = x + width;
+  return [
+    `M ${round2(x)} ${round2(baseline)}`,
+    `V ${round2(top + r)}`,
+    `A ${round2(r)} ${round2(r)} 0 0 1 ${round2(x + r)} ${round2(top)}`,
+    `H ${round2(right - r)}`,
+    `A ${round2(r)} ${round2(r)} 0 0 1 ${round2(right)} ${round2(top + r)}`,
+    `V ${round2(baseline)}`,
+    "Z",
+  ].join(" ");
+}
+
 /** Index of the position closest to x (the earlier one on a tie); -1 when there are none. */
 export function nearestIndex(xs: number[], x: number): number {
   let nearest = -1;
