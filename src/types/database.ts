@@ -643,6 +643,11 @@ isOneToOne: false
               "color": string,"id": string,"name": string,"quantity": number,"split_id": string,"split_name": string,"tags": (string)[]
             }[]
                            },
+"get_progress_sessions":
+{ Args: { "p_language"?: string }; Returns: {
+              "finished_at": string,"gymbro_exercise_id": string,"muscle_group": string,"name": string,"routine_id": string,"sets": Json,"started_at": string,"workout_id": string
+            }[]
+                           },
 "get_routine_exercises":
 { Args: { "p_language"?: string,"p_routine_id": string }; Returns: {
               "gymbro_exercise_id": string,"id": string,"image": string,"muscle_group": string,"name": string,"position": number,"sets": Json

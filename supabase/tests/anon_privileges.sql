@@ -25,7 +25,8 @@ begin
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and p.proname in ('add_routine_exercises', 'delete_routine', 'delete_routine_exercise',
-                       'replace_routine_exercise_sets', 'get_routine_exercises', 'get_workout_exercises')
+                       'replace_routine_exercise_sets', 'get_routine_exercises', 'get_workout_exercises',
+                       'get_progress_sessions')
      and not has_function_privilege('authenticated', p.oid, 'execute');
   perform pg_temp.assert_eq('app functions closed to signed-in users', coalesce(v_closed, 'none'), 'none');
 
@@ -50,7 +51,8 @@ begin
     'select count(*) from public.add_routine_exercises(gen_random_uuid(), array[gen_random_uuid()])',
     'select count(*) from public.replace_routine_exercise_sets(gen_random_uuid(), ''[{"min_reps":1,"max_reps":2}]''::jsonb)',
     'select count(*) from public.get_routine_exercises(gen_random_uuid(), ''en'')',
-    'select count(*) from public.get_workout_exercises(gen_random_uuid(), ''en'')'
+    'select count(*) from public.get_workout_exercises(gen_random_uuid(), ''en'')',
+    'select count(*) from public.get_progress_sessions(''en'')'
   ] loop
     perform pg_temp.expect_error(null, v_function, 'permission denied');
   end loop;

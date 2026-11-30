@@ -4,7 +4,7 @@ Supabase (Postgres 17). El esquema vive en el repo, se levanta en tu equipo con 
 
 ## Cómo habla la app con la base
 
-- **Casi todo va por funciones RPC** (`supabase.rpc("get_routines", …)`): son funciones `SECURITY DEFINER` que validan quién llama (`auth.uid()`) y devuelven solo lo permitido. La app usa 35: crear y mover rutinas, empezar y terminar entrenamientos, solicitudes de gymbros, catálogo, etc. La lista exacta está en `src/hooks/api/*/queries.ts`.
+- **Casi todo va por funciones RPC** (`supabase.rpc("get_routines", …)`): validan quién llama (`auth.uid()`) y devuelven solo lo permitido. La app usa 36: crear y mover rutinas, empezar y terminar entrenamientos, solicitudes de gymbros, progreso, catálogo, etc. Las que necesitan saltarse RLS (gymbros y perfiles o rutinas de otras personas, importar una rutina, empezar y terminar un entreno) son `SECURITY DEFINER`; las demás son `SECURITY INVOKER` y dejan que las políticas de RLS decidan, como `get_workout_exercises` y `get_progress_sessions`. La lista exacta está en `src/hooks/api/*/queries.ts`.
 - **Algunas tablas se leen y escriben directo**, protegidas por RLS: `custom_users` (tu perfil), `friendships` (cancelar una solicitud y contar las pendientes), `workouts` y `workout_sets` (entrenamiento en curso), más el bucket de Storage `avatars` y Supabase Auth.
 - **Nadie llama a las tablas del catálogo ni a las de entrenadores** desde la app.
 - Los tipos TypeScript de todo esto se generan en `src/types/database.ts` (ver [Tipos](#tipos-generados)).
@@ -46,10 +46,10 @@ Detalles que sorprenden:
 ## Seguridad: tres capas
 
 1. **RLS en todas las tablas de `public`.** Cada política dice quién puede leer o escribir qué fila.
-2. **RPC con `SECURITY DEFINER` y `search_path` vacío.** Hacen la validación en el servidor. Los usuarios sin sesión (`anon`) solo pueden llamar a las tres funciones públicas del catálogo.
+2. **RPC cerradas a `anon`.** Las `SECURITY DEFINER` llevan `search_path` vacío y hacen la validación en el servidor; las `SECURITY INVOKER` dependen de RLS. Los privilegios por defecto del esquema le dan a `anon` toda función nueva, así que cada migración que crea una debe quitárselo (`revoke … from public, anon`): `anon_privileges` falla si se olvida. Los usuarios sin sesión (`anon`) solo pueden llamar a las tres funciones públicas del catálogo.
 3. **El esquema `private`.** Las funciones auxiliares que reciben un id de usuario cualquiera (`is_gymbro`, `is_admin`, `owns_routine`, `can_view_split`…) viven en `private`, que la API no expone. Antes estaban en `public` y cualquiera con sesión podía llamarlas para averiguar amistades y roles. Úsalas como `private.is_gymbro(a, b)` dentro de políticas y funciones; **no las muevas de vuelta a `public`**.
 
-Estas reglas las vigilan pruebas SQL: `anon_privileges`, `helpers_not_exposed`, `rls_routine_rows` y `split_privacy`.
+Estas reglas las vigilan pruebas SQL: `anon_privileges`, `helpers_not_exposed`, `rls_routine_rows`, `split_privacy` y `progress_sessions` (cada persona solo ve su propio progreso).
 
 **Storage.** Hay tres buckets, todos públicos (una imagen se lee desde su URL sin política): `avatars`, `exercise-images` y `exercise-gifs`. En `avatars` cada persona solo puede subir, ver, reemplazar y borrar su archivo, que va en `<id de usuario>/avatar`; en los otros dos no hay política de escritura, así que solo el rol de servicio sube archivos. El límite de 5 MB y los tipos permitidos (jpeg, png, webp) los aplica la API de Storage, no la base. Los buckets y las políticas están en una migración y los vigila `storage_avatars`.
 
@@ -66,7 +66,7 @@ supabase/
 ```
 
 - `supabase/migrations/20261030000000_baseline.sql` es el esquema de producción al 2026-10-30. Las migraciones que lo construyeron nunca estuvieron en el repo; están en `supabase/history/` para entender de dónde viene cada cosa.
-- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies` e `index_foreign_keys`).
+- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies`, `index_foreign_keys` y `get_progress_sessions`).
 - La migración base no incluye Storage, porque se generó del esquema `public`; por eso los buckets y las reglas de los avatares viven en su propia migración.
 - Toda clave foránea de `public` lleva un índice que empieza por sus columnas: Postgres no lo crea solo, y sin él borrar o cambiar una fila de la tabla referenciada recorre entera la que la referencia. Si agregas una tabla con una clave foránea, créale el índice en la misma migración; la prueba `foreign_keys_indexed` falla si se te olvida.
 - `supabase/seed.sql` es **un subconjunto pequeño** del catálogo (las tablas de apoyo completas y 40 ejercicios), porque el repo es público. No lleva datos de usuarios, y de `exercises` solo conserva `id` y `name`. Una prueba (`scripts/__tests__/seed.test.ts`) lo exige.
@@ -113,7 +113,7 @@ El proyecto real (`gymbro`) tiene cuentas de personas de verdad. Reglas:
 - **Solo las personas mantenedoras** aplican migraciones, con el CLI y la contraseña de la base: `npx supabase db push --linked --skip-vault --dry-run` primero, luego sin `--dry-run`. Nunca por el editor SQL del Dashboard ni por herramientas externas: quedarían fuera del repo y el historial se descuadra.
 - Antes de aplicar, la migración se revisa en el PR y se prueba en local con `db reset`.
 - El historial de producción quedó alineado el 2026-10-31: una fila para la migración base y una por cada migración posterior. Si ves una diferencia entre `supabase/migrations/` y `npx supabase migration list --linked`, **detente** y consulta antes de forzar nada.
-- Si una migración sale mal, `supabase/rollbacks/20261031_undo_security_fixes.sql` deshace las de seguridad del 2026-10-31 y `supabase/rollbacks/20261106_undo_index_foreign_keys.sql` quita los once índices de claves foráneas (los dos probados en local). La migración de Storage no tiene reversa a propósito: declara lo que producción ya tenía y borrar esas políticas dejaría los avatares sin protección. Para una nueva, escribe su reversa **antes** de aplicarla y pruébala igual.
+- Si una migración sale mal, `supabase/rollbacks/20261031_undo_security_fixes.sql` deshace las de seguridad del 2026-10-31 `supabase/rollbacks/20261106_undo_index_foreign_keys.sql` quita los once índices de claves foráneas y `supabase/rollbacks/20261129_undo_get_progress_sessions.sql` borra la función de lectura del progreso, sin tocar datos (los tres probados en local). La migración de Storage no tiene reversa a propósito: declara lo que producción ya tenía y borrar esas políticas dejaría los avatares sin protección. Para una nueva, escribe su reversa **antes** de aplicarla y pruébala igual.
 - Los scripts de `scripts/` que usan `SUPABASE_SERVICE_ROLE_KEY` escriben en producción. No los corras sin saber qué hacen.
 
 ### Copias de seguridad

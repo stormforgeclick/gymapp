@@ -30,4 +30,5 @@ Orden recomendado para tu primer día: **empezar → arquitectura → CONTRIBUTI
 ## Otros documentos
 
 - [README principal](../README.md): comandos del día a día y builds con EAS.
+- [Diseño de Progreso](superpowers/specs/2026-11-29-progreso-design.md): el dashboard de progreso por ejercicio (qué cuenta, cómo se ve y por qué).
 - `AGENTS.md` y `CLAUDE.md`: instrucciones para asistentes de IA que trabajan en el repo.
