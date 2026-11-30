@@ -44,7 +44,8 @@ src/
   hooks/             Hooks transversales: tema, useStartRoutineWorkout, useDebounce.
   providers/         Auth, Preferences, Accent, Toast, Dialog.
   i18n/              es.ts (fuente de verdad), en.ts, translate.ts, index.ts (useT).
-  lib/               Funciones puras, sin React: color, text, errors, suggestRoutine…
+  lib/               Funciones puras, sin React: color, text, errors, suggestRoutine,
+                     progress, weeks, chart…
   constants/theme.ts Tokens de diseño: colores, espacios, tipografía.
   types/database.ts  GENERADO desde la base. No se edita a mano.
   test-utils/        Fábricas de datos para pruebas.
