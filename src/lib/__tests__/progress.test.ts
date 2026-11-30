@@ -121,6 +121,15 @@ describe("exerciseHistory", () => {
     expect(history[0].date).toEqual(new Date(at(11, 1)));
   });
 
+  it("keeps the sets of the session in the order they were done, for the list of sessions", () => {
+    const [point] = exerciseHistory(
+      [session("w1", BENCH, at(11, 1), [set(60, 10), set(null, 12), set(70, 5)])],
+      BENCH
+    );
+
+    expect(point.sets).toEqual([set(60, 10), set(null, 12), set(70, 5)]);
+  });
+
   it("is ordered oldest first whatever order the rows come in", () => {
     const history = exerciseHistory(
       [

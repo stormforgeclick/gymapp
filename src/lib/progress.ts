@@ -22,6 +22,8 @@ export type HistoryPoint = {
   totalReps: number;
   /** The set that best represents the session: top estimated 1RM, or most reps without weight. */
   bestSet: ProgressSet;
+  /** Every set done in the session, in order. */
+  sets: ProgressSet[];
 };
 
 export type SeriesPoint = { date: Date; value: number; point: HistoryPoint };
@@ -104,6 +106,7 @@ function toPoint(session: ProgressSession): HistoryPoint {
     maxReps: Math.max(...session.sets.map((set) => set.reps)),
     totalReps: session.sets.reduce((sum, set) => sum + set.reps, 0),
     bestSet: strongest ?? best(session.sets, (set) => set.reps),
+    sets: session.sets,
   };
 }
 

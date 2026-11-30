@@ -26,7 +26,7 @@ Las tablas de **entrenadores** (`trainer_*`, `user_roles`) existen en la base, p
 | Navegación | Expo Router (rutas por archivos, rutas tipadas) |
 | Datos del servidor | `@tanstack/react-query` sobre `@supabase/supabase-js` |
 | Backend | Supabase: Postgres con RLS y funciones RPC, Auth y Storage (la app sube avatares; las imágenes y GIF del catálogo también se sirven desde ahí) |
-| Interfaz | Componentes propios en `src/components/ui`, `@gorhom/bottom-sheet`, `react-native-reanimated`, `react-native-sortables` |
+| Interfaz | Componentes propios en `src/components/ui`, `@gorhom/bottom-sheet`, `react-native-reanimated`, `react-native-sortables`, `react-native-svg` (gráficas) |
 | Lenguaje | TypeScript en modo `strict` |
 | Pruebas | Jest + `jest-expo` + Testing Library, pruebas SQL, Maestro (E2E) |
 
@@ -39,6 +39,8 @@ src/
   app/               Rutas de Expo Router. Archivos finos: importan una vista y nada más.
   views/<Feature>/   Cada pantalla: index.tsx, components/, hooks/, utils/ (solo lo suyo).
   components/ui/     Piezas de interfaz reutilizables: Button, TextField, Sheet, Skeleton…
+  components/charts/ Gráficas (LineChart, BarChart) dibujadas con react-native-svg. Solo dibujan
+                     y avisan dónde se tocó; la geometría está en lib/chart.
   hooks/api/<dominio>/
                      Acceso a datos de un dominio: queries.ts + index.tsx (+ cache.ts).
   hooks/             Hooks transversales: tema, useStartRoutineWorkout, useDebounce.
@@ -63,6 +65,7 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/login`, `/register` | `Auth/LoginView`, `Auth/RegisterView` | Entrar y crear cuenta |
 | `/(tabs)` (Inicio) | `Home` | Rutina sugerida del día |
 | `/(tabs)/routines` | `Routines` | Rutinas del split activo y cambio de split |
+| `/(tabs)/progress` | `Progress` | Tu progreso: la semana, una gráfica por ejercicio, récords recientes y entrenos por semana (todo calculado de tus entrenos terminados) |
 | `/(tabs)/gymbros` | `Gymbros` | Buscar personas, solicitudes y lista de gymbros |
 | `/(tabs)/profile` | `Profile` | Tu perfil y la privacidad de tus splits |
 | `/routine/[id]` | `RoutineDetails` | Ejercicios y series de una rutina; arrastrar para reordenar |

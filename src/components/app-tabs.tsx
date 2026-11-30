@@ -47,6 +47,17 @@ export default function AppTabs() {
       />
 
       <Tabs.Screen
+        name="progress"
+        options={{
+          tabBarButtonTestID: "tab-progress",
+          title: t("tabs.progress"),
+          tabBarIcon: ({ color, size }) => (
+            <MaterialCommunityIcons name="chart-line" size={size} color={color} />
+          ),
+        }}
+      />
+
+      <Tabs.Screen
         name="gymbros"
         options={{
           tabBarButtonTestID: "tab-gymbros",
