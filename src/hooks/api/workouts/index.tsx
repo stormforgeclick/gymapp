@@ -57,6 +57,8 @@ export const useFinishWorkout = () => {
       Promise.all([
         qc.invalidateQueries({ queryKey: ["activeWorkout"] }),
         qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
+        // A finished workout is a new session on the Progress dashboard.
+        qc.invalidateQueries({ queryKey: ["progress"] }),
       ]),
   });
 };

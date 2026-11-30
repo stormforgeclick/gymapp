@@ -102,7 +102,7 @@ Pantalla (views)
   → Postgres             funciones RPC + políticas RLS (ver base-de-datos.md)
 ```
 
-- Un **dominio** es `routines`, `splits`, `routineExercises`, `workouts`, `gymbros`, `exercises`, `profile` o `auth`.
+- Un **dominio** es `routines`, `splits`, `routineExercises`, `workouts`, `progress`, `gymbros`, `exercises`, `profile` o `auth`. `progress` trae, de los entrenos terminados, las series que de verdad se hicieron (`get_progress_sessions`); todo lo que muestra el dashboard de progreso se calcula a partir de ahí, y terminar un entreno invalida su caché.
 - Las claves de React Query incluyen el idioma (`["routines", language]`) porque los nombres vienen traducidos desde la base. **No incluyen el usuario**: por eso `AuthProvider` vacía toda la caché al cerrar sesión, para que la siguiente cuenta no vea datos de la anterior.
 - Valores por defecto de la caché: datos frescos 5 minutos, 30 minutos en memoria, un reintento.
 - **Actualizaciones optimistas.** Editar una serie del entrenamiento o reordenar ejercicios cambia la caché al instante y se deshace si falla el guardado. Los cambios en sí están en funciones puras (`cache.ts`: `applySetPatch`, `removeSet`, `appendSet`, `reorderByIds`), que se prueban sin red.
