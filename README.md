@@ -74,7 +74,7 @@ Abren la app real, entran con una cuenta de pruebas y la usan: pestañas, crear 
 
 La cuenta `e2e@gymbro.test` vive en el proyecto real de Supabase; `npm run e2e:user` la crea y guarda sus credenciales en `.maestro/.env.e2e` (ignorado por git; usa `SUPABASE_SERVICE_ROLE_KEY` de tu `.env`). Cada prueba crea una rutina "E2E …" y la elimina al terminar.
 
-Maestro no sabe mantener presionado y arrastrar, así que `scripts/e2e.ts` hace el arrastre con `adb shell input draganddrop` y lee el orden de las tarjetas con `uiautomator dump`.
+Maestro no sabe arrastrar, así que `scripts/e2e.ts` hace el arrastre, desde el asa de la tarjeta, con `adb shell input draganddrop` y lee el orden de las tarjetas con `uiautomator dump`.
 
 ### De base de datos (`supabase/tests/`)
 

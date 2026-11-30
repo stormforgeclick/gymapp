@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { dragFromHandle, parseCards, type Card } from "./e2e-cards";
 import { ensureE2eUser } from "./e2e-user";
 
 /**
@@ -13,9 +14,9 @@ import { ensureE2eUser } from "./e2e-user";
  *   npm run e2e              everything
  *   npm run e2e -- smoke     only the named checks (smoke, routine-crud, reorder)
  *
- * Maestro drives the screens. It has no press-and-hold-then-drag gesture, so
- * the drag is done with `adb shell input draganddrop` and the order is read
- * back from the accessibility tree (`uiautomator dump`).
+ * Maestro drives the screens. It has no press-and-drag gesture, so the drag
+ * (from a card's handle) is done with `adb shell input draganddrop` and the
+ * order is read back from the accessibility tree (`uiautomator dump`).
  */
 
 const IS_WINDOWS = process.platform === "win32";
@@ -44,22 +45,9 @@ const maestro = (flow: string, env: Env) => {
 const adb = (...args: string[]) =>
   execFileSync("adb", args, { encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
 
-type Card = { name: string; position: number; x: number; y: number };
-
-const ATTRIBUTE = (node: string, name: string) =>
-  new RegExp(`${name}="([^"]*)"`).exec(node)?.[1] ?? "";
-
-const decode = (value: string) =>
-  value
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
-
 /**
- * The routine's exercise cards, top to bottom. Each card's title is an
- * accessibility element ("Name, exercise 2 of 3" / "Name, ejercicio 2 de 3").
+ * The routine's exercise cards, top to bottom. Each card is an accessibility
+ * element ("Name, exercise 2 of 3" / "Name, ejercicio 2 de 3").
  */
 const readCards = (): Card[] => {
   // Maestro's driver holds the device's accessibility connection while it runs.
@@ -68,25 +56,17 @@ const readCards = (): Card[] => {
   } catch {}
 
   adb("shell", "uiautomator", "dump", "/sdcard/e2e-ui.xml");
-  const xml = adb("exec-out", "cat", "/sdcard/e2e-ui.xml");
+  return parseCards(adb("exec-out", "cat", "/sdcard/e2e-ui.xml"));
+};
 
-  return xml
-    .split("<node ")
-    .filter((node) => ATTRIBUTE(node, "resource-id") === "routine-exercise-title")
-    .map((node) => {
-      const label = decode(ATTRIBUTE(node, "content-desc"));
-      const match = /^(.*), (?:ejercicio|exercise) (\d+) (?:de|of) (\d+)$/.exec(label);
-      const bounds = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(ATTRIBUTE(node, "bounds"));
-      if (!match || !bounds) throw new Error(`Unexpected card label: "${label}"`);
-      const [left, top, right, bottom] = bounds.slice(1).map(Number);
-      return {
-        name: match[1],
-        position: Number(match[2]),
-        x: Math.round((left + right) / 2),
-        y: Math.round((top + bottom) / 2),
-      };
-    })
-    .sort((a, b) => a.y - b.y);
+/** Pixels per dp on the connected screen (160 dpi is one pixel per dp). */
+const pixelsPerDp = () => {
+  const output = adb("shell", "wm", "density");
+  const override = /Override density:\s*(\d+)/.exec(output);
+  const physical = /Physical density:\s*(\d+)/.exec(output);
+  const dpi = Number((override ?? physical)?.[1]);
+  if (!dpi) throw new Error(`Could not read the screen density from: "${output.trim()}"`);
+  return dpi / 160;
 };
 
 const names = (cards: Card[]) => cards.map((card) => card.name);
@@ -106,18 +86,16 @@ const expectOrder = (step: string, cards: Card[], expected: string[]) => {
   console.log(`  ok  ${step}: [${actual.join(", ")}]`);
 };
 
-/** Press-and-hold the first card, then drag it past the last one and drop it. */
+/** Press the first card's drag handle, then drag it past the last card and drop it. */
 const dragFirstToLast = (cards: Card[]) => {
-  const [first, second] = cards;
-  const pitch = second.y - first.y; // one card plus the gap between cards
-  const toY = first.y + pitch * (cards.length - 1) + Math.round(pitch * 0.3);
+  const { fromX, fromY, toX, toY } = dragFromHandle(cards, pixelsPerDp());
   adb(
     "shell",
     "input",
     "draganddrop",
-    String(first.x),
-    String(first.y),
-    String(first.x),
+    String(fromX),
+    String(fromY),
+    String(toX),
     String(toY),
     "900"
   );
