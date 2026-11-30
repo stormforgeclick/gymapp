@@ -10,7 +10,7 @@ Lo que se pidió: más **legibilidad** (nombres completos, menos peso visual) y 
 
 ## Decisiones
 
-- **Tarjeta compacta.** Número de posición, título hasta en 2 líneas y, debajo, "Músculo · N series". No se muestran el peso ni las repeticiones en el modo normal (están al editar).
+- **Tarjeta compacta.** Número de posición, título hasta en 3 líneas (los nombres más largos del catálogo rondan los 65 caracteres y con dos líneas todavía se cortaban; la mayoría cabe en una o dos) y, debajo, "Músculo · N series". No se muestran el peso ni las repeticiones en el modo normal (están al editar).
 - **Asa a la izquierda.** Es lo único que arrastra, y arrastra casi al instante. El resto de la tarjeta queda libre para desplazar la lista y para tocarla. Antes había que mantener presionado en cualquier parte.
 - **Tocar la tarjeta abre la edición.** Un chevron lo indica. "Eliminar" deja de estar siempre a la vista: vive dentro de la edición, al final, con la misma confirmación de antes.
 - **Al arrastrar, las demás tarjetas no se atenúan.** El valor por defecto de la librería las dejaba al 50 %, justo cuando hay que leer dónde soltar.

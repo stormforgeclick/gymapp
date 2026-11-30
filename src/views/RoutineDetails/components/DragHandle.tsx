@@ -7,13 +7,19 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { useItemContext } from "react-native-sortables";
+import Sortable, { useItemContext } from "react-native-sortables";
 
 import { IconSize, Opacity } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 
 const DURATION = 200;
+
+/**
+ * Width of the handle, which is also its touch target: the 44 points platforms ask
+ * for. `scripts/e2e.ts` mirrors this number to find the handle, so change both.
+ */
+export const DRAG_HANDLE_WIDTH = 44;
 
 interface DragHandleProps {
   /** Whether the card can be dragged right now; the handle dims when it can't. */
@@ -23,7 +29,14 @@ interface DragHandleProps {
 }
 
 const makeStyles = () => ({
+  // The strip down the card's left edge: as tall as the card, so it is easy to hit.
   handle: {
+    width: DRAG_HANDLE_WIDTH,
+    alignSelf: "stretch" as const,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  icon: {
     width: IconSize.md,
     height: IconSize.md,
   },
@@ -35,12 +48,13 @@ const makeStyles = () => ({
 });
 
 /**
- * The grip that tells a card can be reordered. It is only a signal: the drag
- * starts from anywhere on the card, so it takes no touches and the screen
- * reader skips it (the card's title offers "move up" and "move down").
+ * The grip that moves a card, and the only part of it that does: dragging starts
+ * from here, so the rest of the card is free for scrolling the list and for being
+ * tapped. The screen reader skips it (the card itself offers "move up" and "move
+ * down").
  *
  * It reads the dragged state from the sortable item, so it only works inside
- * `Sortable.Grid`, where the card is always drawn.
+ * `Sortable.Grid`, which must be given `customHandle`.
  */
 const DragHandle = ({ enabled, color }: DragHandleProps) => {
   const theme = useTheme();
@@ -64,27 +78,29 @@ const DragHandle = ({ enabled, color }: DragHandleProps) => {
   });
 
   return (
-    <View
-      style={styles.handle}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Animated.View style={idleStyle}>
-        <MaterialCommunityIcons
-          name="drag-vertical"
-          size={IconSize.md}
-          color={theme.textSecondary}
-        />
-      </Animated.View>
-      <Animated.View style={[styles.active, activeStyle]}>
-        <MaterialCommunityIcons
-          name="drag-vertical"
-          size={IconSize.md}
-          color={color}
-        />
-      </Animated.View>
-    </View>
+    <Sortable.Handle mode={enabled ? "draggable" : "non-draggable"} style={styles.handle}>
+      <View
+        testID="routine-exercise-handle"
+        style={styles.icon}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Animated.View style={idleStyle}>
+          <MaterialCommunityIcons
+            name="drag-vertical"
+            size={IconSize.md}
+            color={theme.textSecondary}
+          />
+        </Animated.View>
+        <Animated.View style={[styles.active, activeStyle]}>
+          <MaterialCommunityIcons
+            name="drag-vertical"
+            size={IconSize.md}
+            color={color}
+          />
+        </Animated.View>
+      </View>
+    </Sortable.Handle>
   );
 };
 

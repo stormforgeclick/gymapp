@@ -68,7 +68,7 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/(tabs)/progress` | `Progress` | Tu progreso: la semana, una gráfica por ejercicio, récords recientes y entrenos por semana (todo calculado de tus entrenos terminados) |
 | `/(tabs)/gymbros` | `Gymbros` | Buscar personas, solicitudes y lista de gymbros |
 | `/(tabs)/profile` | `Profile` | Tu perfil y la privacidad de tus splits |
-| `/routine/[id]` | `RoutineDetails` | Ejercicios y series de una rutina; arrastrar para reordenar |
+| `/routine/[id]` | `RoutineDetails` | Ejercicios de una rutina en tarjetas compactas: el asa de cada una la reordena y tocarla abre la edición de sus series (donde también se elimina el ejercicio) |
 | `/workout/[id]` | `Workout` | Entrenamiento en curso |
 | `/exercises`, `/exercises/[id]` | `Exercises`, `ExerciseDetails` | Catálogo |
 | `/user/[id]` | `UserProfile` | Perfil de otra persona |
