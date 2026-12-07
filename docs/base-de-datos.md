@@ -41,7 +41,7 @@ Detalles que sorprenden:
 - Una rutina o un split **archivado** (`archived_at`) es un borrado suave: desaparece para los demás y de las listas, pero el historial de entrenamientos se conserva.
 - `routines.privacy` existe pero hoy **no decide nada**: la visibilidad de una rutina la fija su split.
 - Quién ve un split: su dueño; o cualquiera que pueda ver el perfil del dueño **y** que el split sea `public` (o `gymbros` y sea su gymbro); o un gymbro al que un entrenador se lo asignó.
-- Los ejercicios y series de un entrenamiento **terminado** no se pueden modificar: lo impiden los triggers `workout_exercises_block_finished_changes` y `workout_sets_block_finished_changes`.
+- Un entrenamiento **terminado** casi no cambia: su dueño solo puede corregir el peso, las repeticiones y el tipo de una serie, borrar una serie o borrar el entrenamiento entero (sus ejercicios y series se van en cascada). No se agregan series ni ejercicios, no se mueve una serie (ejercicio o posición), no cambia su marca de hecha y el entrenamiento no se reabre. Lo imponen los triggers `workout_sets_block_finished_changes`, `workout_exercises_block_finished_changes` y `workouts_validate_update`; la política de borrado de `workouts` deja al dueño borrar uno abierto o terminado. Lo vigila la prueba `edit_finished_workouts`.
 
 ## Seguridad: tres capas
 
@@ -66,7 +66,7 @@ supabase/
 ```
 
 - `supabase/migrations/20261030000000_baseline.sql` es el esquema de producción al 2026-10-30. Las migraciones que lo construyeron nunca estuvieron en el repo; están en `supabase/history/` para entender de dónde viene cada cosa.
-- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies`, `index_foreign_keys`, `get_progress_sessions` y `workout_set_type`).
+- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies`, `index_foreign_keys`, `get_progress_sessions`, `workout_set_type` y `edit_finished_workouts`).
 - `workout_sets.set_type` dice qué fue cada serie: `normal`, `warmup` (calentamiento), `drop` o `failure` (al fallo). Se elige durante el entreno tocando el número de la serie; las rutinas no lo tienen y las series anteriores a la migración quedaron como `normal`. `get_progress_sessions` deja fuera los calentamientos (no cuentan para volumen ni récords); drop y al fallo sí cuentan.
 - La migración base no incluye Storage, porque se generó del esquema `public`; por eso los buckets y las reglas de los avatares viven en su propia migración.
 - Toda clave foránea de `public` lleva un índice que empieza por sus columnas: Postgres no lo crea solo, y sin él borrar o cambiar una fila de la tabla referenciada recorre entera la que la referencia. Si agregas una tabla con una clave foránea, créale el índice en la misma migración; la prueba `foreign_keys_indexed` falla si se te olvida.
@@ -114,11 +114,12 @@ El proyecto real (`gymbro`) tiene cuentas de personas de verdad. Reglas:
 - **Solo las personas mantenedoras** aplican migraciones, con el CLI y la contraseña de la base: `npx supabase db push --linked --skip-vault --dry-run` primero, luego sin `--dry-run`. Nunca por el editor SQL del Dashboard ni por herramientas externas: quedarían fuera del repo y el historial se descuadra.
 - Antes de aplicar, la migración se revisa en el PR y se prueba en local con `db reset`.
 - El historial de producción quedó alineado el 2026-10-31: una fila para la migración base y una por cada migración posterior. Si ves una diferencia entre `supabase/migrations/` y `npx supabase migration list --linked`, **detente** y consulta antes de forzar nada.
-- Si una migración sale mal, estas reversas la deshacen (las cuatro probadas en local):
+- Si una migración sale mal, estas reversas la deshacen (las cinco probadas en local):
   - `supabase/rollbacks/20261031_undo_security_fixes.sql` deshace las de seguridad del 2026-10-31.
   - `supabase/rollbacks/20261106_undo_index_foreign_keys.sql` quita los once índices de claves foráneas.
   - `supabase/rollbacks/20261129_undo_get_progress_sessions.sql` borra la función de lectura del progreso, sin tocar datos.
   - `supabase/rollbacks/20261206_undo_workout_set_type.sql` quita el tipo de serie: se pierde el tipo de cada serie y hay que volver atrás también la app, porque envía `set_type`.
+  - `supabase/rollbacks/20261207_undo_edit_finished_workouts.sql` vuelve a congelar los entrenos terminados: solo se puede borrar uno abierto. Las correcciones y los borrados ya hechos se quedan; solo vuelve el permiso. Hay que volver atrás también la app, que ofrece editar desde el historial.
 
   La migración de Storage no tiene reversa a propósito: declara lo que producción ya tenía y borrar esas políticas dejaría los avatares sin protección. Para una nueva, escribe su reversa **antes** de aplicarla y pruébala igual.
 - Los scripts de `scripts/` que usan `SUPABASE_SERVICE_ROLE_KEY` escriben en producción. No los corras sin saber qué hacen.

@@ -3,12 +3,14 @@ import { View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import { IconSize, Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
+import type { FinishedSetPatch } from "@/hooks/api/workouts";
 import type { WorkoutSet } from "@/hooks/api/workouts/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { formatLoggedSet } from "@/views/History/utils/formatHistory";
 import { setLabels } from "@/views/Workout/utils/workoutSets";
+import EditableSetRow from "./EditableSetRow";
 
 const makeStyles = (c: ThemeColors) => ({
   list: {
@@ -50,14 +52,20 @@ const makeStyles = (c: ThemeColors) => ({
 
 interface WorkoutSetListProps {
   sets: WorkoutSet[];
+  /** Whether the sets can be corrected; read-only when left out. */
+  editing?: boolean;
+  /** A correction to the weight, reps or type of a set. */
+  onChangeSet?: (setId: string, patch: FinishedSetPatch) => void;
+  /** The set should be deleted; gets the label it shows, for the confirmation. */
+  onDeleteSet?: (set: WorkoutSet, label: string) => void;
 }
 
 /**
  * Every set logged for one exercise, in order, the way it was saved: its label
  * (number, W, D or F), weight × reps, and whether it was done. A set that was
- * not done is shown muted. Read-only.
+ * not done is shown muted. In edit mode each set can be corrected or deleted.
  */
-const WorkoutSetList = ({ sets }: WorkoutSetListProps) => {
+const WorkoutSetList = ({ sets, editing = false, onChangeSet, onDeleteSet }: WorkoutSetListProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t, dateLocale } = useT();
@@ -76,6 +84,20 @@ const WorkoutSetList = ({ sets }: WorkoutSetListProps) => {
     <View style={styles.list}>
       {sets.map((set, index) => {
         const label = labels[index];
+
+        if (editing) {
+          return (
+            <View key={set.id} style={index > 0 && styles.divider}>
+              <EditableSetRow
+                set={set}
+                label={label}
+                onChange={(patch) => onChangeSet?.(set.id, patch)}
+                onDelete={() => onDeleteSet?.(set, label)}
+              />
+            </View>
+          );
+        }
+
         const value = formatLoggedSet(set, dateLocale);
         const a11y = t(set.completed ? "history.detail.setDoneA11y" : "history.detail.setPendingA11y", {
           label,

@@ -1,6 +1,7 @@
 -- workout_sets.set_type says what a logged set was: normal, warmup, drop or
--- failure. It is chosen during the workout, so it follows the rules of weight
--- and reps: only the owner changes it, and only while the workout is open.
+-- failure. It is chosen during the workout and follows the rules of weight and
+-- reps: only the owner changes it, and once the workout is finished the owner can
+-- still correct it (the full rule is in edit_finished_workouts.sql).
 -- How each type counts on the Progress dashboard is in progress_sessions.sql.
 -- Needs _helpers.sql.
 --   owner = a, another user = b
@@ -52,13 +53,15 @@ begin
     pg_temp.scalar_as(a, format(
       $q$select sets -> 0 ->> 'set_type' from public.get_workout_exercises(%L, 'en')$q$, w)), 'warmup');
 
-  -- Once the workout is finished the type is fixed, like weight and reps.
+  -- Once the workout is finished the owner can still correct the type, like
+  -- weight and reps.
   update public.workouts set finished_at = now() where id = w;
-  perform pg_temp.expect_error(a, format(
-    $q$update public.workout_sets set set_type = 'normal' where id = %L$q$, s1),
-    'Finished workout sets cannot be modified');
-  perform pg_temp.assert_eq('a finished set keeps its type',
-    (select set_type::text from public.workout_sets where id = s1), 'warmup');
+  perform pg_temp.assert_eq('the owner corrects the type of a finished set',
+    pg_temp.scalar_as(a, format(
+      $q$with changed as (update public.workout_sets set set_type = 'normal' where id = %L returning 1)
+         select count(*) from changed$q$, s1)), '1');
+  perform pg_temp.assert_eq('the corrected type is saved',
+    (select set_type::text from public.workout_sets where id = s1), 'normal');
 
   raise exception 'ROLLBACK_TEST: workout_set_type ok';
 end $$;

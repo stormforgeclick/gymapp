@@ -25,7 +25,7 @@ Push and pull requests are the user's decision.
 | T1 | S1, S5 | inline, then a worker (context backstop), with independent verification (migration) | feat/set-types | ea0ccbb |
 | T2 | S2, S5 | worker (context backstop) | feat/last-time | 479e60c |
 | T3 | S3, S5 | worker (context backstop) | feat/workout-summary | e8d9d4b |
-| T4 | S4, S5 | worker (context backstop): history list and read-only detail | feat/workout-history | pending |
+| T4 | S4, S5 | worker (context backstop): history list and read-only detail | feat/workout-history | 558c413 |
 | T5 | S4, S5 | worker (context backstop), with independent verification (database guard and stored data) | feat/workout-history | pending |
 
 ## Log
@@ -80,3 +80,14 @@ Push and pull requests are the user's decision.
     - moving a set (position or workout_exercise_id);
     - toggling completed;
     - reopening the workout.
+- **L11.** T4 is done in commit 558c413.
+  - Checks: Jest 594/594, tsc and lint clean.
+  - Native assess: medium risk, review not due.
+  - The commit is large (1668 changed lines, many of them tests). This is reported to the user as review workload.
+- **L12.** T5 is done in its own commit on feat/workout-history.
+  - Checks:
+    - Jest 613/613, tsc and lint clean.
+    - test:db 13/13, including the regression tests the verifier proposed.
+  - The worker tested the rollback on the local database.
+  - The independent verifier found nothing blocking.
+  - Follow-up, already in the baseline before this change and not caused by T5: the exercise guard only checks the destination workout. The owner can therefore move an exercise, with its sets, out of a finished workout into an open one. The fix is to check OLD.workout_id as well. It needs a separate decision.

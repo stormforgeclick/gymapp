@@ -3,7 +3,13 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import type { ProgressSet } from "@/hooks/api/progress/queries";
 import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
-import { useWorkout, useWorkoutExercises } from "@/hooks/api/workouts";
+import {
+  useDeleteFinishedSet,
+  useDeleteFinishedWorkout,
+  useEditFinishedSet,
+  useWorkout,
+  useWorkoutExercises,
+} from "@/hooks/api/workouts";
 import type { WorkoutRow } from "@/hooks/api/workouts/queries";
 import { makeProgressSession, makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import WorkoutDetailScreen from "..";
@@ -20,14 +26,27 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 );
 
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack }),
+  useRouter: () => ({ back: mockBack, dismissTo: mockDismissTo }),
   useLocalSearchParams: () => ({ id: "w3" }),
 }));
 
+// The dialog and the toast are checked through what the screen asks them to show.
+const mockDialogShow = jest.fn();
+jest.mock("@/providers/DialogProvider", () => ({ useDialog: () => ({ show: mockDialogShow }) }));
+const mockToastShow = jest.fn();
+jest.mock("@/providers/ToastProvider", () => ({ useToast: () => ({ show: mockToastShow }) }));
+
 jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
-jest.mock("@/hooks/api/workouts", () => ({ useWorkout: jest.fn(), useWorkoutExercises: jest.fn() }));
+jest.mock("@/hooks/api/workouts", () => ({
+  useWorkout: jest.fn(),
+  useWorkoutExercises: jest.fn(),
+  useEditFinishedSet: jest.fn(),
+  useDeleteFinishedSet: jest.fn(),
+  useDeleteFinishedWorkout: jest.fn(),
+}));
 
 // Reanimated needs a native runtime; the screen only needs the placeholder to exist.
 jest.mock("@/components/ui/Skeleton", () => {
@@ -110,6 +129,9 @@ const exercises = [
 const refetchWorkout = jest.fn();
 const refetchExercises = jest.fn();
 const refetchSessions = jest.fn();
+const editSet = jest.fn();
+const deleteSet = jest.fn();
+const deleteWorkout = jest.fn();
 
 type Setup = {
   workout?: WorkoutRow | null;
@@ -139,6 +161,9 @@ const setup = async ({ workout = finishedWorkout, loading = false, error = false
   (useRoutines as jest.Mock).mockReturnValue({
     data: [{ id: "r1", name: "Empuje", color: "#C8FF00", quantity: 2, tags: [], split_id: "s1" }],
   });
+  (useEditFinishedSet as jest.Mock).mockReturnValue({ mutate: editSet });
+  (useDeleteFinishedSet as jest.Mock).mockReturnValue({ mutate: deleteSet });
+  (useDeleteFinishedWorkout as jest.Mock).mockReturnValue({ mutate: deleteWorkout });
   // "Today" is 29 Nov 2026, so the date needs no year.
   return render(<WorkoutDetailScreen now={new Date(2026, 10, 29, 12)} />);
 };
@@ -149,7 +174,23 @@ describe("WorkoutDetailScreen", () => {
     refetchWorkout.mockReset();
     refetchExercises.mockReset();
     refetchSessions.mockReset();
+    mockDismissTo.mockReset();
+    mockDialogShow.mockReset();
+    mockToastShow.mockReset();
+    editSet.mockReset();
+    deleteSet.mockReset();
+    deleteWorkout.mockReset();
   });
+
+  const buttonNames = () =>
+    screen.getAllByRole("button").map((button) => button.props.accessibilityLabel);
+
+  const startEditing = () => fireEvent.press(screen.getByRole("button", { name: "Editar entrenamiento" }));
+
+  /** The options of the last dialog the screen opened. */
+  const lastDialog = () => mockDialogShow.mock.calls[mockDialogShow.mock.calls.length - 1][0];
+  const destructiveAction = () =>
+    lastDialog().actions.find((action: { variant?: string }) => action.variant === "destructive");
 
   it("names the day and the routine of the workout", async () => {
     await setup();
@@ -203,13 +244,165 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.getByText("Sin hacer")).toBeTruthy();
   });
 
-  it("has nothing to edit", async () => {
+  it("has nothing to edit until edit mode is on", async () => {
     await setup();
 
-    // The only thing to press is the way back, and no value sits in a field.
-    expect(screen.getAllByRole("button").map((button) => button.props.accessibilityLabel)).toEqual(["Volver"]);
+    // Only the way back and the way into edit mode can be pressed, and no value sits in a field.
+    expect(buttonNames()).toEqual(["Volver", "Editar entrenamiento"]);
     expect(screen.queryByDisplayValue("70")).toBeNull();
     expect(screen.queryByDisplayValue("8")).toBeNull();
+    expect(screen.queryByText("Eliminar entrenamiento")).toBeNull();
+  });
+
+  it("shows every set in fields with a delete button in edit mode, until Listo", async () => {
+    await setup();
+
+    await startEditing();
+
+    expect(screen.getByLabelText("Peso de la serie W, en kilogramos").props.value).toBe("40");
+    expect(screen.getByLabelText("Repeticiones de la serie W").props.value).toBe("10");
+    expect(screen.getByLabelText("Peso de la serie F, en kilogramos").props.value).toBe("70");
+    expect(screen.getAllByLabelText("Peso de la serie 1, en kilogramos").map((input) => input.props.value)).toEqual([
+      "70",
+      "",
+    ]);
+    expect(buttonNames().filter((name) => name.startsWith("Eliminar la serie"))).toEqual([
+      "Eliminar la serie W",
+      "Eliminar la serie 1",
+      "Eliminar la serie 2",
+      "Eliminar la serie F",
+      "Eliminar la serie 1",
+    ]);
+    expect(screen.getByRole("button", { name: "Eliminar entrenamiento" })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Listo" }));
+
+    expect(buttonNames()).toEqual(["Volver", "Editar entrenamiento"]);
+    expect(screen.queryByDisplayValue("40")).toBeNull();
+  });
+
+  it("changes the type of a set when its label is tapped", async () => {
+    await setup();
+    await startEditing();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie W: calentamiento" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie F: al fallo" }));
+
+    expect(editSet).toHaveBeenCalledWith(
+      { setId: "s1", patch: { set_type: "drop" } },
+      expect.objectContaining({ onError: expect.any(Function) })
+    );
+    // After failure comes normal again, as on the workout screen.
+    expect(editSet).toHaveBeenCalledWith(
+      { setId: "s4", patch: { set_type: "normal" } },
+      expect.objectContaining({ onError: expect.any(Function) })
+    );
+  });
+
+  it("saves a corrected weight and reps when the field loses focus", async () => {
+    await setup();
+    await startEditing();
+
+    const weight = screen.getByLabelText("Peso de la serie 2, en kilogramos");
+    await fireEvent.changeText(weight, "72,5");
+    expect(editSet).not.toHaveBeenCalled();
+    await fireEvent(weight, "blur");
+
+    const reps = screen.getByLabelText("Repeticiones de la serie F");
+    await fireEvent.changeText(reps, "7");
+    await fireEvent(reps, "blur");
+
+    expect(editSet).toHaveBeenCalledTimes(2);
+    expect(editSet).toHaveBeenCalledWith({ setId: "s3", patch: { weight: 72.5 } }, expect.anything());
+    expect(editSet).toHaveBeenCalledWith({ setId: "s4", patch: { reps: 7 } }, expect.anything());
+  });
+
+  it("puts back a value that is not a number, and does not save an unchanged one", async () => {
+    await setup();
+    await startEditing();
+
+    const reps = screen.getByLabelText("Repeticiones de la serie F");
+    await fireEvent.changeText(reps, "6,5");
+    await fireEvent(reps, "blur");
+    const weight = screen.getByLabelText("Peso de la serie F, en kilogramos");
+    await fireEvent(weight, "blur");
+
+    expect(editSet).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Repeticiones de la serie F").props.value).toBe("6");
+  });
+
+  it("says so when a correction could not be saved", async () => {
+    editSet.mockImplementation((_vars, options) => options.onError(new Error("refused")));
+    await setup();
+    await startEditing();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie W: calentamiento" }));
+
+    expect(mockToastShow).toHaveBeenCalledWith("No se pudo guardar el cambio", { tone: "error" });
+  });
+
+  it("asks before deleting a set, saying it is for good, and then deletes it", async () => {
+    await setup();
+    await startEditing();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar la serie F" }));
+
+    expect(deleteSet).not.toHaveBeenCalled();
+    expect(lastDialog()).toMatchObject({
+      title: "¿Eliminar la serie F?",
+      message: "Se eliminará para siempre. No podrás deshacerlo ni agregar series a un entrenamiento terminado.",
+    });
+    expect(lastDialog().actions).toContainEqual({ label: "Cancelar", variant: "cancel" });
+
+    destructiveAction().onPress();
+
+    expect(destructiveAction().label).toBe("Eliminar serie");
+    expect(deleteSet).toHaveBeenCalledWith("s4", expect.objectContaining({ onError: expect.any(Function) }));
+  });
+
+  it("asks before deleting the workout, then deletes it and goes back to the history", async () => {
+    deleteWorkout.mockImplementation((_id, options) => options.onSuccess());
+    await setup();
+    await startEditing();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar entrenamiento" }));
+
+    expect(deleteWorkout).not.toHaveBeenCalled();
+    expect(lastDialog()).toMatchObject({
+      title: "¿Eliminar este entrenamiento?",
+      message:
+        "Se eliminarán todos sus ejercicios y series, y dejará de contar en tu progreso. No podrás deshacerlo.",
+    });
+    expect(lastDialog().actions).toContainEqual({ label: "Cancelar", variant: "cancel" });
+    expect(mockDismissTo).not.toHaveBeenCalled();
+
+    destructiveAction().onPress();
+
+    expect(deleteWorkout).toHaveBeenCalledWith("w3", expect.anything());
+    expect(mockToastShow).toHaveBeenCalledWith("Entrenamiento eliminado");
+    expect(mockDismissTo).toHaveBeenCalledWith("/history");
+  });
+
+  it("stays and says so when the workout could not be deleted", async () => {
+    deleteWorkout.mockImplementation((_id, options) => options.onError(new Error("refused")));
+    await setup();
+    await startEditing();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar entrenamiento" }));
+    destructiveAction().onPress();
+
+    expect(mockToastShow).toHaveBeenCalledWith("No pudimos eliminar el entrenamiento", { tone: "error" });
+    expect(mockDismissTo).not.toHaveBeenCalled();
+  });
+
+  it("shows the done mark in edit mode without letting it change", async () => {
+    await setup();
+    await startEditing();
+
+    expect(screen.getAllByLabelText("Serie 1: hecha")).toHaveLength(2);
+    expect(screen.getByLabelText("Serie F: sin hacer")).toBeTruthy();
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    expect(buttonNames().some((name) => /hecha|sin hacer/i.test(name))).toBe(false);
   });
 
   it("shows placeholders while the workout loads", async () => {
