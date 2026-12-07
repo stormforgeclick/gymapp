@@ -16,6 +16,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { parseNumber } from "@/lib/numbers";
+import { formatLastTime, type LastTimeSet } from "../utils/lastTime";
 import { nextSetType } from "../utils/workoutSets";
 
 interface SetRowProps {
@@ -26,6 +27,8 @@ interface SetRowProps {
   label: string;
   /** Planned reps shown as a hint while the field is empty. */
   placeholderReps: number | null;
+  /** What this set did last time, or null when there is nothing to show. */
+  previous: LastTimeSet | null;
   onChange: (patch: WorkoutSetPatch) => void;
 }
 
@@ -33,6 +36,8 @@ const format = (value: number | null) => (value === null ? "" : String(value));
 
 export const COLUMN_NUMBER_WIDTH = 44;
 export const COLUMN_CHECK_WIDTH = 44;
+/** Fits "102,5×12" in the caption style. */
+export const COLUMN_PREVIOUS_WIDTH = 64;
 
 const makeStyles = (c: ThemeColors) => ({
   row: {
@@ -48,6 +53,12 @@ const makeStyles = (c: ThemeColors) => ({
   number: {
     width: COLUMN_NUMBER_WIDTH,
     minHeight: 44,
+    justifyContent: "center" as const,
+  },
+  previous: {
+    width: COLUMN_PREVIOUS_WIDTH,
+    minHeight: 44,
+    alignItems: "center" as const,
     justifyContent: "center" as const,
   },
   input: {
@@ -89,11 +100,13 @@ const SetRow = ({
   number,
   label,
   placeholderReps,
+  previous,
   onChange,
 }: SetRowProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const { t } = useT();
+  const { t, dateLocale } = useT();
+  const previousText = previous ? formatLastTime(previous, dateLocale) : null;
 
   const labelColor = {
     normal: undefined,
@@ -181,6 +194,36 @@ const SetRow = ({
           {label}
         </ThemedText>
       </Pressable>
+
+      {previous && previousText ? (
+        // Copies only weight and reps: never the done mark or the set type.
+        <Pressable
+          onPress={() => onChange({ weight: previous.weight, reps: previous.reps })}
+          style={({ pressed }) => [
+            styles.previous,
+            pressed && { opacity: Opacity.pressed },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t("workout.previousA11y", {
+            n: number,
+            value: previousText,
+          })}
+        >
+          <ThemedText type="caption" tone="secondary" tabular numberOfLines={1}>
+            {previousText}
+          </ThemedText>
+        </Pressable>
+      ) : (
+        <View
+          style={styles.previous}
+          accessible
+          accessibilityLabel={t("workout.previousNoneA11y", { n: number })}
+        >
+          <ThemedText type="caption" tone="tertiary">
+            —
+          </ThemedText>
+        </View>
+      )}
 
       <TextInput
         style={styles.input}

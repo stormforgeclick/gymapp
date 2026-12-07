@@ -377,6 +377,7 @@ export const es = {
     next: "Siguiente",
     close: "Salir del entrenamiento",
     colSet: "SERIE",
+    colPrevious: "ANTERIOR",
     colWeight: "PESO (KG)",
     colReps: "REPS",
     weightA11y: "Peso de la serie {n}, en kilogramos",
@@ -384,6 +385,8 @@ export const es = {
     doneA11y: "Serie {n} hecha",
     setTypeA11y: "Tipo de la serie {n}: {type}",
     setTypeHint: "Cambia entre normal, calentamiento, drop y al fallo",
+    previousA11y: "Copiar la vez pasada en la serie {n}: {value}",
+    previousNoneA11y: "Serie {n}: sin datos de la vez pasada",
     setType: {
       normal: "normal",
       warmup: "calentamiento",

@@ -23,6 +23,7 @@ import {
   Spacing,
   type ThemeColors,
 } from "@/constants/theme";
+import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import {
   useActiveWorkout,
@@ -48,6 +49,7 @@ import ExerciseTabs from "./components/ExerciseTabs";
 import ProgressBar from "./components/ProgressBar";
 import SetsTable from "./components/SetsTable";
 import { getResumeIndex } from "./utils/getResumeIndex";
+import { lastSessionSets } from "./utils/lastTime";
 import { countSets, isExerciseComplete, nextSetDefaults } from "./utils/workoutSets";
 
 const GIF_SIZE = 180;
@@ -137,6 +139,8 @@ const WorkoutScreen = () => {
 
   const { data: activeWorkout } = useActiveWorkout();
   const { data: routines } = useRoutines(language);
+  // "Last time" comes from the Progress cache; while it loads or if it fails, rows show "—".
+  const { data: progressSessions } = useProgressSessions(language);
   const {
     data: exerciseData,
     isLoading,
@@ -171,6 +175,13 @@ const WorkoutScreen = () => {
   const index = Math.min(selectedIndex ?? 0, Math.max(exercises.length - 1, 0));
   const exercise: WorkoutExercise | undefined = exercises[index];
   const isLastExercise = index >= exercises.length - 1;
+  const lastSets = useMemo(
+    () =>
+      exercise && progressSessions
+        ? lastSessionSets(progressSessions, exercise.gymbro_exercise_id)
+        : null,
+    [exercise, progressSessions]
+  );
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -390,6 +401,7 @@ const WorkoutScreen = () => {
 
           <SetsTable
             exercise={exercise}
+            lastSets={lastSets}
             onUpdateSet={handleUpdateSet}
             onAddSet={handleAddSet}
             onRemoveLastSet={handleRemoveLastSet}
