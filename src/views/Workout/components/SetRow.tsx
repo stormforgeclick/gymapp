@@ -16,11 +16,14 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { parseNumber } from "@/lib/numbers";
+import { nextSetType } from "../utils/workoutSets";
 
 interface SetRowProps {
   set: WorkoutSet;
   /** Display number (1-based), independent of the stored position. */
   number: number;
+  /** What the set column shows: the work-set number, or W, D or F. */
+  label: string;
   /** Planned reps shown as a hint while the field is empty. */
   placeholderReps: number | null;
   onChange: (patch: WorkoutSetPatch) => void;
@@ -28,7 +31,7 @@ interface SetRowProps {
 
 const format = (value: number | null) => (value === null ? "" : String(value));
 
-export const COLUMN_NUMBER_WIDTH = 40;
+export const COLUMN_NUMBER_WIDTH = 44;
 export const COLUMN_CHECK_WIDTH = 44;
 
 const makeStyles = (c: ThemeColors) => ({
@@ -44,6 +47,8 @@ const makeStyles = (c: ThemeColors) => ({
   },
   number: {
     width: COLUMN_NUMBER_WIDTH,
+    minHeight: 44,
+    justifyContent: "center" as const,
   },
   input: {
     flex: 1,
@@ -79,10 +84,23 @@ const makeStyles = (c: ThemeColors) => ({
   },
 });
 
-const SetRow = ({ set, number, placeholderReps, onChange }: SetRowProps) => {
+const SetRow = ({
+  set,
+  number,
+  label,
+  placeholderReps,
+  onChange,
+}: SetRowProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
+
+  const labelColor = {
+    normal: undefined,
+    warmup: theme.textSecondary,
+    drop: theme.accentText,
+    failure: theme.danger,
+  }[set.set_type];
 
   const [weightText, setWeightText] = useState(format(set.weight));
   const [repsText, setRepsText] = useState(format(set.reps));
@@ -142,9 +160,27 @@ const SetRow = ({ set, number, placeholderReps, onChange }: SetRowProps) => {
 
   return (
     <View style={[styles.row, set.completed && styles.rowDone]}>
-      <ThemedText type="bodyStrong" tabular style={styles.number}>
-        {number}
-      </ThemedText>
+      <Pressable
+        onPress={() => onChange({ set_type: nextSetType(set.set_type) })}
+        style={({ pressed }) => [
+          styles.number,
+          pressed && { opacity: Opacity.pressed },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={t("workout.setTypeA11y", {
+          n: number,
+          type: t(`workout.setType.${set.set_type}`),
+        })}
+        accessibilityHint={t("workout.setTypeHint")}
+      >
+        <ThemedText
+          type="bodyStrong"
+          tabular
+          style={labelColor && { color: labelColor }}
+        >
+          {label}
+        </ThemedText>
+      </Pressable>
 
       <TextInput
         style={styles.input}

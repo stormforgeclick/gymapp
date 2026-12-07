@@ -53,6 +53,29 @@ describe("addWorkoutSet", () => {
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ completed: true }));
   });
 
+  it("saves a new set as normal when nothing says otherwise", async () => {
+    const insert = stubInsert({ data: created, error: null });
+
+    await addWorkoutSet({ workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 });
+
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ set_type: "normal" }));
+  });
+
+  // Undoing a delete has to bring back the type the set had.
+  it("saves the set with the type it is given", async () => {
+    const insert = stubInsert({ data: { ...created, set_type: "warmup" }, error: null });
+
+    await addWorkoutSet({
+      workoutExerciseId: "we-1",
+      position: 3,
+      weight: 50,
+      reps: 8,
+      setType: "warmup",
+    });
+
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ set_type: "warmup" }));
+  });
+
   it("returns the saved set, still without planned reps", async () => {
     stubInsert({ data: created, error: null });
 

@@ -473,14 +473,14 @@ isOneToOne: false
                   ]
                 },"workout_sets": {
                   Row: {
-                    "completed": boolean,"created_at": string,"id": string,"position": number,"reps": number | null,"updated_at": string,"weight": number | null,"workout_exercise_id": string
+                    "completed": boolean,"created_at": string,"id": string,"position": number,"reps": number | null,"set_type": Database["public"]['Enums']["workout_set_type"],"updated_at": string,"weight": number | null,"workout_exercise_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position": number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id": string
+                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position": number,"reps"?: number | null,"set_type"?: Database["public"]['Enums']["workout_set_type"],"updated_at"?: string,"weight"?: number | null,"workout_exercise_id": string
                   }
                   Update: {
-                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position"?: number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id"?: string
+                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position"?: number,"reps"?: number | null,"set_type"?: Database["public"]['Enums']["workout_set_type"],"updated_at"?: string,"weight"?: number | null,"workout_exercise_id"?: string
                   }
                   Relationships: [
                     {
@@ -812,7 +812,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "app_role": "trainer"|"admin","assignment_status": "pending"|"accepted"|"declined"|"revoked","friendship_status": "pending"|"accepted"|"rejected"|"blocked","profile_privacy": "public"|"gymbros"|"private","trainer_application_status": "pending"|"approved"|"rejected"|"withdrawn","trainer_gymbro_status": "pending"|"active"|"declined"|"ended"
+            "app_role": "trainer"|"admin","assignment_status": "pending"|"accepted"|"declined"|"revoked","friendship_status": "pending"|"accepted"|"rejected"|"blocked","profile_privacy": "public"|"gymbros"|"private","trainer_application_status": "pending"|"approved"|"rejected"|"withdrawn","trainer_gymbro_status": "pending"|"active"|"declined"|"ended","workout_set_type": "normal"|"warmup"|"drop"|"failure"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -928,7 +928,7 @@ export type CompositeTypes<
 export const Constants = {
   "public": {
           Enums: {
-            "app_role": ["trainer", "admin"],"assignment_status": ["pending", "accepted", "declined", "revoked"],"friendship_status": ["pending", "accepted", "rejected", "blocked"],"profile_privacy": ["public", "gymbros", "private"],"trainer_application_status": ["pending", "approved", "rejected", "withdrawn"],"trainer_gymbro_status": ["pending", "active", "declined", "ended"]
+            "app_role": ["trainer", "admin"],"assignment_status": ["pending", "accepted", "declined", "revoked"],"friendship_status": ["pending", "accepted", "rejected", "blocked"],"profile_privacy": ["public", "gymbros", "private"],"trainer_application_status": ["pending", "approved", "rejected", "withdrawn"],"trainer_gymbro_status": ["pending", "active", "declined", "ended"],"workout_set_type": ["normal", "warmup", "drop", "failure"]
           }
         }
 } as const

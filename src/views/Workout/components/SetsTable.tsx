@@ -11,6 +11,7 @@ import type {
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { setLabels } from "../utils/workoutSets";
 import SetRow, { COLUMN_CHECK_WIDTH, COLUMN_NUMBER_WIDTH } from "./SetRow";
 
 interface SetsTableProps {
@@ -79,6 +80,7 @@ const SetsTable = ({
     fallbackReps = set.target_min_reps ?? set.reps ?? fallbackReps;
     placeholders.push(fallbackReps);
   }
+  const labels = setLabels(exercise.sets);
 
   return (
     <View style={styles.card}>
@@ -100,6 +102,7 @@ const SetsTable = ({
           key={set.id}
           set={set}
           number={index + 1}
+          label={labels[index]}
           placeholderReps={placeholders[index]}
           onChange={(patch) => onUpdateSet(set.id, patch)}
         />
