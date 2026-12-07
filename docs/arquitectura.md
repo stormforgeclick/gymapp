@@ -70,6 +70,7 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/(tabs)/profile` | `Profile` | Tu perfil y la privacidad de tus splits |
 | `/routine/[id]` | `RoutineDetails` | Ejercicios de una rutina en tarjetas compactas: el asa de cada una la reordena y tocarla abre la edición de sus series (donde también se elimina el ejercicio) |
 | `/workout/[id]` | `Workout` | Entrenamiento en curso |
+| `/workout-summary/[id]` | `WorkoutSummary` | Resumen al terminar: duración, volumen, series, récords y comparación con la vez anterior. Reemplaza al entreno, así volver atrás no lo reabre. Los números salen de `src/lib/workoutSummary.ts`, con los mismos datos y reglas que Progreso (solo series de trabajo hechas, volumen = peso × reps, récords como en `src/lib/progress.ts`) |
 | `/exercises`, `/exercises/[id]` | `Exercises`, `ExerciseDetails` | Catálogo |
 | `/user/[id]` | `UserProfile` | Perfil de otra persona |
 | `/shared-routine/[id]` | `SharedRoutine` | Ver e importar una rutina compartida |

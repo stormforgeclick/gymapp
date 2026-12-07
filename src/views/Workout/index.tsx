@@ -240,10 +240,9 @@ const WorkoutScreen = () => {
 
   const finish = () =>
     finishWorkout.mutate(workoutId, {
-      onSuccess: () => {
-        toast.show(t("workout.toast.saved"));
-        leave();
-      },
+      // The summary takes the workout's place, so going back cannot reopen it.
+      onSuccess: () =>
+        router.replace({ pathname: "/workout-summary/[id]", params: { id: workoutId } }),
       onError: showSaveError,
     });
 

@@ -431,13 +431,40 @@ export const es = {
     keepTraining: "Seguir entrenando",
     finishAnyway: "Terminar de todos modos",
     toast: {
-      saved: "Entrenamiento guardado",
       discarded: "Entrenamiento descartado",
       saveError: "No se pudo guardar el cambio",
       setRemoved: "Serie {n} eliminada",
       undo: "Deshacer",
       undoError: "No se pudo deshacer",
     },
+  },
+
+  summary: {
+    title: "Entrenamiento guardado",
+    minutes: "{minutes} min",
+    duration: "Duración",
+    volume: "Volumen",
+    sets: "Series",
+    statA11y: "{label}: {value}",
+    vsLast: {
+      one: "{volume} de volumen y {sets} serie vs. la última vez",
+      other: "{volume} de volumen y {sets} series vs. la última vez",
+    },
+    records: "Récords",
+    recordA11y: "Récord en {name}: {set}, {value}",
+    exercises: "Ejercicios",
+    exerciseSets: {
+      one: "{count} serie · Mejor serie {set}",
+      other: "{count} series · Mejor serie {set}",
+    },
+    delta: {
+      up: "Subió {value} vs. la última vez",
+      down: "Bajó {value} vs. la última vez",
+      flat: "Igual que la última vez",
+    },
+    empty: "No registraste series en este entrenamiento",
+    loadError: "No pudimos cargar el resumen",
+    done: "Listo",
   },
 
   progress: {

@@ -425,13 +425,40 @@ export const en: Translations = {
     keepTraining: "Keep training",
     finishAnyway: "Finish anyway",
     toast: {
-      saved: "Workout saved",
       discarded: "Workout discarded",
       saveError: "Couldn't save the change",
       setRemoved: "Set {n} removed",
       undo: "Undo",
       undoError: "Couldn't undo",
     },
+  },
+
+  summary: {
+    title: "Workout saved",
+    minutes: "{minutes} min",
+    duration: "Duration",
+    volume: "Volume",
+    sets: "Sets",
+    statA11y: "{label}: {value}",
+    vsLast: {
+      one: "{volume} volume and {sets} set vs. last time",
+      other: "{volume} volume and {sets} sets vs. last time",
+    },
+    records: "Records",
+    recordA11y: "Record in {name}: {set}, {value}",
+    exercises: "Exercises",
+    exerciseSets: {
+      one: "{count} set · Best set {set}",
+      other: "{count} sets · Best set {set}",
+    },
+    delta: {
+      up: "Up {value} vs. last time",
+      down: "Down {value} vs. last time",
+      flat: "Same as last time",
+    },
+    empty: "You didn't log any sets in this workout",
+    loadError: "We couldn't load the summary",
+    done: "Done",
   },
 
   progress: {

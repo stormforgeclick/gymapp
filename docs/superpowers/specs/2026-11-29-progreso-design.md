@@ -12,7 +12,7 @@ Lo que se pidió: que cada persona **vea y mida su progreso por ejercicio en una
 
 **Entra:** una pestaña nueva con la constancia de la semana, una gráfica del progreso por ejercicio con selector para cambiar de ejercicio, los récords recientes y los entrenos por semana.
 
-**No entra (después):** ~~"la vez pasada" dentro de cada serie del entreno~~ (hecho después, en T2 de `odd/tasks/workout-logging-p0.md`), un resumen con récords al terminar, peso corporal o medidas, series por músculo, meta semanal editable, ver el progreso de un gymbro, notificaciones y libras.
+**No entra (después):** ~~"la vez pasada" dentro de cada serie del entreno~~ (hecho después, en T2 de `odd/tasks/workout-logging-p0.md`), ~~un resumen con récords al terminar~~ (hecho después, en T3 del mismo documento), peso corporal o medidas, series por músculo, meta semanal editable, ver el progreso de un gymbro, notificaciones y libras.
 
 **Anti-objetivos:** que alguien recién llegado vea una pantalla vacía o rota; números inventados (solo cuentan datos reales); gráficas sin contraste o con texto ilegible; que sea lenta.
 
