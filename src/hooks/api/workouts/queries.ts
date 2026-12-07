@@ -1,5 +1,8 @@
 import { supabase } from "@/lib/supabase";
 import type { Language } from "@/i18n";
+import type { Database } from "@/types/database";
+
+export type WorkoutSetType = Database["public"]["Enums"]["workout_set_type"];
 
 export type WorkoutSet = {
   id: string;
@@ -7,6 +10,11 @@ export type WorkoutSet = {
   weight: number | null;
   reps: number | null;
   completed: boolean;
+  /**
+   * What the set was: normal, warm-up, drop or to failure. Chosen during the
+   * workout; warm-ups do not count on the Progress dashboard.
+   */
+  set_type: WorkoutSetType;
   /** Planned reps from the routine; null for sets added during the workout. */
   target_min_reps: number | null;
   target_max_reps: number | null;
@@ -38,7 +46,7 @@ export type FinishedWorkout = {
 };
 
 export type WorkoutSetPatch = Partial<
-  Pick<WorkoutSet, "weight" | "reps" | "completed">
+  Pick<WorkoutSet, "weight" | "reps" | "completed" | "set_type">
 >;
 
 export async function getActiveWorkout(): Promise<ActiveWorkout | null> {
@@ -116,6 +124,8 @@ export async function addWorkoutSet(input: {
   reps: number | null;
   /** Only set when bringing back a set that was already done; new sets start pending. */
   completed?: boolean;
+  /** Only set when bringing back a deleted set; new sets start normal. */
+  setType?: WorkoutSetType;
 }): Promise<WorkoutSet> {
   const { data, error } = await supabase
     .from("workout_sets")
@@ -125,8 +135,9 @@ export async function addWorkoutSet(input: {
       weight: input.weight,
       reps: input.reps,
       completed: input.completed ?? false,
+      set_type: input.setType ?? "normal",
     })
-    .select("id, position, weight, reps, completed")
+    .select("id, position, weight, reps, completed, set_type")
     .single();
   if (error) throw error;
   return { ...data, target_min_reps: null, target_max_reps: null } as WorkoutSet;

@@ -55,6 +55,7 @@ ENTRENOS POR SEMANA (12 semanas)
 
 - Solo los **entrenos terminados** de la propia persona.
 - Solo las **series marcadas como hechas con repeticiones mayores que 0**. Un entreno sin ninguna serie hecha no cuenta.
+- Las series de **calentamiento** no cuentan para volumen ni récords; las drop y al fallo sí (añadido con el tipo de serie, 2026-12-06).
 - **1RM estimado** (fórmula de Epley): `peso × (1 + reps / 30)`; con 1 repetición es el peso mismo. El de la sesión es el mejor entre sus series.
 - **Peso máx:** el mayor peso de la sesión. **Volumen:** la suma de peso × repeticiones de la sesión.
 - Si un ejercicio aparece dos veces en un mismo entreno, cuenta como una sola sesión.
@@ -87,7 +88,7 @@ Siguen las reglas del skill de visualización de datos:
 1. Cinco pestañas: Progreso va entre Rutinas y Gymbros.
 2. No hay pantalla aparte por ejercicio: todo va en el dashboard con el selector.
 3. La meta semanal sale del split activo y todavía no se puede editar.
-4. Solo cuentan las series marcadas como hechas.
+4. Solo cuentan las series marcadas como hechas, y no las de calentamiento.
 5. El 1RM usa la fórmula de Epley; la primera sesión de un ejercicio no es récord.
 6. La racha se cuenta en semanas, no en días.
 7. Los datos los ve solo su dueño.

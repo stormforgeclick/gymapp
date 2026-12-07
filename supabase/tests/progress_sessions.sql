@@ -5,6 +5,7 @@
 
 -- Logs a workout for p_user. p_items is a json array of
 --   {"exercise": <gymbro_exercises.id>, "sets": [{"weight": 60, "reps": 10, "done": true}, ...]}
+-- A set may also carry "type" (normal, warmup, drop, failure); it is normal otherwise.
 -- A workout is open while its rows are added (finished ones can't be changed), so
 -- it is closed at the end; with p_finished = null it stays open.
 create or replace function pg_temp.log_workout(p_user uuid, p_finished timestamptz, p_items jsonb)
@@ -30,9 +31,10 @@ begin
     v_set_position := 0;
     for v_set in select * from jsonb_array_elements(v_item -> 'sets') loop
       v_set_position := v_set_position + 1;
-      insert into public.workout_sets (workout_exercise_id, position, weight, reps, completed)
+      insert into public.workout_sets (workout_exercise_id, position, weight, reps, completed, set_type)
       values (v_workout_exercise, v_set_position,
-              (v_set ->> 'weight')::numeric, (v_set ->> 'reps')::int, (v_set ->> 'done')::boolean);
+              (v_set ->> 'weight')::numeric, (v_set ->> 'reps')::int, (v_set ->> 'done')::boolean,
+              coalesce(v_set ->> 'type', 'normal')::public.workout_set_type);
     end loop;
   end loop;
 
@@ -47,6 +49,7 @@ declare
   a uuid := gen_random_uuid();
   b uuid := gen_random_uuid();
   c uuid := gen_random_uuid();
+  d uuid := gen_random_uuid();
   e1 uuid;
   e2 uuid;
   e3 uuid;
@@ -54,11 +57,13 @@ declare
   w2 uuid;
   w_empty uuid;
   w_open uuid;
+  w_types uuid;
   v_expected text;
 begin
   perform pg_temp.make_user(a);
   perform pg_temp.make_user(b);
   perform pg_temp.make_user(c);
+  perform pg_temp.make_user(d);
 
   select (array_agg(id order by id))[1], (array_agg(id order by id))[2], (array_agg(id order by id))[3]
     into e1, e2, e3
@@ -165,6 +170,26 @@ begin
   perform pg_temp.assert_eq('muscle is the exercise''s target',
     pg_temp.scalar_as(a, format($q$select coalesce(muscle_group, 'none') from public.get_progress_sessions('es') where gymbro_exercise_id = %L limit 1$q$, e1)),
     v_expected);
+
+  -- Set types, with their own user so the counts above stay as they are. A
+  -- warm-up is not part of the work, so it counts for nothing; drop sets and
+  -- sets to failure are work and count like normal ones.
+  w_types := pg_temp.log_workout(d, '2026-11-10 10:00+00', jsonb_build_array(
+    jsonb_build_object('exercise', e1, 'sets', jsonb_build_array(
+      jsonb_build_object('weight', 40, 'reps', 10, 'done', true, 'type', 'warmup'),
+      jsonb_build_object('weight', 80, 'reps', 6, 'done', true, 'type', 'normal'),
+      jsonb_build_object('weight', 80, 'reps', 5, 'done', true, 'type', 'failure'),
+      jsonb_build_object('weight', 60, 'reps', 8, 'done', true, 'type', 'drop'))),
+    jsonb_build_object('exercise', e2, 'sets', jsonb_build_array(
+      jsonb_build_object('weight', 20, 'reps', 15, 'done', true, 'type', 'warmup')))));
+
+  perform pg_temp.assert_eq('a warm-up is left out; normal, failure and drop sets count',
+    pg_temp.scalar_as(d, format($q$select string_agg(s ->> 'reps', ',' order by n)
+      from public.get_progress_sessions('en') p, jsonb_array_elements(p.sets) with ordinality as x(s, n)
+      where p.workout_id = %L and p.gymbro_exercise_id = %L$q$, w_types, e1)), '6,5,8');
+  perform pg_temp.assert_eq('an exercise with only warm-ups is left out',
+    pg_temp.scalar_as(d, format($q$select count(*) from public.get_progress_sessions('en')
+      where workout_id = %L and gymbro_exercise_id = %L$q$, w_types, e2)), '0');
 
   raise exception 'ROLLBACK_TEST: progress_sessions ok';
 end $$;

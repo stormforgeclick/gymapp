@@ -1,0 +1,44 @@
+# Workout logging P0: set types, last time, finish summary, history and editing
+
+Makes it easier to keep track of the weights and volume a person lifts. The work comes from the UX review of the workout and Progress screens.
+There are four improvements, delivered in order. Each one has its own branch and its own PR. Each branch starts from the previous one.
+Push and pull requests are the user's decision.
+
+## Specs
+
+- **S1. Set type.** The user picked: "Tipo de serie (calentamiento, normal, drop, al fallo); el calentamiento no cuenta para volumen ni PRs".
+  - Decision "Solo durante el entreno (Recomendado)": "La rutina no cambia. Se marca W, D o F tocando el número de la serie."
+  - Rule: "El calentamiento no cuenta para volumen ni récords; drop y al fallo sí cuentan."
+- **S2. Last time.** The user picked: "Mostrar «la vez pasada» en cada serie (ej. 80×8); un toque la copia".
+  - Decision "Mostrarla y copiarla con un toque (Recomendado)": "Se ve «80×8» al lado de la serie. El plan de la rutina sigue precargado y tocar la referencia la copia."
+  - Source: "Se toma del último entreno con ese ejercicio, en cualquier rutina."
+- **S3. Finish summary.** The user picked: "Resumen al terminar: duración, volumen, series, PRs y comparación con la sesión anterior".
+- **S4. History and editing.** The user picked: "Historial de entrenos con detalle; editar uno ya terminado".
+  - Decision "Corregir y borrar series (Recomendado)": "Cambiar peso, reps y tipo, borrar series o el entreno entero. No se agregan ejercicios."
+- **S5. Delivery.** The user picked: "Sí, en ese orden, una rama y un PR por mejora".
+  - Agreed meaning: "Creo el documento de tareas y hago commits por unidad. El push y los PR quedan para vos."
+
+## Tasks
+
+| ID | Specs | Route | Branch | Commit |
+|---|---|---|---|---|
+| T1 | S1, S5 | inline, with independent verification (migration) | feat/set-types | pending |
+| T2 | S2, S5 | inline | feat/last-time | pending |
+| T3 | S3, S5 | inline | feat/workout-summary | pending |
+| T4 | S4, S5 | inline: history list and read-only detail | feat/workout-history | pending |
+| T5 | S4, S5 | inline, with independent verification (database guard and stored data) | feat/workout-history | pending |
+
+## Log
+
+- **L1.** The user's original request:
+  > "Revisa la app, necesito ver que sugerencias tienes para mejorarla en cuanto a ux/ui y el nuevo feature de progreso, basicamente quiero que sea facil de llevar un control y registro de los pesos y volumenes que una persona maneja en el gym ademas de ver que otros datos son necesarios"
+- **L2.** The user selected these rows of the proposal table: last-time, summary, history-edit, set-type (the four P0 rows).
+- **L3.** The user's answers to the decision form:
+  - "Mostrarla y copiarla con un toque (Recomendado)"
+  - "Corregir y borrar series (Recomendado)"
+  - "Solo durante el entreno (Recomendado)"
+  - "Sí, en ese orden, una rama y un PR por mejora"
+- **L4.** Facts from the review:
+  - A workout set stores only weight, reps and completed.
+  - A finished workout cannot be reopened or edited. The rule lives in the database (supabase/migrations/20261030000000_baseline.sql, around line 2287).
+  - get_progress_sessions returns completed sets that have reps > 0.

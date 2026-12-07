@@ -113,8 +113,8 @@ export const useAddWorkoutSet = (workoutId: string, language: Language) => {
 };
 
 /**
- * Brings back a set that was just deleted, with the weight, reps and done mark
- * it had. It is saved again (the delete is real), so it can fail, for example
+ * Brings back a set that was just deleted, with the weight, reps, done mark and
+ * type it had. It is saved again (the delete is real), so it can fail, for example
  * when the workout was finished in the meantime.
  */
 export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
@@ -141,6 +141,7 @@ export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
         weight: set.weight,
         reps: set.reps,
         completed: set.completed,
+        setType: set.set_type,
       });
     },
     onSuccess: (created, { workoutExerciseId, set }) => {
