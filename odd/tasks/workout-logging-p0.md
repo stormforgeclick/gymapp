@@ -26,7 +26,7 @@ Push and pull requests are the user's decision.
 | T2 | S2, S5 | worker (context backstop) | feat/last-time | 479e60c |
 | T3 | S3, S5 | worker (context backstop) | feat/workout-summary | e8d9d4b |
 | T4 | S4, S5 | worker (context backstop): history list and read-only detail | feat/workout-history | 558c413 |
-| T5 | S4, S5 | worker (context backstop), with independent verification (database guard and stored data) | feat/workout-history | pending |
+| T5 | S4, S5 | worker (context backstop), with independent verification (database guard and stored data) | feat/workout-history | b1d1a4b |
 
 ## Log
 
@@ -90,4 +90,5 @@ Push and pull requests are the user's decision.
     - test:db 13/13, including the regression tests the verifier proposed.
   - The worker tested the rollback on the local database.
   - The independent verifier found nothing blocking.
+  - Native assess with escalation of item 2 (security): high risk, review due. It was not started, because the review-risk reviewer has no model configured (the same blocker as T1's lineage review-2e8674bd1eb92548). Both reviews wait for the user to configure that model.
   - Follow-up, already in the baseline before this change and not caused by T5: the exercise guard only checks the destination workout. The owner can therefore move an exercise, with its sets, out of a finished workout into an open one. The fix is to check OLD.workout_id as well. It needs a separate decision.
