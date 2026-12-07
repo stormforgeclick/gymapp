@@ -4,6 +4,7 @@ import { ScrollView } from "react-native";
 
 import ActiveWorkoutBanner from "@/components/ui/ActiveWorkoutBanner";
 import Button from "@/components/ui/Button";
+import IconButton from "@/components/ui/IconButton";
 import EmptyState from "@/components/ui/EmptyState";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
@@ -202,7 +203,16 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
 
   return (
     <ScreenContainer testID="screen-progress">
-      <ScreenHeader title={t("progress.title")} />
+      <ScreenHeader
+        title={t("progress.title")}
+        right={
+          <IconButton
+            icon="history"
+            onPress={() => router.push("/history")}
+            accessibilityLabel={t("history.open")}
+          />
+        }
+      />
 
       <ScrollView
         style={styles.scroll}

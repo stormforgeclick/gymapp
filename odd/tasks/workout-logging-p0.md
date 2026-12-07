@@ -24,9 +24,9 @@ Push and pull requests are the user's decision.
 |---|---|---|---|---|
 | T1 | S1, S5 | inline, then a worker (context backstop), with independent verification (migration) | feat/set-types | ea0ccbb |
 | T2 | S2, S5 | worker (context backstop) | feat/last-time | 479e60c |
-| T3 | S3, S5 | worker (context backstop) | feat/workout-summary | pending |
-| T4 | S4, S5 | inline: history list and read-only detail | feat/workout-history | pending |
-| T5 | S4, S5 | inline, with independent verification (database guard and stored data) | feat/workout-history | pending |
+| T3 | S3, S5 | worker (context backstop) | feat/workout-summary | e8d9d4b |
+| T4 | S4, S5 | worker (context backstop): history list and read-only detail | feat/workout-history | pending |
+| T5 | S4, S5 | worker (context backstop), with independent verification (database guard and stored data) | feat/workout-history | pending |
 
 ## Log
 
@@ -65,3 +65,18 @@ Push and pull requests are the user's decision.
   - "Comparación con la sesión anterior" works at two levels:
     - for the whole workout, the previous finished workout of the same routine;
     - for each exercise, its previous session.
+- **L9.** T3 is done in commit e8d9d4b.
+  - Checks: Jest 547/547, tsc and lint clean.
+  - The parent regenerated the stale, gitignored typed-routes file .expo/types/router.d.ts by briefly running `expo start`; no cast is in the code.
+  - The "Listo" button uses router.dismissTo("/(tabs)").
+  - Native assess: medium risk, review not due.
+- **L10.** Technical decisions for T4 and T5, made by the parent:
+  - **Entry point:** the history opens from a button in the Progress screen header.
+  - **Routes:** /history (list) and /history/[id] (detail).
+  - **Detail:** reuses get_workout_exercises (it also reads finished workouts) and summarizeWorkout.
+  - **T5 editing:** limited to the spec. On a finished workout, the owner may change weight, reps and set_type, and delete sets or the whole workout.
+  - **Still blocked on a finished workout:**
+    - inserting a set or exercise;
+    - moving a set (position or workout_exercise_id);
+    - toggling completed;
+    - reopening the workout.

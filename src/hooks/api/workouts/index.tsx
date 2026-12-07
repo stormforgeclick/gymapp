@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { appendSet, applySetPatch, removeSet, restoredPosition } from "./cache";
 import {
   addWorkoutSet,
@@ -9,6 +14,8 @@ import {
   getLastWorkouts,
   getWorkout,
   getWorkoutExercises,
+  getWorkoutHistory,
+  HISTORY_PAGE_SIZE,
   startWorkout,
   updateWorkoutSet,
   type WorkoutExercise,
@@ -30,6 +37,21 @@ export const useLastWorkouts = () =>
   useQuery({
     queryKey: ["lastWorkouts"],
     queryFn: () => getLastWorkouts(),
+  });
+
+/** The finished workouts, latest first, a page at a time. */
+export const workoutHistoryKey = ["workoutHistory"] as const;
+
+export const useWorkoutHistory = () =>
+  useInfiniteQuery({
+    queryKey: workoutHistoryKey,
+    queryFn: ({ pageParam }) => getWorkoutHistory(pageParam),
+    initialPageParam: null as string | null,
+    // A short page is the last one; otherwise continue before its oldest workout.
+    getNextPageParam: (lastPage) =>
+      lastPage.length < HISTORY_PAGE_SIZE
+        ? undefined
+        : lastPage[lastPage.length - 1].finished_at,
   });
 
 export const useWorkout = (workoutId: string) =>
@@ -67,6 +89,8 @@ export const useFinishWorkout = () => {
         qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
         // A finished workout is a new session on the Progress dashboard.
         qc.invalidateQueries({ queryKey: ["progress"] }),
+        // ...and the newest entry of the history.
+        qc.invalidateQueries({ queryKey: workoutHistoryKey }),
       ]),
   });
 };

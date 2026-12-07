@@ -71,6 +71,8 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/routine/[id]` | `RoutineDetails` | Ejercicios y series de una rutina; arrastrar para reordenar |
 | `/workout/[id]` | `Workout` | Entrenamiento en curso |
 | `/workout-summary/[id]` | `WorkoutSummary` | Resumen al terminar: duración, volumen, series, récords y comparación con la vez anterior. Reemplaza al entreno, así volver atrás no lo reabre. Los números salen de `src/lib/workoutSummary.ts`, con los mismos datos y reglas que Progreso (solo series de trabajo hechas, volumen = peso × reps, récords como en `src/lib/progress.ts`) |
+| `/history` | `History` | Historial de entrenos terminados, del más reciente al más antiguo, de 30 en 30 (`useWorkoutHistory`, clave `["workoutHistory"]`, que terminar un entreno invalida). Se abre desde el botón de la cabecera de Progreso. Las series y el volumen de cada fila salen de la caché de Progreso (`useProgressSessions`) agrupada por entreno con `src/lib/workoutHistory.ts`, así que siguen sus reglas: sin calentamientos ni series sin hacer |
+| `/history/[id]` | `WorkoutDetail` | Detalle de solo lectura de un entreno terminado: los números de `summarizeWorkout` (los mismos del resumen) y todas las series registradas, hechas o no, leídas con `get_workout_exercises` |
 | `/exercises`, `/exercises/[id]` | `Exercises`, `ExerciseDetails` | Catálogo |
 | `/user/[id]` | `UserProfile` | Perfil de otra persona |
 | `/shared-routine/[id]` | `SharedRoutine` | Ver e importar una rutina compartida |

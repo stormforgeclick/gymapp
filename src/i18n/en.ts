@@ -459,6 +459,30 @@ export const en: Translations = {
     done: "Done",
   },
 
+  history: {
+    title: "History",
+    open: "View workout history",
+    freeWorkout: "Free workout",
+    sets: { one: "{count} set", other: "{count} sets" },
+    rowStats: "{duration} · {sets} · {volume}",
+    rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",
+    loadError: "We couldn't load your history",
+    empty: {
+      title: "You haven't finished a workout yet",
+      description: "Once you finish one, it will show up here with everything you logged.",
+    },
+    detail: {
+      loadError: "We couldn't load the workout",
+      notFound: "We couldn't find this workout",
+      notFoundDescription: "It may have been deleted or still be in progress.",
+      noSets: "No sets logged",
+      noExercises: "This workout has no exercises",
+      pending: "Not done",
+      setDoneA11y: "Set {label}, {type}: {value}, done",
+      setPendingA11y: "Set {label}, {type}: {value}, not done",
+    },
+  },
+
   progress: {
     title: "Progress",
     loadError: "We couldn't load your progress",

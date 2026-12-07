@@ -464,6 +464,30 @@ export const es = {
     done: "Listo",
   },
 
+  history: {
+    title: "Historial",
+    open: "Ver historial de entrenos",
+    freeWorkout: "Entreno libre",
+    sets: { one: "{count} serie", other: "{count} series" },
+    rowStats: "{duration} · {sets} · {volume}",
+    rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",
+    loadError: "No pudimos cargar tu historial",
+    empty: {
+      title: "Aún no terminaste ningún entrenamiento",
+      description: "Cuando termines uno, aparecerá aquí con todo lo que registraste.",
+    },
+    detail: {
+      loadError: "No pudimos cargar el entrenamiento",
+      notFound: "No encontramos este entrenamiento",
+      notFoundDescription: "Puede que se haya borrado o que todavía esté en curso.",
+      noSets: "Sin series registradas",
+      noExercises: "Este entrenamiento no tiene ejercicios",
+      pending: "Sin hacer",
+      setDoneA11y: "Serie {label}, {type}: {value}, hecha",
+      setPendingA11y: "Serie {label}, {type}: {value}, sin hacer",
+    },
+  },
+
   progress: {
     title: "Progreso",
     loadError: "No pudimos cargar tu progreso",
