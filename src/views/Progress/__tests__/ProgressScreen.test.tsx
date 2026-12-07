@@ -163,6 +163,14 @@ describe("ProgressScreen", () => {
     refetch.mockReset();
   });
 
+  it("opens the history of workouts from the header", async () => {
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Ver historial de entrenos" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/history");
+  });
+
   describe("without data", () => {
     it("shows placeholders while the data loads", async () => {
       await setup({ loading: true });

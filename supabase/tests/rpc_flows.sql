@@ -28,8 +28,9 @@ begin
   perform pg_temp.scalar_as(a,
     format($q$select count(*) from public.add_routine_exercises(%L, %L::uuid[])$q$, v_routine, v_exercises));
 
-  -- Workout: only the owner starts it, it copies the routine, and a finished
-  -- one can't be edited any more.
+  -- Workout: only the owner starts it, it copies the routine, and once it is
+  -- finished only the weight, reps and type of its sets can be corrected: the
+  -- done mark is fixed (edit_finished_workouts.sql has the full rule).
   perform pg_temp.expect_error(b, format($q$select public.start_workout(%L)$q$, v_routine),
     'not found or not owned');
   v_workout := pg_temp.scalar_as(a, format($q$select public.start_workout(%L)$q$, v_routine))::uuid;
@@ -43,6 +44,13 @@ begin
         returning 1)
       select (count(*) > 0)::text from changed$q$, v_workout)), 'true');
   perform pg_temp.scalar_as(a, format($q$select id from public.finish_workout(%L)$q$, v_workout));
+  perform pg_temp.assert_eq('the weight of a finished set can be corrected',
+    pg_temp.scalar_as(a, format($q$
+      with changed as (
+        update public.workout_sets set weight = 42.5
+         where workout_exercise_id in (select id from public.workout_exercises where workout_id = %L)
+        returning 1)
+      select (count(*) > 0)::text from changed$q$, v_workout)), 'true');
   perform pg_temp.expect_error(a, format($q$
       update public.workout_sets set completed = false
        where workout_exercise_id in (select id from public.workout_exercises where workout_id = %L)$q$, v_workout),

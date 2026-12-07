@@ -1,4 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { appendSet, applySetPatch, removeSet, restoredPosition } from "./cache";
 import {
   addWorkoutSet,
@@ -9,9 +16,12 @@ import {
   getLastWorkouts,
   getWorkout,
   getWorkoutExercises,
+  getWorkoutHistory,
+  HISTORY_PAGE_SIZE,
   startWorkout,
   updateWorkoutSet,
   type WorkoutExercise,
+  type WorkoutRow,
   type WorkoutSet,
   type WorkoutSetPatch,
 } from "./queries";
@@ -30,6 +40,21 @@ export const useLastWorkouts = () =>
   useQuery({
     queryKey: ["lastWorkouts"],
     queryFn: () => getLastWorkouts(),
+  });
+
+/** The finished workouts, latest first, a page at a time. */
+export const workoutHistoryKey = ["workoutHistory"] as const;
+
+export const useWorkoutHistory = () =>
+  useInfiniteQuery({
+    queryKey: workoutHistoryKey,
+    queryFn: ({ pageParam }) => getWorkoutHistory(pageParam),
+    initialPageParam: null as string | null,
+    // A short page is the last one; otherwise continue before its oldest workout.
+    getNextPageParam: (lastPage) =>
+      lastPage.length < HISTORY_PAGE_SIZE
+        ? undefined
+        : lastPage[lastPage.length - 1].finished_at,
   });
 
 export const useWorkout = (workoutId: string) =>
@@ -67,6 +92,8 @@ export const useFinishWorkout = () => {
         qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
         // A finished workout is a new session on the Progress dashboard.
         qc.invalidateQueries({ queryKey: ["progress"] }),
+        // ...and the newest entry of the history.
+        qc.invalidateQueries({ queryKey: workoutHistoryKey }),
       ]),
   });
 };
@@ -169,6 +196,108 @@ export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
         (data) => data && appendSet(data, workoutExerciseId, restored)
       );
     },
+  });
+};
+
+/**
+ * What can be corrected in a set of a finished workout. The done mark, the
+ * position and the exercise are fixed once the workout is finished (the database
+ * refuses them).
+ */
+export type FinishedSetPatch = Pick<WorkoutSetPatch, "weight" | "reps" | "set_type">;
+
+/** A finished workout's sets feed the Progress numbers and the history rows. */
+const refreshFinishedWorkouts = (qc: QueryClient) =>
+  Promise.all([
+    qc.invalidateQueries({ queryKey: ["progress"] }),
+    qc.invalidateQueries({ queryKey: workoutHistoryKey }),
+  ]);
+
+/**
+ * Corrects the weight, reps or type of a set of a finished workout, from its
+ * detail in the history. Shown at once; put back if the save fails.
+ */
+export const useEditFinishedSet = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+  const key = workoutKey(workoutId, language);
+
+  return useMutation({
+    mutationFn: ({ setId, patch }: { setId: string; patch: FinishedSetPatch }) =>
+      updateWorkoutSet(setId, patch),
+    onMutate: async ({ setId, patch }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<WorkoutExercise[]>(key);
+      qc.setQueryData<WorkoutExercise[]>(
+        key,
+        (data) => data && applySetPatch(data, setId, patch)
+      );
+      return { previous };
+    },
+    onError: (_error, _vars, context) => {
+      if (context?.previous) qc.setQueryData(key, context.previous);
+    },
+    onSettled: () => refreshFinishedWorkouts(qc),
+  });
+};
+
+/**
+ * Deletes a set of a finished workout for good: nothing can be added to a
+ * finished workout, so there is no undo. Removed at once; back if it fails.
+ */
+export const useDeleteFinishedSet = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+  const key = workoutKey(workoutId, language);
+
+  return useMutation({
+    mutationFn: (setId: string) => deleteWorkoutSet(setId),
+    onMutate: async (setId) => {
+      await qc.cancelQueries({ queryKey: key });
+      const previous = qc.getQueryData<WorkoutExercise[]>(key);
+      qc.setQueryData<WorkoutExercise[]>(
+        key,
+        (data) => data && removeSet(data, setId)
+      );
+      return { previous };
+    },
+    onError: (_error, _setId, context) => {
+      if (context?.previous) qc.setQueryData(key, context.previous);
+    },
+    onSettled: () => refreshFinishedWorkouts(qc),
+  });
+};
+
+/**
+ * Deletes a finished workout with its exercises and sets. It leaves the history
+ * at once and comes back if the delete fails. The detail screen leaves on
+ * success, so its own data is not touched.
+ */
+export const useDeleteFinishedWorkout = () => {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: (workoutId: string) => discardWorkout(workoutId),
+    onMutate: async (workoutId) => {
+      await qc.cancelQueries({ queryKey: workoutHistoryKey });
+      const previous = qc.getQueryData<InfiniteData<WorkoutRow[]>>(workoutHistoryKey);
+      qc.setQueryData<InfiniteData<WorkoutRow[]>>(
+        workoutHistoryKey,
+        (data) =>
+          data && {
+            ...data,
+            pages: data.pages.map((page) => page.filter((row) => row.id !== workoutId)),
+          }
+      );
+      return { previous };
+    },
+    onError: (_error, _workoutId, context) => {
+      if (context?.previous) qc.setQueryData(workoutHistoryKey, context.previous);
+    },
+    onSettled: () =>
+      Promise.all([
+        refreshFinishedWorkouts(qc),
+        // The home screen ranks routines by when they were last done.
+        qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
+      ]),
   });
 };
 

@@ -461,6 +461,48 @@ export const en: Translations = {
     done: "Done",
   },
 
+  history: {
+    title: "History",
+    open: "View workout history",
+    freeWorkout: "Free workout",
+    sets: { one: "{count} set", other: "{count} sets" },
+    rowStats: "{duration} · {sets} · {volume}",
+    rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",
+    loadError: "We couldn't load your history",
+    empty: {
+      title: "You haven't finished a workout yet",
+      description: "Once you finish one, it will show up here with everything you logged.",
+    },
+    detail: {
+      loadError: "We couldn't load the workout",
+      notFound: "We couldn't find this workout",
+      notFoundDescription: "It may have been deleted or still be in progress.",
+      noSets: "No sets logged",
+      noExercises: "This workout has no exercises",
+      pending: "Not done",
+      setDoneA11y: "Set {label}, {type}: {value}, done",
+      setPendingA11y: "Set {label}, {type}: {value}, not done",
+      edit: "Edit workout",
+      done: "Done",
+      setTypeA11y: "Type of set {label}: {type}",
+      weightA11y: "Weight for set {label}, in kilograms",
+      repsA11y: "Reps for set {label}",
+      doneMarkA11y: "Set {label}: done",
+      pendingMarkA11y: "Set {label}: not done",
+      deleteSetA11y: "Delete set {label}",
+      deleteSetTitle: "Delete set {label}?",
+      deleteSetMessage:
+        "It will be deleted for good. You can't undo it or add sets to a finished workout.",
+      deleteSet: "Delete set",
+      deleteWorkout: "Delete workout",
+      deleteWorkoutTitle: "Delete this workout?",
+      deleteWorkoutMessage:
+        "All its exercises and sets will be deleted, and it will stop counting toward your progress. You can't undo it.",
+      deleted: "Workout deleted",
+      deleteError: "We couldn't delete the workout",
+    },
+  },
+
   progress: {
     title: "Progress",
     loadError: "We couldn't load your progress",

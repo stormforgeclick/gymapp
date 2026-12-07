@@ -467,6 +467,48 @@ export const es = {
     done: "Listo",
   },
 
+  history: {
+    title: "Historial",
+    open: "Ver historial de entrenos",
+    freeWorkout: "Entreno libre",
+    sets: { one: "{count} serie", other: "{count} series" },
+    rowStats: "{duration} · {sets} · {volume}",
+    rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",
+    loadError: "No pudimos cargar tu historial",
+    empty: {
+      title: "Aún no terminaste ningún entrenamiento",
+      description: "Cuando termines uno, aparecerá aquí con todo lo que registraste.",
+    },
+    detail: {
+      loadError: "No pudimos cargar el entrenamiento",
+      notFound: "No encontramos este entrenamiento",
+      notFoundDescription: "Puede que se haya borrado o que todavía esté en curso.",
+      noSets: "Sin series registradas",
+      noExercises: "Este entrenamiento no tiene ejercicios",
+      pending: "Sin hacer",
+      setDoneA11y: "Serie {label}, {type}: {value}, hecha",
+      setPendingA11y: "Serie {label}, {type}: {value}, sin hacer",
+      edit: "Editar entrenamiento",
+      done: "Listo",
+      setTypeA11y: "Tipo de la serie {label}: {type}",
+      weightA11y: "Peso de la serie {label}, en kilogramos",
+      repsA11y: "Repeticiones de la serie {label}",
+      doneMarkA11y: "Serie {label}: hecha",
+      pendingMarkA11y: "Serie {label}: sin hacer",
+      deleteSetA11y: "Eliminar la serie {label}",
+      deleteSetTitle: "¿Eliminar la serie {label}?",
+      deleteSetMessage:
+        "Se eliminará para siempre. No podrás deshacerlo ni agregar series a un entrenamiento terminado.",
+      deleteSet: "Eliminar serie",
+      deleteWorkout: "Eliminar entrenamiento",
+      deleteWorkoutTitle: "¿Eliminar este entrenamiento?",
+      deleteWorkoutMessage:
+        "Se eliminarán todos sus ejercicios y series, y dejará de contar en tu progreso. No podrás deshacerlo.",
+      deleted: "Entrenamiento eliminado",
+      deleteError: "No pudimos eliminar el entrenamiento",
+    },
+  },
+
   progress: {
     title: "Progreso",
     loadError: "No pudimos cargar tu progreso",

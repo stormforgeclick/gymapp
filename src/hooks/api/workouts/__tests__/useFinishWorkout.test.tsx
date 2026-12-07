@@ -47,4 +47,25 @@ describe("useFinishWorkout", () => {
 
     expect(isStale(["progress", "es"])).toBe(false);
   });
+
+  // The workout just finished is the newest entry of the history.
+  it("marks the workout history as stale once the workout is finished", async () => {
+    rpc.mockResolvedValue({ data: {}, error: null });
+    client.setQueryData(["workoutHistory"], { pages: [], pageParams: [] });
+    const { result } = await renderHook(() => useFinishWorkout(), { wrapper });
+
+    await act(() => result.current.mutateAsync("w1"));
+
+    expect(isStale(["workoutHistory"])).toBe(true);
+  });
+
+  it("leaves the workout history alone when the workout could not be finished", async () => {
+    rpc.mockResolvedValue({ data: null, error: new Error("boom") });
+    client.setQueryData(["workoutHistory"], { pages: [], pageParams: [] });
+    const { result } = await renderHook(() => useFinishWorkout(), { wrapper });
+
+    await act(() => result.current.mutateAsync("w1").catch(() => undefined));
+
+    expect(isStale(["workoutHistory"])).toBe(false);
+  });
 });

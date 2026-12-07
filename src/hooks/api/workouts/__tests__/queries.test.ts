@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { addWorkoutSet, getWorkout } from "../queries";
+import { HISTORY_PAGE_SIZE, addWorkoutSet, getWorkout, getWorkoutHistory } from "../queries";
 
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 
@@ -133,5 +133,93 @@ describe("getWorkout", () => {
     stubSelect({ data: null, error: new Error("boom") });
 
     await expect(getWorkout("w1")).rejects.toThrow("boom");
+  });
+});
+
+/**
+ * Stands in for `from("workouts").select(...)` followed by any filters, an order
+ * and a limit: every step returns the same builder and the limit answers.
+ */
+const stubHistory = (result: { data: unknown; error: unknown }) => {
+  const builder: Record<"select" | "not" | "lt" | "order" | "limit", jest.Mock> = {
+    select: jest.fn(() => builder),
+    not: jest.fn(() => builder),
+    lt: jest.fn(() => builder),
+    order: jest.fn(() => builder),
+    limit: jest.fn().mockResolvedValue(result),
+  };
+  from.mockReturnValue(builder);
+  return builder;
+};
+
+describe("getWorkoutHistory", () => {
+  beforeEach(() => from.mockReset());
+
+  const rows = [
+    { id: "w2", routine_id: "r1", started_at: "2026-11-22T09:00:00Z", finished_at: "2026-11-22T10:00:00Z" },
+    { id: "w1", routine_id: null, started_at: "2026-11-20T09:00:00Z", finished_at: "2026-11-20T10:00:00Z" },
+  ];
+
+  it("reads the times and routine of the workouts", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await expect(getWorkoutHistory(null)).resolves.toEqual(rows);
+
+    expect(from).toHaveBeenCalledWith("workouts");
+    expect(builder.select).toHaveBeenCalledWith("id, routine_id, started_at, finished_at");
+  });
+
+  // A workout still open is not history yet.
+  it("reads only finished workouts", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await getWorkoutHistory(null);
+
+    expect(builder.not).toHaveBeenCalledWith("finished_at", "is", null);
+  });
+
+  it("reads the latest finished first", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await getWorkoutHistory(null);
+
+    expect(builder.order).toHaveBeenCalledWith("finished_at", { ascending: false });
+  });
+
+  it("reads one page of 30 workouts", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await getWorkoutHistory(null);
+
+    expect(HISTORY_PAGE_SIZE).toBe(30);
+    expect(builder.limit).toHaveBeenCalledWith(30);
+  });
+
+  it("starts from the latest workout when there is no cursor", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await getWorkoutHistory(null);
+
+    expect(builder.lt).not.toHaveBeenCalled();
+  });
+
+  it("continues with the workouts finished before the cursor", async () => {
+    const builder = stubHistory({ data: rows, error: null });
+
+    await getWorkoutHistory("2026-11-20T10:00:00Z");
+
+    expect(builder.lt).toHaveBeenCalledWith("finished_at", "2026-11-20T10:00:00Z");
+  });
+
+  it("answers an empty page when there is nothing more", async () => {
+    stubHistory({ data: null, error: null });
+
+    await expect(getWorkoutHistory(null)).resolves.toEqual([]);
+  });
+
+  it("throws the error the database answers", async () => {
+    stubHistory({ data: null, error: new Error("boom") });
+
+    await expect(getWorkoutHistory(null)).rejects.toThrow("boom");
   });
 });

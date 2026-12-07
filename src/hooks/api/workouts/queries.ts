@@ -91,6 +91,28 @@ export async function getLastWorkouts(limit = 100): Promise<FinishedWorkout[]> {
   return data ?? [];
 }
 
+/** How many finished workouts one page of the history brings. */
+export const HISTORY_PAGE_SIZE = 30;
+
+/**
+ * One page of finished workouts, the latest first. Without a cursor it starts at
+ * the latest; with one, it continues with the workouts finished before it (the
+ * `finished_at` of the last workout of the previous page).
+ */
+export async function getWorkoutHistory(before: string | null): Promise<WorkoutRow[]> {
+  let query = supabase
+    .from("workouts")
+    .select("id, routine_id, started_at, finished_at")
+    .not("finished_at", "is", null);
+  if (before) query = query.lt("finished_at", before);
+
+  const { data, error } = await query
+    .order("finished_at", { ascending: false })
+    .limit(HISTORY_PAGE_SIZE);
+  if (error) throw error;
+  return data ?? [];
+}
+
 export async function getWorkoutExercises(
   workoutId: string,
   language: Language = "es"

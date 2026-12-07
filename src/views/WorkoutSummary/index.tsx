@@ -10,21 +10,21 @@ import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import Section from "@/components/ui/Section";
 import Skeleton from "@/components/ui/Skeleton";
-import { IconSize, Radius, Spacing, type ThemeColors } from "@/constants/theme";
+import { IconSize, Radius, Spacing } from "@/constants/theme";
 import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import { useWorkout } from "@/hooks/api/workouts";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { formatVolume } from "@/lib/numbers";
 import { capitalize } from "@/lib/text";
 import { summarizeWorkout, type ExerciseSummary } from "@/lib/workoutSummary";
 import { deltaDirection, formatDelta, formatMetric, formatSet } from "@/views/Progress/utils/formatMetric";
+import WorkoutStats from "./components/WorkoutStats";
 
 const DELTA_ICON = { up: "arrow-up", down: "arrow-down", flat: "minus" } as const;
 
-const makeStyles = (c: ThemeColors) => ({
+const makeStyles = () => ({
   scroll: {
     flex: 1,
   },
@@ -32,19 +32,6 @@ const makeStyles = (c: ThemeColors) => ({
     gap: Spacing.four,
     paddingTop: Spacing.two,
     paddingBottom: Spacing.four,
-  },
-  stats: {
-    flexDirection: "row" as const,
-    gap: Spacing.two,
-  },
-  stat: {
-    flex: 1,
-    gap: Spacing.one,
-    padding: Spacing.three,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.surface,
   },
   row: {
     flexDirection: "row" as const,
@@ -54,14 +41,6 @@ const makeStyles = (c: ThemeColors) => ({
   },
   texts: {
     flex: 1,
-  },
-  trophy: {
-    width: 32,
-    height: 32,
-    borderRadius: Radius.pill,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-    backgroundColor: c.surfaceInput,
   },
   delta: {
     flexDirection: "row" as const,
@@ -124,21 +103,6 @@ const WorkoutSummaryScreen = () => {
     progress.refetch();
   };
 
-  const stat = (label: string, value: string) => (
-    <View
-      style={styles.stat}
-      accessible
-      accessibilityLabel={t("summary.statA11y", { label, value })}
-    >
-      <ThemedText type="overline" tone="secondary">
-        {label}
-      </ThemedText>
-      <ThemedText type="title" tabular>
-        {value}
-      </ThemedText>
-    </View>
-  );
-
   const renderExercise = (exercise: ExerciseSummary) => {
     const name = capitalize(exercise.name);
     const direction = exercise.delta === null ? null : deltaDirection(exercise.delta);
@@ -174,34 +138,6 @@ const WorkoutSummaryScreen = () => {
             </ThemedText>
           </View>
         )}
-      </View>
-    );
-  };
-
-  const renderRecord = (exercise: ExerciseSummary) => {
-    const name = capitalize(exercise.name);
-    const set = formatSet(exercise.bestSet, dateLocale);
-    const amount = formatMetric(exercise.metric, exercise.value ?? 0, dateLocale, t);
-    const value = exercise.metric === "e1rm" ? t("progress.records.e1rm", { value: amount }) : amount;
-
-    return (
-      <View
-        key={exercise.gymbroExerciseId}
-        style={styles.row}
-        accessible
-        accessibilityLabel={t("summary.recordA11y", { name, set, value })}
-      >
-        <View style={styles.trophy}>
-          <MaterialCommunityIcons name="trophy" size={IconSize.md} color={theme.accentText} />
-        </View>
-        <View style={styles.texts}>
-          <ThemedText type="bodyStrong" numberOfLines={1}>
-            {name}
-          </ThemedText>
-          <ThemedText type="caption" tone="secondary" tabular>
-            {set} · {value}
-          </ThemedText>
-        </View>
       </View>
     );
   };
@@ -246,25 +182,7 @@ const WorkoutSummaryScreen = () => {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.stats}>
-          {stat(t("summary.duration"), duration)}
-          {stat(t("summary.volume"), formatVolume(summary.volume, dateLocale))}
-          {stat(t("summary.sets"), String(summary.sets))}
-        </View>
-
-        {summary.previous && (
-          <ThemedText tone="secondary" tabular>
-            {t("summary.vsLast", {
-              count: Math.abs(summary.previous.setsDelta),
-              volume: formatDelta("volume", summary.previous.volumeDelta, dateLocale, t),
-              sets: signed(summary.previous.setsDelta),
-            })}
-          </ThemedText>
-        )}
-
-        {summary.records.length > 0 && (
-          <Section title={t("summary.records")}>{summary.records.map(renderRecord)}</Section>
-        )}
+        <WorkoutStats summary={summary} />
 
         <Section title={t("summary.exercises")}>{summary.exercises.map(renderExercise)}</Section>
       </ScrollView>
@@ -281,12 +199,5 @@ const WorkoutSummaryScreen = () => {
     </ScreenContainer>
   );
 };
-
-/** A count with its sign: "+1", "−2" (a real minus sign), "0". */
-function signed(value: number): string {
-  if (value > 0) return `+${value}`;
-  if (value < 0) return `−${Math.abs(value)}`;
-  return "0";
-}
 
 export default WorkoutSummaryScreen;
