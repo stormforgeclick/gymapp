@@ -62,7 +62,7 @@ interface WorkoutDetailScreenProps {
 
 /**
  * One finished workout of the history: its numbers and every set that was logged.
- * In edit mode the weight, reps and type of each set can be corrected, and a set
+ * In edit mode the weight and reps of each set can be corrected, and a set
  * or the whole workout deleted; nothing can be added (the database refuses it).
  */
 const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
@@ -76,7 +76,7 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const [editing, setEditing] = useState(false);
 
   const workout = useWorkout(workoutId);
-  // get_workout_exercises reads finished workouts too: every set, done or not, warm-ups included.
+  // get_workout_exercises reads finished workouts too: every set, done or not.
   const exercises = useWorkoutExercises(workoutId, language);
   // The numbers follow the Progress rules, as in the summary after finishing.
   const progress = useProgressSessions(language);

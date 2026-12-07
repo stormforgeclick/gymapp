@@ -1,12 +1,11 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import IconButton from "@/components/ui/IconButton";
 import {
   IconSize,
-  Opacity,
   Radius,
   Spacing,
   Typography,
@@ -18,11 +17,10 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { parseNumber } from "@/lib/numbers";
-import { nextSetType } from "@/views/Workout/utils/workoutSets";
 
 interface EditableSetRowProps {
   set: WorkoutSet;
-  /** What the set column shows: the work-set number, or W, D or F. */
+  /** What the set column shows: the set number (1..n). */
   label: string;
   onChange: (patch: FinishedSetPatch) => void;
   onDelete: () => void;
@@ -64,21 +62,13 @@ const makeStyles = (c: ThemeColors) => ({
 });
 
 /**
- * A set of a finished workout being corrected: the label cycles the type, weight
- * and reps are fields saved when they lose focus (as on the workout screen), and
- * the set can be deleted. The done mark is shown but stays as it was.
+ * A set of a finished workout being corrected: weight and reps are fields saved
+ * when they lose focus (as on the workout screen), and the set can be deleted. The done mark is shown but stays as it was.
  */
 const EditableSetRow = ({ set, label, onChange, onDelete }: EditableSetRowProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
-
-  const labelColor = {
-    normal: undefined,
-    warmup: theme.textSecondary,
-    drop: theme.accentText,
-    failure: theme.danger,
-  }[set.set_type];
 
   const [weightText, setWeightText] = useState(format(set.weight));
   const [repsText, setRepsText] = useState(format(set.reps));
@@ -115,20 +105,11 @@ const EditableSetRow = ({ set, label, onChange, onDelete }: EditableSetRowProps)
 
   return (
     <View style={styles.row}>
-      <Pressable
-        onPress={() => onChange({ set_type: nextSetType(set.set_type) })}
-        style={({ pressed }) => [styles.label, pressed && { opacity: Opacity.pressed }]}
-        accessibilityRole="button"
-        accessibilityLabel={t("history.detail.setTypeA11y", {
-          label,
-          type: t(`workout.setType.${set.set_type}`),
-        })}
-        accessibilityHint={t("workout.setTypeHint")}
-      >
-        <ThemedText type="bodyStrong" tabular style={labelColor && { color: labelColor }}>
+      <View style={styles.label}>
+        <ThemedText type="bodyStrong" tabular>
           {label}
         </ThemedText>
-      </Pressable>
+      </View>
 
       <TextInput
         style={styles.input}

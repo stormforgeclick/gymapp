@@ -17,14 +17,11 @@ import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { parseNumber } from "@/lib/numbers";
 import { formatLastTime, type LastTimeSet } from "../utils/lastTime";
-import { nextSetType } from "../utils/workoutSets";
 
 interface SetRowProps {
   set: WorkoutSet;
   /** Display number (1-based), independent of the stored position. */
   number: number;
-  /** What the set column shows: the work-set number, or W, D or F. */
-  label: string;
   /** Planned reps shown as a hint while the field is empty. */
   placeholderReps: number | null;
   /** What this set did last time, or null when there is nothing to show. */
@@ -34,7 +31,7 @@ interface SetRowProps {
 
 const format = (value: number | null) => (value === null ? "" : String(value));
 
-export const COLUMN_NUMBER_WIDTH = 44;
+export const COLUMN_NUMBER_WIDTH = 40;
 export const COLUMN_CHECK_WIDTH = 44;
 /** Fits "102,5×12" in the caption style. */
 export const COLUMN_PREVIOUS_WIDTH = 64;
@@ -52,8 +49,6 @@ const makeStyles = (c: ThemeColors) => ({
   },
   number: {
     width: COLUMN_NUMBER_WIDTH,
-    minHeight: 44,
-    justifyContent: "center" as const,
   },
   previous: {
     width: COLUMN_PREVIOUS_WIDTH,
@@ -98,7 +93,6 @@ const makeStyles = (c: ThemeColors) => ({
 const SetRow = ({
   set,
   number,
-  label,
   placeholderReps,
   previous,
   onChange,
@@ -107,13 +101,6 @@ const SetRow = ({
   const styles = useThemedStyles(makeStyles);
   const { t, dateLocale } = useT();
   const previousText = previous ? formatLastTime(previous, dateLocale) : null;
-
-  const labelColor = {
-    normal: undefined,
-    warmup: theme.textSecondary,
-    drop: theme.accentText,
-    failure: theme.danger,
-  }[set.set_type];
 
   const [weightText, setWeightText] = useState(format(set.weight));
   const [repsText, setRepsText] = useState(format(set.reps));
@@ -173,30 +160,12 @@ const SetRow = ({
 
   return (
     <View style={[styles.row, set.completed && styles.rowDone]}>
-      <Pressable
-        onPress={() => onChange({ set_type: nextSetType(set.set_type) })}
-        style={({ pressed }) => [
-          styles.number,
-          pressed && { opacity: Opacity.pressed },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={t("workout.setTypeA11y", {
-          n: number,
-          type: t(`workout.setType.${set.set_type}`),
-        })}
-        accessibilityHint={t("workout.setTypeHint")}
-      >
-        <ThemedText
-          type="bodyStrong"
-          tabular
-          style={labelColor && { color: labelColor }}
-        >
-          {label}
-        </ThemedText>
-      </Pressable>
+      <ThemedText type="bodyStrong" tabular style={styles.number}>
+        {number}
+      </ThemedText>
 
       {previous && previousText ? (
-        // Copies only weight and reps: never the done mark or the set type.
+        // Copies only weight and reps, never the done mark.
         <Pressable
           onPress={() => onChange({ weight: previous.weight, reps: previous.reps })}
           style={({ pressed }) => [

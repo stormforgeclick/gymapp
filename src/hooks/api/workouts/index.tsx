@@ -148,8 +148,8 @@ export const useAddWorkoutSet = (workoutId: string, language: Language) => {
 };
 
 /**
- * Brings back a set that was just deleted, with the weight, reps, done mark and
- * type it had. It is saved again (the delete is real), so it can fail, for example
+ * Brings back a set that was just deleted, with the weight, reps and done mark
+ * it had. It is saved again (the delete is real), so it can fail, for example
  * when the workout was finished in the meantime.
  */
 export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
@@ -176,7 +176,6 @@ export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
         weight: set.weight,
         reps: set.reps,
         completed: set.completed,
-        setType: set.set_type,
       });
     },
     onSuccess: (created, { workoutExerciseId, set }) => {
@@ -204,7 +203,7 @@ export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
  * position and the exercise are fixed once the workout is finished (the database
  * refuses them).
  */
-export type FinishedSetPatch = Pick<WorkoutSetPatch, "weight" | "reps" | "set_type">;
+export type FinishedSetPatch = Pick<WorkoutSetPatch, "weight" | "reps">;
 
 /** A finished workout's sets feed the Progress numbers and the history rows. */
 const refreshFinishedWorkouts = (qc: QueryClient) =>
@@ -214,7 +213,7 @@ const refreshFinishedWorkouts = (qc: QueryClient) =>
   ]);
 
 /**
- * Corrects the weight, reps or type of a set of a finished workout, from its
+ * Corrects the weight or reps of a set of a finished workout, from its
  * detail in the history. Shown at once; put back if the save fails.
  */
 export const useEditFinishedSet = (workoutId: string, language: Language) => {

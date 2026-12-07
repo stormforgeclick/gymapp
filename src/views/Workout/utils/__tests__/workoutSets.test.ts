@@ -1,11 +1,5 @@
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
-import {
-  countSets,
-  isExerciseComplete,
-  nextSetDefaults,
-  nextSetType,
-  setLabels,
-} from "../workoutSets";
+import { countSets, isExerciseComplete, nextSetDefaults } from "../workoutSets";
 
 describe("countSets", () => {
   it("counts zero for a workout without exercises", () => {
@@ -94,42 +88,6 @@ describe("nextSetDefaults", () => {
     });
 
     expect(nextSetDefaults(exercise).position).toBe(6);
-  });
-});
-
-describe("setLabels", () => {
-  it("numbers normal sets from 1", () => {
-    const sets = [makeSet({ id: "s1" }), makeSet({ id: "s2" }), makeSet({ id: "s3" })];
-
-    expect(setLabels(sets)).toEqual(["1", "2", "3"]);
-  });
-
-  // Warm-ups first is the usual order: the first work set is still set 1.
-  it("marks warm-up, drop and failure sets with W, D and F without using a number", () => {
-    const sets = [
-      makeSet({ id: "s1", set_type: "warmup" }),
-      makeSet({ id: "s2", set_type: "warmup" }),
-      makeSet({ id: "s3", set_type: "normal" }),
-      makeSet({ id: "s4", set_type: "failure" }),
-      makeSet({ id: "s5", set_type: "normal" }),
-      makeSet({ id: "s6", set_type: "drop" }),
-    ];
-
-    expect(setLabels(sets)).toEqual(["W", "W", "1", "F", "2", "D"]);
-  });
-
-  it("has nothing to label for an exercise without sets", () => {
-    expect(setLabels([])).toEqual([]);
-  });
-});
-
-describe("nextSetType", () => {
-  // Tapping the set number goes round the four types and back to normal.
-  it("goes normal, warm-up, drop, failure and back to normal", () => {
-    expect(nextSetType("normal")).toBe("warmup");
-    expect(nextSetType("warmup")).toBe("drop");
-    expect(nextSetType("drop")).toBe("failure");
-    expect(nextSetType("failure")).toBe("normal");
   });
 });
 
