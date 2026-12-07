@@ -22,8 +22,8 @@ Push and pull requests are the user's decision.
 
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
-| T1 | S1, S5 | inline, with independent verification (migration) | feat/set-types | pending |
-| T2 | S2, S5 | inline | feat/last-time | pending |
+| T1 | S1, S5 | inline, then a worker (context backstop), with independent verification (migration) | feat/set-types | ea0ccbb |
+| T2 | S2, S5 | worker (context backstop) | feat/last-time | pending |
 | T3 | S3, S5 | inline | feat/workout-summary | pending |
 | T4 | S4, S5 | inline: history list and read-only detail | feat/workout-history | pending |
 | T5 | S4, S5 | inline, with independent verification (database guard and stored data) | feat/workout-history | pending |
@@ -42,3 +42,16 @@ Push and pull requests are the user's decision.
   - A workout set stores only weight, reps and completed.
   - A finished workout cannot be reopened or edited. The rule lives in the database (supabase/migrations/20261030000000_baseline.sql, around line 2287).
   - get_progress_sessions returns completed sets that have reps > 0.
+- **L5.** T1 is done in commit ea0ccbb.
+  - Checks:
+    - Jest 503/503
+    - tsc and lint clean
+    - test:db 12/12
+    - the rollback was tested on the local database
+  - The independent verifier found nothing blocking.
+  - The native review (lineage review-2e8674bd1eb92548) is blocked by configuration: no model is assigned to the review-risk reviewer. The user has to configure it.
+- **L6.** Technical decision for T2, made by the parent:
+  - "La vez pasada" is read from the Progress data the app already loads (get_progress_sessions), so no migration is needed.
+  - That data holds only the done work sets (no warm-ups), which is what there is to beat.
+  - The n-th non-warm-up set of today is paired with the n-th set of last time.
+  - Warm-up rows show no reference.

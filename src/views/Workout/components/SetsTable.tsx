@@ -11,11 +11,18 @@ import type {
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { pairWithLastTime, type LastTimeSet } from "../utils/lastTime";
 import { setLabels } from "../utils/workoutSets";
-import SetRow, { COLUMN_CHECK_WIDTH, COLUMN_NUMBER_WIDTH } from "./SetRow";
+import SetRow, {
+  COLUMN_CHECK_WIDTH,
+  COLUMN_NUMBER_WIDTH,
+  COLUMN_PREVIOUS_WIDTH,
+} from "./SetRow";
 
 interface SetsTableProps {
   exercise: WorkoutExercise;
+  /** The sets done last time with this exercise, or null when there is none to show. */
+  lastSets: LastTimeSet[] | null;
   onUpdateSet: (setId: string, patch: WorkoutSetPatch) => void;
   onAddSet: () => void;
   onRemoveLastSet: () => void;
@@ -41,6 +48,10 @@ const makeStyles = (c: ThemeColors) => ({
   headerNumber: {
     width: COLUMN_NUMBER_WIDTH,
   },
+  headerPrevious: {
+    width: COLUMN_PREVIOUS_WIDTH,
+    textAlign: "center" as const,
+  },
   headerCell: {
     flex: 1,
     textAlign: "center" as const,
@@ -64,6 +75,7 @@ const makeStyles = (c: ThemeColors) => ({
 
 const SetsTable = ({
   exercise,
+  lastSets,
   onUpdateSet,
   onAddSet,
   onRemoveLastSet,
@@ -81,12 +93,16 @@ const SetsTable = ({
     placeholders.push(fallbackReps);
   }
   const labels = setLabels(exercise.sets);
+  const previous = pairWithLastTime(exercise.sets, lastSets);
 
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
         <ThemedText type="caption" tone="secondary" style={styles.headerNumber}>
           {t("workout.colSet")}
+        </ThemedText>
+        <ThemedText type="caption" tone="secondary" style={styles.headerPrevious}>
+          {t("workout.colPrevious")}
         </ThemedText>
         <ThemedText type="caption" tone="secondary" style={styles.headerCell}>
           {t("workout.colWeight")}
@@ -104,6 +120,7 @@ const SetsTable = ({
           number={index + 1}
           label={labels[index]}
           placeholderReps={placeholders[index]}
+          previous={previous[index]}
           onChange={(patch) => onUpdateSet(set.id, patch)}
         />
       ))}

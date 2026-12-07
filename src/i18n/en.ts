@@ -374,6 +374,7 @@ export const en: Translations = {
     next: "Next",
     close: "Leave workout",
     colSet: "SET",
+    colPrevious: "PREVIOUS",
     colWeight: "WEIGHT (KG)",
     colReps: "REPS",
     weightA11y: "Weight for set {n}, in kilograms",
@@ -381,6 +382,8 @@ export const en: Translations = {
     doneA11y: "Set {n} done",
     setTypeA11y: "Type of set {n}: {type}",
     setTypeHint: "Switches between normal, warm-up, drop and failure",
+    previousA11y: "Copy last time into set {n}: {value}",
+    previousNoneA11y: "Set {n}: nothing from last time",
     setType: {
       normal: "normal",
       warmup: "warm-up",
