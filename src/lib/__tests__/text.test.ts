@@ -1,4 +1,35 @@
-import { capitalize, getInitials } from "../text";
+import { capitalize, getInitials, matchesSearch } from "../text";
+
+describe("matchesSearch", () => {
+  it("finds text that contains what was typed", () => {
+    expect(matchesSearch("Press de banca", "banca")).toBe(true);
+    expect(matchesSearch("Press de banca", "tijera")).toBe(false);
+  });
+
+  it("ignores capital letters", () => {
+    expect(matchesSearch("Press de banca", "PRESS")).toBe(true);
+    expect(matchesSearch("press de banca", "Banca")).toBe(true);
+  });
+
+  it("ignores accents on either side", () => {
+    expect(matchesSearch("Extensión de tríceps", "triceps")).toBe(true);
+    expect(matchesSearch("Triceps", "tríceps")).toBe(true);
+  });
+
+  it("keeps ñ as its own letter", () => {
+    expect(matchesSearch("Pino", "piño")).toBe(false);
+    expect(matchesSearch("Piño", "piño")).toBe(true);
+  });
+
+  it("ignores spaces around what was typed", () => {
+    expect(matchesSearch("Press de banca", "  banca ")).toBe(true);
+  });
+
+  it("matches everything while nothing is typed", () => {
+    expect(matchesSearch("Press de banca", "")).toBe(true);
+    expect(matchesSearch("Press de banca", "   ")).toBe(true);
+  });
+});
 
 describe("capitalize", () => {
   it("uppercases the first letter", () => {

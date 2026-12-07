@@ -59,6 +59,23 @@ describe("useRowMutationState", () => {
     expect(result.current.errorFor("a")).toBeNull();
   });
 
+  // The functions are handed to every row of a long list: if they changed each time the state
+  // does, every row would draw again.
+  it("keeps the same functions however many times the state changes", async () => {
+    const { result } = await setup();
+    const { begin, succeed, fail, clearError } = result.current;
+
+    await act(() => result.current.begin("a"));
+    await act(() => result.current.fail("a", "boom"));
+    await act(() => result.current.clearError("a"));
+    await act(() => result.current.succeed("b"));
+
+    expect(result.current.begin).toBe(begin);
+    expect(result.current.succeed).toBe(succeed);
+    expect(result.current.fail).toBe(fail);
+    expect(result.current.clearError).toBe(clearError);
+  });
+
   it("removes only the cleared row's error", async () => {
     const { result } = await setup();
     await act(() => {

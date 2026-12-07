@@ -26,7 +26,7 @@ Las tablas de **entrenadores** (`trainer_*`, `user_roles`) existen en la base, p
 | Navegación | Expo Router (rutas por archivos, rutas tipadas) |
 | Datos del servidor | `@tanstack/react-query` sobre `@supabase/supabase-js` |
 | Backend | Supabase: Postgres con RLS y funciones RPC, Auth y Storage (la app sube avatares; las imágenes y GIF del catálogo también se sirven desde ahí) |
-| Interfaz | Componentes propios en `src/components/ui`, `@gorhom/bottom-sheet`, `react-native-reanimated`, `react-native-sortables` |
+| Interfaz | Componentes propios en `src/components/ui`, `@gorhom/bottom-sheet`, `react-native-reanimated`, `react-native-sortables`, `react-native-svg` (gráficas) |
 | Lenguaje | TypeScript en modo `strict` |
 | Pruebas | Jest + `jest-expo` + Testing Library, pruebas SQL, Maestro (E2E) |
 
@@ -39,12 +39,15 @@ src/
   app/               Rutas de Expo Router. Archivos finos: importan una vista y nada más.
   views/<Feature>/   Cada pantalla: index.tsx, components/, hooks/, utils/ (solo lo suyo).
   components/ui/     Piezas de interfaz reutilizables: Button, TextField, Sheet, Skeleton…
+  components/charts/ Gráficas (LineChart, BarChart) dibujadas con react-native-svg. Solo dibujan
+                     y avisan dónde se tocó; la geometría está en lib/chart.
   hooks/api/<dominio>/
                      Acceso a datos de un dominio: queries.ts + index.tsx (+ cache.ts).
   hooks/             Hooks transversales: tema, useStartRoutineWorkout, useDebounce.
   providers/         Auth, Preferences, Accent, Toast, Dialog.
   i18n/              es.ts (fuente de verdad), en.ts, translate.ts, index.ts (useT).
-  lib/               Funciones puras, sin React: color, text, errors, suggestRoutine…
+  lib/               Funciones puras, sin React: color, text, errors, suggestRoutine,
+                     progress, weeks, chart…
   constants/theme.ts Tokens de diseño: colores, espacios, tipografía.
   types/database.ts  GENERADO desde la base. No se edita a mano.
   test-utils/        Fábricas de datos para pruebas.
@@ -62,9 +65,10 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/login`, `/register` | `Auth/LoginView`, `Auth/RegisterView` | Entrar y crear cuenta |
 | `/(tabs)` (Inicio) | `Home` | Rutina sugerida del día |
 | `/(tabs)/routines` | `Routines` | Rutinas del split activo y cambio de split |
+| `/(tabs)/progress` | `Progress` | Tu progreso: la semana, una gráfica por ejercicio, récords recientes y entrenos por semana (todo calculado de tus entrenos terminados) |
 | `/(tabs)/gymbros` | `Gymbros` | Buscar personas, solicitudes y lista de gymbros |
 | `/(tabs)/profile` | `Profile` | Tu perfil y la privacidad de tus splits |
-| `/routine/[id]` | `RoutineDetails` | Ejercicios y series de una rutina; arrastrar para reordenar |
+| `/routine/[id]` | `RoutineDetails` | Ejercicios de una rutina en tarjetas compactas: el asa de cada una la reordena y tocarla abre la edición de sus series (donde también se elimina el ejercicio) |
 | `/workout/[id]` | `Workout` | Entrenamiento en curso |
 | `/exercises`, `/exercises/[id]` | `Exercises`, `ExerciseDetails` | Catálogo |
 | `/user/[id]` | `UserProfile` | Perfil de otra persona |
@@ -102,7 +106,7 @@ Pantalla (views)
   → Postgres             funciones RPC + políticas RLS (ver base-de-datos.md)
 ```
 
-- Un **dominio** es `routines`, `splits`, `routineExercises`, `workouts`, `gymbros`, `exercises`, `profile` o `auth`.
+- Un **dominio** es `routines`, `splits`, `routineExercises`, `workouts`, `progress`, `gymbros`, `exercises`, `profile` o `auth`. `progress` trae, de los entrenos terminados, las series que de verdad se hicieron (`get_progress_sessions`); todo lo que muestra el dashboard de progreso se calcula a partir de ahí, y terminar un entreno invalida su caché.
 - Las claves de React Query incluyen el idioma (`["routines", language]`) porque los nombres vienen traducidos desde la base. **No incluyen el usuario**: por eso `AuthProvider` vacía toda la caché al cerrar sesión, para que la siguiente cuenta no vea datos de la anterior.
 - Valores por defecto de la caché: datos frescos 5 minutos, 30 minutos en memoria, un reintento.
 - **Actualizaciones optimistas.** Editar una serie del entrenamiento o reordenar ejercicios cambia la caché al instante y se deshace si falla el guardado. Los cambios en sí están en funciones puras (`cache.ts`: `applySetPatch`, `removeSet`, `appendSet`, `reorderByIds`), que se prueban sin red.

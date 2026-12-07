@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
@@ -37,7 +37,8 @@ const ExercisesScreen = () => {
     refetch,
   } = useExercises(selectedFilters, search, language);
 
-  const exercises = exercisesData?.pages.flat() ?? [];
+  // The same array until a page arrives, so the list is not handed new data on every render.
+  const exercises = useMemo(() => exercisesData?.pages.flat() ?? [], [exercisesData]);
 
   const setFilter = (key: keyof ExerciseFilters, value: string | undefined) => {
     setSelectedFilters((prev) => {

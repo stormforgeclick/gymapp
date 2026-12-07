@@ -1,8 +1,10 @@
-import { AccessibilityInfo, ActivityIndicator, Pressable, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { AccessibilityInfo, Pressable, View } from "react-native";
+
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import Pill from "@/components/ui/Pill";
-import { Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
+import Button from "@/components/ui/Button";
+import { IconSize, Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import type { RoutineExercise, SetInput } from "@/hooks/api/routineExercises/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -11,7 +13,6 @@ import { capitalize } from "@/lib/text";
 import { useDialog } from "@/providers/DialogProvider";
 import DragHandle from "./DragHandle";
 import SetEditor from "./SetEditor";
-import SetsReadList from "./SetsReadList";
 
 interface IProps {
   routineExercise: RoutineExercise;
@@ -23,7 +24,7 @@ interface IProps {
   isDeleting: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
-  /** Position in the routine, for the screen reader and its move actions. */
+  /** Position in the routine, for the number on the card and the screen reader's move actions. */
   index: number;
   total: number;
   /** Whether the card can be moved now; the screen decides, see `canDrag`. */
@@ -31,38 +32,52 @@ interface IProps {
   onMove: (to: number) => void;
 }
 
+const BADGE_SIZE = 28;
+
+// The longest exercise names of the catalog run to about 65 characters: two lines still cut
+// them, three do not. Most names fit in one or two, so most cards stay short.
+const MAX_TITLE_LINES = 3;
+
 const makeStyles = (c: ThemeColors) => ({
   container: {
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: c.border,
-    padding: Spacing.three,
-    gap: Spacing.tight,
   },
-  headerSection: {
+  header: {
     flexDirection: "row" as const,
-    justifyContent: "space-between" as const,
-    alignItems: "center" as const,
+    alignItems: "stretch" as const,
   },
-  titleRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: Spacing.two,
+  // Without the handle (a lone exercise) the content keeps the card's own margin.
+  headerWithoutHandle: {
+    paddingLeft: Spacing.three,
+  },
+  summary: {
     flex: 1,
-  },
-  title: {
-    flexShrink: 1,
-  },
-  actionsRow: {
     flexDirection: "row" as const,
     alignItems: "center" as const,
+    gap: Spacing.tight,
+    paddingVertical: Spacing.tight,
+    paddingRight: Spacing.tight,
   },
-  actionButton: {
-    minWidth: 44,
-    minHeight: 44,
-    paddingHorizontal: Spacing.two,
+  badge: {
+    width: BADGE_SIZE,
+    height: BADGE_SIZE,
+    borderRadius: Radius.pill,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+  },
+  texts: {
+    flex: 1,
+    gap: Spacing.half,
+  },
+  body: {
+    gap: Spacing.tight,
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
+  },
+  deleteButton: {
+    marginTop: Spacing.two,
   },
 });
 
@@ -87,7 +102,13 @@ const RoutineExerciseDetailComponent = ({
   const { t } = useT();
   const dialog = useDialog();
 
-  // Dragging is the visual way to reorder; this is the one for screen readers.
+  const title = capitalize(name);
+  const setsText = t("routineDetails.setsCount", { count: sets.length });
+  const subtitle = [muscle_group ? capitalize(muscle_group) : null, setsText]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Dragging by the handle is the visual way to reorder; this is the one for screen readers.
   const moveActions = canMove
     ? [
         ...(index > 0
@@ -102,11 +123,7 @@ const RoutineExerciseDetailComponent = ({
   const move = (to: number) => {
     onMove(to);
     AccessibilityInfo.announceForAccessibility(
-      t("routineDetails.reorder.moved", {
-        name: capitalize(name),
-        n: to + 1,
-        total,
-      })
+      t("routineDetails.reorder.moved", { name: title, n: to + 1, total })
     );
   };
 
@@ -121,87 +138,89 @@ const RoutineExerciseDetailComponent = ({
     });
   };
 
+  // The label keeps the "name, exercise n of total" shape: the end-to-end script reads it.
+  const accessibility = {
+    testID: "routine-exercise-title",
+    accessibilityLabel: t("routineDetails.reorder.rowA11y", { name: title, n: index + 1, total }),
+    accessibilityActions: moveActions,
+    onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
+      if (event.nativeEvent.actionName === "moveUp") move(index - 1);
+      if (event.nativeEvent.actionName === "moveDown") move(index + 1);
+    },
+  };
+
+  const summary = (
+    <>
+      <View style={[styles.badge, { backgroundColor: color }]}>
+        <ThemedText type="label" tone="onPrimary" tabular>
+          {index + 1}
+        </ThemedText>
+      </View>
+
+      <View style={styles.texts}>
+        <ThemedText type="titleSm" numberOfLines={MAX_TITLE_LINES}>
+          {title}
+        </ThemedText>
+        <ThemedText type="caption" tone="secondary">
+          {subtitle}
+        </ThemedText>
+      </View>
+    </>
+  );
+
   return (
     <ThemedView type="surface" style={styles.container}>
-      <View style={styles.headerSection}>
-        <View
-          style={styles.titleRow}
-          testID="routine-exercise-title"
-          accessible
-          accessibilityLabel={t("routineDetails.reorder.rowA11y", {
-            name: capitalize(name),
-            n: index + 1,
-            total,
-          })}
-          accessibilityHint={
-            moveActions.length > 0 ? t("routineDetails.reorder.a11yHint") : undefined
-          }
-          accessibilityActions={moveActions}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === "moveUp") move(index - 1);
-            if (event.nativeEvent.actionName === "moveDown") move(index + 1);
-          }}
-        >
-          {total >= 2 && <DragHandle enabled={canMove} color={color} />}
-          <ThemedText type="titleSm" style={styles.title} numberOfLines={1}>
-            {capitalize(name)}
-          </ThemedText>
-          {muscle_group && (
-            <Pill label={capitalize(muscle_group)} backgroundColor={color} />
-          )}
-        </View>
+      <View style={[styles.header, total < 2 && styles.headerWithoutHandle]}>
+        {total >= 2 && <DragHandle enabled={canMove} color={color} />}
 
-        {!editing && (
-          <View style={styles.actionsRow}>
-            <Pressable
-              onPress={() => onEditingChange(true)}
-              accessibilityRole="button"
-              accessibilityLabel={t("routineDetails.editExercise", { name })}
-              style={({ pressed }) => [
-                styles.actionButton,
-                pressed && { opacity: Opacity.pressed },
-              ]}
-            >
-              <ThemedText type="label" tone="secondary">
-                {t("common.edit")}
-              </ThemedText>
-            </Pressable>
-
-            <Pressable
-              onPress={handleDeletePress}
-              disabled={isDeleting}
-              accessibilityRole="button"
-              accessibilityLabel={t("routineDetails.deleteExercise", { name })}
-              accessibilityHint={t("routineDetails.deleteExerciseHint")}
-              accessibilityState={{ disabled: isDeleting, busy: isDeleting }}
-              style={({ pressed }) => [
-                styles.actionButton,
-                pressed && { opacity: Opacity.pressed },
-              ]}
-            >
-              {isDeleting ? (
-                <ActivityIndicator size="small" color={theme.danger} />
-              ) : (
-                <ThemedText type="label" tone="danger">
-                  {t("common.delete")}
-                </ThemedText>
-              )}
-            </Pressable>
+        {editing ? (
+          <View style={styles.summary} accessible {...accessibility}>
+            {summary}
           </View>
+        ) : (
+          <Pressable
+            onPress={() => onEditingChange(true)}
+            accessibilityRole="button"
+            accessibilityValue={{ text: setsText }}
+            accessibilityHint={
+              moveActions.length > 0
+                ? t("routineDetails.reorder.a11yHint")
+                : t("routineDetails.editHint")
+            }
+            style={({ pressed }) => [styles.summary, pressed && { opacity: Opacity.pressed }]}
+            {...accessibility}
+          >
+            {summary}
+            <MaterialCommunityIcons
+              name="chevron-right"
+              size={IconSize.md}
+              color={theme.textTertiary}
+            />
+          </Pressable>
         )}
       </View>
 
-      {!editing ? (
-        <SetsReadList sets={sets} />
-      ) : (
-        <SetEditor
-          initialSets={sets}
-          color={color}
-          isSaving={isSaving}
-          saveError={saveError}
-          onSave={onSave}
-          onCancel={() => onEditingChange(false)}
-        />
+      {editing && (
+        <View style={styles.body}>
+          <SetEditor
+            initialSets={sets}
+            color={color}
+            isSaving={isSaving}
+            saveError={saveError}
+            onSave={onSave}
+            onCancel={() => onEditingChange(false)}
+          />
+
+          <Button
+            label={t("routineDetails.deleteExerciseButton")}
+            variant="danger"
+            onPress={handleDeletePress}
+            loading={isDeleting}
+            accessibilityLabel={t("routineDetails.deleteExercise", { name: title })}
+            accessibilityHint={t("routineDetails.deleteExerciseHint")}
+            style={styles.deleteButton}
+          />
+        </View>
       )}
     </ThemedView>
   );

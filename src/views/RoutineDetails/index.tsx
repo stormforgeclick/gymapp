@@ -64,6 +64,9 @@ const makeStyles = () => ({
 /** Set once the user has reordered an exercise, so the hint stops showing. */
 const REORDER_HINT_KEY = "gymbro.hints.reorderExercises";
 
+/** Milliseconds a finger rests on the handle before the card lifts. */
+const DRAG_ACTIVATION_DELAY = 100;
+
 const getExerciseKey = (exercise: RoutineExercise) => exercise.id;
 
 const RoutineDetail = () => {
@@ -259,7 +262,7 @@ const RoutineDetail = () => {
               {exercises.length >= 2 && !hintSeen && (
                 <View style={styles.reorderHint}>
                   <MaterialCommunityIcons
-                    name="gesture-tap-hold"
+                    name="drag-vertical"
                     size={IconSize.md}
                     color={theme.textSecondary}
                   />
@@ -273,8 +276,10 @@ const RoutineDetail = () => {
                 </View>
               )}
 
-              {/* The hold-then-drag gesture is the whole control: it only
-                  starts after a short press, so scrolling never begins a drag. */}
+              {/* Only the handle on each card drags (see `DragHandle`), so the rest
+                  of the card can scroll the list and be tapped. A short delay keeps a
+                  plain tap on the handle from lifting the card. The other cards stay
+                  fully opaque so their names can be read while choosing where to drop. */}
               <Sortable.Grid
                 key={gridKey}
                 columns={1}
@@ -283,8 +288,10 @@ const RoutineDetail = () => {
                 keyExtractor={getExerciseKey}
                 scrollableRef={scrollRef}
                 sortEnabled={canDrag}
-                dragActivationDelay={250}
+                customHandle
+                dragActivationDelay={DRAG_ACTIVATION_DELAY}
                 activeItemScale={1.03}
+                inactiveItemOpacity={1}
                 enableActiveItemSnap={false}
                 onDragEnd={handleDragEnd}
                 renderItem={({ item: re, index }) => (

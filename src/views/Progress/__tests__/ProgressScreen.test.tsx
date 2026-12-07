@@ -1,0 +1,378 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+
+import type { ProgressSession, ProgressSet } from "@/hooks/api/progress/queries";
+import { useActiveSplit, useActiveSplitRoutines } from "@/hooks/api/splits";
+import { useActiveWorkout, useLastWorkouts } from "@/hooks/api/workouts";
+import { useProgressSessions } from "@/hooks/api/progress";
+import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
+import { makeProgressSession } from "@/test-utils/factories";
+import ProgressScreen from "..";
+
+// The theme hook reaches the data layer, which builds the Supabase client on import.
+jest.mock("@/lib/supabase", () => ({ supabase: {} }));
+// The device language decides the texts; fix it so the test does not depend on the machine.
+jest.mock("expo-localization", () => ({
+  useLocales: () => [{ languageCode: "es", languageTag: "es-ES" }],
+}));
+// The preferences provider reads the device storage, which does not exist under Jest.
+jest.mock("@react-native-async-storage/async-storage", () =>
+  jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock")
+);
+
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
+
+jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
+jest.mock("@/hooks/api/splits", () => ({
+  useActiveSplit: jest.fn(),
+  useActiveSplitRoutines: jest.fn(),
+}));
+jest.mock("@/hooks/api/workouts", () => ({
+  useActiveWorkout: jest.fn(),
+  useLastWorkouts: jest.fn(),
+}));
+jest.mock("@/hooks/useStartRoutineWorkout", () => ({ useStartRoutineWorkout: jest.fn() }));
+
+// Reanimated and the bottom sheet need a native runtime; the screen only needs them to exist.
+jest.mock("@/components/ui/Skeleton", () => {
+  const { View } = jest.requireActual("react-native");
+  return { __esModule: true, default: () => <View /> };
+});
+jest.mock("@/components/ui/ActiveWorkoutBanner", () => {
+  const { Text } = jest.requireActual("react-native");
+  return { __esModule: true, default: () => <Text>banner</Text> };
+});
+jest.mock("../components/ExercisePickerSheet", () => {
+  const { Pressable, View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({
+      exercises,
+      onSelect,
+    }: {
+      exercises: { exerciseId: string; name: string }[];
+      onSelect: (id: string) => void;
+    }) => (
+      <View testID="picker-sheet">
+        {exercises.map((exercise) => (
+          <Pressable
+            key={exercise.exerciseId}
+            accessibilityRole="button"
+            accessibilityLabel={`pick ${exercise.name}`}
+            onPress={() => onSelect(exercise.exerciseId)}
+          />
+        ))}
+      </View>
+    ),
+  };
+});
+
+// "Today" is Sunday 29 Nov 2026; weeks run Monday to Sunday.
+const now = new Date(2026, 10, 29, 12);
+const at = (month: number, day: number) => new Date(2026, month - 1, day, 10).toISOString();
+const set = (weight: number | null, reps: number): ProgressSet => ({ weight, reps });
+const row = (
+  workout: string,
+  exercise: string,
+  name: string,
+  finished: string,
+  sets: ProgressSet[]
+): ProgressSession =>
+  makeProgressSession({
+    workout_id: workout,
+    gymbro_exercise_id: exercise,
+    name,
+    started_at: finished,
+    finished_at: finished,
+    sets,
+  });
+
+// Bench goes 80 -> 83.3 -> 86.7 -> 88.7 (1RM), with a record each time after the first.
+// Pull-ups are bodyweight. Something was trained in each of the last five weeks.
+const sessions = [
+  row("b1", "bench", "Press banca", at(10, 12), [set(60, 10)]),
+  row("b2", "bench", "Press banca", at(10, 26), [set(62.5, 10)]),
+  row("b3", "bench", "Press banca", at(11, 9), [set(65, 10)]),
+  row("b4", "bench", "Press banca", at(11, 24), [set(70, 8)]),
+  row("s1", "squat", "Sentadilla", at(11, 3), [set(100, 5)]),
+  row("s2", "squat", "Sentadilla", at(11, 17), [set(100, 5)]),
+  row("p1", "pullup", "Dominadas", at(11, 20), [set(null, 8)]),
+  row("p2", "pullup", "Dominadas", at(11, 27), [set(null, 10)]),
+];
+
+const routine = (id: string, name: string, quantity: number) => ({
+  id,
+  name,
+  quantity,
+  color: "#C8FF00",
+  split_id: "split-1",
+});
+const routines = [routine("r1", "Pierna", 4), routine("r2", "Empuje", 3), routine("r3", "Tirón", 2)];
+// Legs were never done, so they are the ones due.
+const finished = [
+  { routine_id: "r2", finished_at: at(11, 24) },
+  { routine_id: "r3", finished_at: at(11, 27) },
+];
+
+const start = jest.fn();
+const refetch = jest.fn();
+
+type Setup = {
+  now?: Date;
+  sessions?: ProgressSession[];
+  routines?: ReturnType<typeof routine>[] | undefined;
+  hasSplit?: boolean;
+  activeWorkout?: { id: string } | null;
+  loading?: boolean;
+  error?: boolean;
+};
+
+const setup = async ({
+  now: today = now,
+  sessions: data = sessions,
+  routines: routineData = routines,
+  hasSplit = true,
+  activeWorkout = null,
+  loading = false,
+  error = false,
+}: Setup = {}) => {
+  (useProgressSessions as jest.Mock).mockReturnValue({
+    data: loading || error ? undefined : data,
+    isLoading: loading,
+    isError: error,
+    refetch,
+  });
+  (useActiveSplit as jest.Mock).mockReturnValue({
+    activeSplit: hasSplit ? { id: "split-1" } : undefined,
+  });
+  (useActiveSplitRoutines as jest.Mock).mockReturnValue({ data: routineData });
+  (useLastWorkouts as jest.Mock).mockReturnValue({ data: finished });
+  (useActiveWorkout as jest.Mock).mockReturnValue({ data: activeWorkout });
+  (useStartRoutineWorkout as jest.Mock).mockReturnValue({
+    start,
+    isStarting: false,
+    activeRoutineId: null,
+  });
+  return render(<ProgressScreen now={today} />);
+};
+
+describe("ProgressScreen", () => {
+  beforeEach(() => {
+    mockPush.mockReset();
+    start.mockReset();
+    refetch.mockReset();
+  });
+
+  describe("without data", () => {
+    it("shows placeholders while the data loads", async () => {
+      await setup({ loading: true });
+
+      expect(screen.getByTestId("progress-skeleton")).toBeTruthy();
+    });
+
+    it("says so and offers to try again when the data could not be loaded", async () => {
+      await setup({ error: true });
+
+      expect(screen.getByText("No pudimos cargar tu progreso")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Reintentar" }));
+      expect(refetch).toHaveBeenCalled();
+    });
+
+    it("invites to start the routine that is due when nothing was trained yet", async () => {
+      await setup({ sessions: [] });
+
+      expect(screen.getByText("Tu progreso aparecerá aquí")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Empezar Pierna" }));
+      expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: "r1", name: "Pierna" }));
+    });
+
+    it("invites to create a routine when there is none to start", async () => {
+      await setup({ sessions: [], routines: [] });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Crear una rutina" }));
+      expect(mockPush).toHaveBeenCalledWith("/(tabs)/routines");
+    });
+  });
+
+  describe("this week", () => {
+    it("counts the workouts of the week against the routines of the split", async () => {
+      await setup();
+
+      expect(screen.getByText("2 de 3")).toBeTruthy();
+    });
+
+    it("only counts the workouts when there is no split to take a goal from", async () => {
+      await setup({ hasSplit: false });
+
+      expect(screen.getByText("2 entrenamientos")).toBeTruthy();
+      expect(screen.queryByText("2 de 3")).toBeNull();
+    });
+
+    it("counts the weeks in a row with a workout", async () => {
+      await setup();
+
+      expect(screen.getByText("5 semanas seguidas")).toBeTruthy();
+    });
+
+    it("offers to train the routine that is due", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Entrenar Pierna" }));
+      expect(start).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }));
+    });
+
+    it("shows the workout in progress instead of offering another", async () => {
+      await setup({ activeWorkout: { id: "w-open" } });
+
+      expect(screen.getByText("banner")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Entrenar Pierna" })).toBeNull();
+    });
+
+    it("tells a screen reader which days were trained", async () => {
+      await setup();
+
+      expect(screen.getByLabelText("martes: entrenaste")).toBeTruthy();
+      expect(screen.getByLabelText("lunes: sin entrenar")).toBeTruthy();
+    });
+  });
+
+  describe("progress by exercise", () => {
+    it("opens on the exercise trained most often lately", async () => {
+      await setup();
+
+      expect(screen.getByRole("button", { name: "Ejercicio: Press banca. Cambiar ejercicio" })).toBeTruthy();
+      expect(screen.getByText("88,7 kg")).toBeTruthy();
+    });
+
+    it("shows how much the figure changed over the period", async () => {
+      await setup();
+
+      expect(screen.getByText("+8,7 kg")).toBeTruthy();
+      expect(screen.getByText("en 3 meses")).toBeTruthy();
+    });
+
+    it("measures something else when another metric is chosen", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("radio", { name: "Peso máx." }));
+
+      expect(screen.getByText("70 kg")).toBeTruthy();
+    });
+
+    it("narrows the change to the period that is chosen", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("radio", { name: "1 m" }));
+
+      expect(screen.getByText("+2 kg")).toBeTruthy();
+      expect(screen.getByText("en el último mes")).toBeTruthy();
+    });
+
+    it("lists the latest sessions with their sets", async () => {
+      await setup();
+
+      expect(screen.getByText("Últimas sesiones")).toBeTruthy();
+      expect(screen.getByText("70×8")).toBeTruthy();
+      expect(screen.getByText("65×10")).toBeTruthy();
+    });
+
+    it("switches to the exercise the person picks", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Ejercicio: Press banca. Cambiar ejercicio" }));
+      await fireEvent.press(screen.getByRole("button", { name: "pick Sentadilla" }));
+
+      expect(screen.getByRole("button", { name: "Ejercicio: Sentadilla. Cambiar ejercicio" })).toBeTruthy();
+      expect(screen.getByText("116,7 kg")).toBeTruthy();
+    });
+
+    it("asks to train again when there is a single session to draw", async () => {
+      await setup({ sessions: [row("b1", "bench", "Press banca", at(11, 24), [set(60, 10)])] });
+
+      expect(screen.getByText("Entrena esto otra vez para ver tu tendencia")).toBeTruthy();
+      expect(screen.getByText("80 kg")).toBeTruthy();
+      expect(screen.queryByText(/en 3 meses/)).toBeNull();
+    });
+
+    it("measures a bodyweight exercise by its repetitions", async () => {
+      await setup();
+      await fireEvent.press(screen.getByRole("button", { name: "Ejercicio: Press banca. Cambiar ejercicio" }));
+      await fireEvent.press(screen.getByRole("button", { name: "pick Dominadas" }));
+
+      expect(screen.getByRole("radio", { name: "Reps máx." })).toBeTruthy();
+      expect(screen.queryByRole("radio", { name: "1RM est." })).toBeNull();
+      expect(screen.getByText("10 reps")).toBeTruthy();
+    });
+  });
+
+  describe("recent records", () => {
+    it("lists the records of the last 30 days", async () => {
+      await setup();
+
+      expect(screen.getByText("Récords recientes")).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: /Récord en Press banca/ })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: /Récord en Dominadas/ })).toHaveLength(1);
+    });
+
+    it("leaves out records older than that", async () => {
+      await setup();
+
+      // The bench record of 26 Oct is 34 days old; the ones of 9 and 24 Nov are kept.
+      expect(screen.getByRole("button", { name: /Récord en Press banca.*24 nov/ })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Récord en Press banca.*9 nov/ })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Récord en .*26 oct/ })).toBeNull();
+    });
+
+    it("shows the exercise of a record on the chart when it is pressed", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("button", { name: /Récord en Dominadas/ }));
+
+      expect(screen.getByRole("button", { name: "Ejercicio: Dominadas. Cambiar ejercicio" })).toBeTruthy();
+      expect(screen.getByText("10 reps")).toBeTruthy();
+    });
+
+    it("widens the period when the record is older than the one on screen", async () => {
+      // On 1 March, "1 m" starts on 1 Feb, but the record of 31 Jan is still among the last 30 days.
+      const day = (month: number, date: number) => new Date(2027, month, date, 10).toISOString();
+      await setup({
+        now: new Date(2027, 2, 1, 12),
+        sessions: [
+          row("b1", "bench", "Press banca", day(0, 5), [set(60, 10)]),
+          row("b2", "bench", "Press banca", day(0, 31), [set(65, 10)]),
+        ],
+      });
+      await fireEvent.press(screen.getByRole("radio", { name: "1 m" }));
+      expect(screen.getByText("No hay sesiones en este periodo")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: /Récord en Press banca/ }));
+
+      expect(screen.queryByText("No hay sesiones en este periodo")).toBeNull();
+      expect(screen.getByText("86,7 kg")).toBeTruthy();
+      expect(screen.getByRole("radio", { name: "Todo", selected: true })).toBeTruthy();
+    });
+
+    it("encourages the next workout when there are no recent records", async () => {
+      await setup({ sessions: [row("b1", "bench", "Press banca", at(11, 24), [set(60, 10)])] });
+
+      expect(screen.getByText(/Aún no hay récords nuevos/)).toBeTruthy();
+    });
+  });
+
+  describe("workouts per week", () => {
+    it("says how many workouts the current week has", async () => {
+      await setup();
+
+      expect(screen.getByText("Entrenos por semana")).toBeTruthy();
+      expect(screen.getByText("Semana del 23 nov: 2 entrenamientos")).toBeTruthy();
+    });
+
+    it("says how many another week had when its bar is pressed", async () => {
+      await setup();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Semana del 9 nov: 1 entrenamiento" }));
+
+      expect(screen.getAllByText("Semana del 9 nov: 1 entrenamiento").length).toBeGreaterThan(0);
+    });
+  });
+});

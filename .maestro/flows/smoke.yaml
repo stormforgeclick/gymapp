@@ -1,4 +1,4 @@
-# Signs in and visits the four tabs.
+# Signs in and visits the five tabs.
 appId: com.stormforgeclick.gymbro
 ---
 - runFlow: ../subflows/login.yaml
@@ -6,6 +6,10 @@ appId: com.stormforgeclick.gymbro
     id: tab-routines
 - assertVisible:
     id: screen-routines
+- tapOn:
+    id: tab-progress
+- assertVisible:
+    id: screen-progress
 - tapOn:
     id: tab-gymbros
 - assertVisible:
