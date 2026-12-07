@@ -56,6 +56,16 @@ const defaultRenderItem: ListRenderItem<Exercise> = ({ item }) => (
   <ExerciseCard exercise={item} />
 );
 
+// Module level, so the list gets the same function every time.
+const keyOf = (item: Exercise) => item.id;
+
+// The catalog has over a thousand exercises, loaded 20 at a time, and every row has an image.
+// React Native keeps 21 screens of rows mounted by default (about 170 here); a few screens on
+// each side of the one in view is plenty, and far less to keep drawn.
+const INITIAL_ROWS = 8;
+const ROWS_PER_BATCH = 8;
+const WINDOW_SCREENS = 9;
+
 const ExercisesList = ({
   exercises,
   hasNextPage,
@@ -95,7 +105,7 @@ const ExercisesList = ({
   return (
     <List
       data={exercises}
-      keyExtractor={(item) => item.id}
+      keyExtractor={keyOf}
       contentContainerStyle={[
         { gap: 12, paddingBottom: 16 },
         contentContainerStyle,
@@ -103,6 +113,9 @@ const ExercisesList = ({
       ListHeaderComponent={ListHeaderComponent}
       stickyHeaderIndices={stickyHeaderIndices}
       renderItem={renderItem}
+      initialNumToRender={INITIAL_ROWS}
+      maxToRenderPerBatch={ROWS_PER_BATCH}
+      windowSize={WINDOW_SCREENS}
       removeClippedSubviews
       onEndReached={() => {
         if (hasNextPage && !isFetchingNextPage) {
