@@ -7,6 +7,7 @@ import {
   finishWorkout,
   getActiveWorkout,
   getLastWorkouts,
+  getWorkout,
   getWorkoutExercises,
   startWorkout,
   updateWorkoutSet,
@@ -29,6 +30,13 @@ export const useLastWorkouts = () =>
   useQuery({
     queryKey: ["lastWorkouts"],
     queryFn: () => getLastWorkouts(),
+  });
+
+export const useWorkout = (workoutId: string) =>
+  useQuery({
+    queryKey: ["workout", workoutId],
+    queryFn: () => getWorkout(workoutId),
+    enabled: !!workoutId,
   });
 
 export const useWorkoutExercises = (

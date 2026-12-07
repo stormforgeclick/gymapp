@@ -40,6 +40,15 @@ export type ActiveWorkout = {
   started_at: string;
 };
 
+/** One workout row: when it ran and which routine it came from. */
+export type WorkoutRow = {
+  id: string;
+  routine_id: string | null;
+  started_at: string;
+  /** Null while the workout is still open. */
+  finished_at: string | null;
+};
+
 export type FinishedWorkout = {
   routine_id: string | null;
   finished_at: string;
@@ -54,6 +63,17 @@ export async function getActiveWorkout(): Promise<ActiveWorkout | null> {
     .from("workouts")
     .select("id, routine_id, started_at")
     .is("finished_at", null)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/** The workout with that id; null when there is none (or it belongs to someone else). */
+export async function getWorkout(workoutId: string): Promise<WorkoutRow | null> {
+  const { data, error } = await supabase
+    .from("workouts")
+    .select("id, routine_id, started_at, finished_at")
+    .eq("id", workoutId)
     .maybeSingle();
   if (error) throw error;
   return data;

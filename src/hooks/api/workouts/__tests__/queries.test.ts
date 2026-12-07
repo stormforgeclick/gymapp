@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { addWorkoutSet } from "../queries";
+import { addWorkoutSet, getWorkout } from "../queries";
 
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 
@@ -90,5 +90,48 @@ describe("addWorkoutSet", () => {
     await expect(
       addWorkoutSet({ workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 })
     ).rejects.toThrow("boom");
+  });
+});
+
+/** Stands in for `from("workouts").select(...).eq(...).maybeSingle()`. */
+const stubSelect = (result: { data: unknown; error: unknown }) => {
+  const maybeSingle = jest.fn().mockResolvedValue(result);
+  const eq = jest.fn(() => ({ maybeSingle }));
+  const select = jest.fn(() => ({ eq }));
+  from.mockReturnValue({ select });
+  return { select, eq };
+};
+
+describe("getWorkout", () => {
+  beforeEach(() => from.mockReset());
+
+  const row = {
+    id: "w1",
+    routine_id: "r1",
+    started_at: "2026-11-20T09:00:00Z",
+    finished_at: "2026-11-20T09:52:00Z",
+  };
+
+  it("reads the times and routine of the workout with that id", async () => {
+    const { select, eq } = stubSelect({ data: row, error: null });
+
+    await expect(getWorkout("w1")).resolves.toEqual(row);
+
+    expect(from).toHaveBeenCalledWith("workouts");
+    expect(select).toHaveBeenCalledWith("id, routine_id, started_at, finished_at");
+    expect(eq).toHaveBeenCalledWith("id", "w1");
+  });
+
+  // Another person's workout is hidden by the database, so it reads as missing.
+  it("answers null when there is no such workout", async () => {
+    stubSelect({ data: null, error: null });
+
+    await expect(getWorkout("nope")).resolves.toBeNull();
+  });
+
+  it("throws the error the database answers", async () => {
+    stubSelect({ data: null, error: new Error("boom") });
+
+    await expect(getWorkout("w1")).rejects.toThrow("boom");
   });
 });

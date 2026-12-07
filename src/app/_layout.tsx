@@ -132,6 +132,7 @@ function AppShell() {
                         <Stack.Screen name="exercises/[id]" />
                         <Stack.Screen name="routine/[id]" options={{ headerShown: false }} />
                         <Stack.Screen name="workout/[id]" />
+                        <Stack.Screen name="workout-summary/[id]" />
                       </Stack>
                     </DialogProvider>
                   </ToastProvider>

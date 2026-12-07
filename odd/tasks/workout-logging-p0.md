@@ -23,8 +23,8 @@ Push and pull requests are the user's decision.
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
 | T1 | S1, S5 | inline, then a worker (context backstop), with independent verification (migration) | feat/set-types | ea0ccbb |
-| T2 | S2, S5 | worker (context backstop) | feat/last-time | pending |
-| T3 | S3, S5 | inline | feat/workout-summary | pending |
+| T2 | S2, S5 | worker (context backstop) | feat/last-time | 479e60c |
+| T3 | S3, S5 | worker (context backstop) | feat/workout-summary | pending |
 | T4 | S4, S5 | inline: history list and read-only detail | feat/workout-history | pending |
 | T5 | S4, S5 | inline, with independent verification (database guard and stored data) | feat/workout-history | pending |
 
@@ -55,3 +55,13 @@ Push and pull requests are the user's decision.
   - That data holds only the done work sets (no warm-ups), which is what there is to beat.
   - The n-th non-warm-up set of today is paired with the n-th set of last time.
   - Warm-up rows show no reference.
+- **L7.** T2 is done in commit 479e60c.
+  - Checks: Jest 519/519, tsc and lint clean.
+  - Native assess: medium risk, review not due.
+- **L8.** Technical decisions for T3, made by the parent:
+  - After a successful finish, the app replaces the workout screen with a new summary route.
+  - The summary reads the finished workout row and the Progress data, which is refreshed on finish.
+  - The summary's numbers follow the Progress rules: work sets only, volume as weight × reps, and records as in src/lib/progress.ts.
+  - "Comparación con la sesión anterior" works at two levels:
+    - for the whole workout, the previous finished workout of the same routine;
+    - for each exercise, its previous session.
