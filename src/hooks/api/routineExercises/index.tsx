@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reorderByIds } from "./cache";
 import {
   addRoutineExercises,
-  deleteRoutineExercise,
   getRoutineExercises,
   reorderRoutineExercises,
   replaceRoutineExerciseSets,
@@ -23,17 +22,6 @@ export const useAddRoutineExercises = (routineId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => addRoutineExercises(routineId, ids),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
-      qc.invalidateQueries({ queryKey: ["routines"] });
-    },
-  });
-};
-
-export const useDeleteRoutineExercise = (routineId: string) => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => deleteRoutineExercise(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       qc.invalidateQueries({ queryKey: ["routines"] });

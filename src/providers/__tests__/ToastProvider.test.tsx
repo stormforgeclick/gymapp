@@ -167,6 +167,80 @@ describe("ToastProvider", () => {
     expect(screen.queryByText("Serie 3 eliminada")).toBeNull();
   });
 
+  describe("onDismiss", () => {
+    const showUndoable = (onDismiss: () => void, onPress = jest.fn()) =>
+      act(() =>
+        toast.show("Ejercicio eliminado", { action: { label: "Deshacer", onPress }, onDismiss })
+      );
+
+    it("is called once when the toast times out", async () => {
+      const onDismiss = jest.fn();
+      await setup();
+      await showUndoable(onDismiss);
+
+      await passTime(4900);
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      await passTime(200);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+
+      await passTime(10000);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is called once when the close button is pressed, and not again by the timer", async () => {
+      const onDismiss = jest.fn();
+      const onPress = jest.fn();
+      await setup();
+      await showUndoable(onDismiss, onPress);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(onPress).not.toHaveBeenCalled();
+
+      await passTime(10000);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is called once when another toast replaces it", async () => {
+      const onDismiss = jest.fn();
+      await setup();
+      await showUndoable(onDismiss);
+
+      await act(() => toast.show("Rutina guardada"));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+
+      await passTime(10000);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is not called when the action runs, not even later", async () => {
+      const onDismiss = jest.fn();
+      const onPress = jest.fn();
+      await setup();
+      await showUndoable(onDismiss, onPress);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+      await act(() => toast.show("Rutina guardada"));
+      await passTime(10000);
+
+      expect(onPress).toHaveBeenCalledTimes(1);
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it("is not called for the toast that replaces it", async () => {
+      const first = jest.fn();
+      const second = jest.fn();
+      await setup();
+      await showUndoable(first);
+      await showUndoable(second);
+
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
+    });
+  });
+
   it("does not keep the action of the toast it replaced", async () => {
     await setup();
     await act(() =>

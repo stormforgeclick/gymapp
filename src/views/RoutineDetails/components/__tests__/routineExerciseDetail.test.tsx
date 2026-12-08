@@ -66,7 +66,6 @@ const setup = async (props: Partial<React.ComponentProps<typeof RoutineExerciseD
       color="#00D4FF"
       isSaving={false}
       saveError={null}
-      isDeleting={false}
       editing={false}
       index={0}
       total={3}
@@ -231,18 +230,14 @@ describe("RoutineExerciseDetailComponent", () => {
       expect(screen.getByText("Eliminar ejercicio")).toBeTruthy();
     });
 
-    it("asks before deleting, and deletes only once it is confirmed", async () => {
+    // The screen offers to undo it instead of asking first.
+    it("deletes without asking", async () => {
       const { onDelete } = await setup({ editing: true });
 
       await fireEvent.press(screen.getByRole("button", { name: `Eliminar ${CARD}` }));
 
-      expect(onDelete).not.toHaveBeenCalled();
-      expect(mockShowDialog).toHaveBeenCalledTimes(1);
-      const { message, actions } = mockShowDialog.mock.calls[0][0];
-      expect(message).toContain(CARD.toLowerCase());
-      const confirm = actions.find((action: { variant?: string }) => action.variant === "destructive");
-      confirm.onPress();
       expect(onDelete).toHaveBeenCalledTimes(1);
+      expect(mockShowDialog).not.toHaveBeenCalled();
     });
 
     it("has a swap button that asks to swap the exercise", async () => {
@@ -260,22 +255,6 @@ describe("RoutineExerciseDetailComponent", () => {
       await setup();
 
       expect(screen.queryByText("Cambiar ejercicio")).toBeNull();
-    });
-
-    it("cannot be swapped while it is being deleted", async () => {
-      const { onSwap } = await setup({ editing: true, isDeleting: true });
-
-      const button = screen.getByRole("button", { name: `Cambiar ${CARD}` });
-      expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
-      await fireEvent.press(button);
-      expect(onSwap).not.toHaveBeenCalled();
-    });
-
-    it("cannot be deleted twice while the delete is on its way", async () => {
-      await setup({ editing: true, isDeleting: true });
-
-      const button = screen.getByRole("button", { name: `Eliminar ${CARD}` });
-      expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true, busy: true }));
     });
   });
 });

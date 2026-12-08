@@ -13,6 +13,7 @@ export const es = {
     or: "o",
     all: "Todos",
     closeToast: "Cerrar aviso",
+    undo: "Deshacer",
   },
 
   errors: {
@@ -123,8 +124,6 @@ export const es = {
     swapExercise: "Cambiar {name}",
     swapExerciseButton: "Cambiar ejercicio",
     swapExerciseHint: "Elige otro ejercicio; conserva su lugar y sus series",
-    deleteConfirmTitle: "Eliminar ejercicio",
-    deleteConfirmMessage: '¿Eliminar "{name}" de la rutina?',
     setA11y: "Serie {n}, {reps} repeticiones",
     setA11yWithWeight: "Serie {n}, {reps} repeticiones, {weight} kg",
     reps: "{reps} reps",
@@ -132,6 +131,7 @@ export const es = {
     toast: {
       setsSaveError: "No pudimos guardar las series",
       exerciseRemoved: "Ejercicio eliminado",
+      deleteError: "No pudimos eliminar el ejercicio",
       exerciseSwapped: "Ejercicio cambiado",
       swapError: "No pudimos cambiar el ejercicio",
     },

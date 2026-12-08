@@ -10,20 +10,19 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { capitalize } from "@/lib/text";
-import { useDialog } from "@/providers/DialogProvider";
 import DragHandle from "./DragHandle";
 import SetEditor from "./SetEditor";
 
 interface IProps {
   routineExercise: RoutineExercise;
   color: string;
+  /** Deletes right away; the screen offers to undo it. */
   onDelete: () => void;
   /** Asks to replace this exercise with another, keeping its position and sets. */
   onSwap: () => void;
   onSave: (sets: SetInput[]) => void;
   isSaving: boolean;
   saveError: string | null;
-  isDeleting: boolean;
   editing: boolean;
   onEditingChange: (editing: boolean) => void;
   /** Position in the routine, for the number on the card and the screen reader's move actions. */
@@ -91,7 +90,6 @@ const RoutineExerciseDetailComponent = ({
   onSave,
   isSaving,
   saveError,
-  isDeleting,
   editing,
   onEditingChange,
   index,
@@ -103,7 +101,6 @@ const RoutineExerciseDetailComponent = ({
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
-  const dialog = useDialog();
 
   const title = capitalize(name);
   const setsText = t("routineDetails.setsCount", { count: sets.length });
@@ -128,17 +125,6 @@ const RoutineExerciseDetailComponent = ({
     AccessibilityInfo.announceForAccessibility(
       t("routineDetails.reorder.moved", { name: title, n: to + 1, total })
     );
-  };
-
-  const handleDeletePress = () => {
-    dialog.show({
-      title: t("routineDetails.deleteConfirmTitle"),
-      message: t("routineDetails.deleteConfirmMessage", { name }),
-      actions: [
-        { label: t("common.cancel"), variant: "cancel" },
-        { label: t("common.delete"), variant: "destructive", onPress: onDelete },
-      ],
-    });
   };
 
   // The label keeps the "name, exercise n of total" shape: the end-to-end script reads it.
@@ -219,7 +205,6 @@ const RoutineExerciseDetailComponent = ({
             variant="outline"
             leftIcon="swap-horizontal"
             onPress={onSwap}
-            disabled={isDeleting}
             accessibilityLabel={t("routineDetails.swapExercise", { name: title })}
             accessibilityHint={t("routineDetails.swapExerciseHint")}
             style={styles.swapButton}
@@ -228,8 +213,7 @@ const RoutineExerciseDetailComponent = ({
           <Button
             label={t("routineDetails.deleteExerciseButton")}
             variant="danger"
-            onPress={handleDeletePress}
-            loading={isDeleting}
+            onPress={onDelete}
             accessibilityLabel={t("routineDetails.deleteExercise", { name: title })}
             accessibilityHint={t("routineDetails.deleteExerciseHint")}
           />

@@ -10,6 +10,7 @@ export const en: Translations = {
     or: "or",
     all: "All",
     closeToast: "Close notice",
+    undo: "Undo",
   },
 
   errors: {
@@ -120,8 +121,6 @@ export const en: Translations = {
     swapExercise: "Swap {name}",
     swapExerciseButton: "Swap exercise",
     swapExerciseHint: "Choose another exercise; keeps its place and its sets",
-    deleteConfirmTitle: "Delete exercise",
-    deleteConfirmMessage: 'Remove "{name}" from the routine?',
     setA11y: "Set {n}, {reps} reps",
     setA11yWithWeight: "Set {n}, {reps} reps, {weight} kg",
     reps: "{reps} reps",
@@ -129,6 +128,7 @@ export const en: Translations = {
     toast: {
       setsSaveError: "We couldn't save the sets",
       exerciseRemoved: "Exercise removed",
+      deleteError: "We couldn't delete the exercise",
       exerciseSwapped: "Exercise swapped",
       swapError: "We couldn't swap the exercise",
     },

@@ -31,12 +31,20 @@ type ToastTone = "success" | "error";
 /** A button on the toast, e.g. "Undo". Pressing it also closes the toast. */
 type ToastAction = { label: string; onPress: () => void };
 
+type ToastOptions = {
+  tone?: ToastTone;
+  action?: ToastAction;
+  /**
+   * Called once when the toast goes away without its action having run: it timed out,
+   * its close button was pressed, or another toast replaced it. Not called when the
+   * action runs. It may run after the screen that showed the toast is gone.
+   */
+  onDismiss?: () => void;
+};
+
 type ToastContextValue = {
   /** Only one toast is shown at a time: a new one replaces the previous one, and its action. */
-  show: (
-    message: string,
-    options?: { tone?: ToastTone; action?: ToastAction }
-  ) => void;
+  show: (message: string, options?: ToastOptions) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -86,13 +94,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     action?: ToastAction;
   } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The `onDismiss` of the toast on screen, until it goes away or its action runs.
+  const pendingDismiss = useRef<(() => void) | null>(null);
 
   const clearTimer = () => {
     if (timer.current) clearTimeout(timer.current);
   };
 
+  // Taken before it is called, so it runs once even if it shows a toast of its own.
+  const takeDismiss = () => {
+    const onDismiss = pendingDismiss.current;
+    pendingDismiss.current = null;
+    return onDismiss;
+  };
+
   const show = useCallback<ToastContextValue["show"]>((text, options) => {
     clearTimer();
+    const replaced = takeDismiss();
+    pendingDismiss.current = options?.onDismiss ?? null;
     setToast({
       id: Date.now(),
       text,
@@ -102,14 +121,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // iOS ignores live regions; announce so screen readers hear it without moving focus.
     AccessibilityInfo.announceForAccessibility(text);
     timer.current = setTimeout(
-      () => setToast(null),
+      () => {
+        setToast(null);
+        takeDismiss()?.();
+      },
       options?.action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS
     );
+    // After the new toast is in place, so a toast shown from here replaces it as usual.
+    replaced?.();
   }, []);
 
   const runAction = (action: ToastAction) => {
     // Close first: the action may show a toast of its own, which must not be closed with this one.
     clearTimer();
+    pendingDismiss.current = null;
     setToast(null);
     action.onPress();
   };
@@ -117,6 +142,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const close = () => {
     clearTimer();
     setToast(null);
+    takeDismiss()?.();
   };
 
   useEffect(() => clearTimer, []);
