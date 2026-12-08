@@ -30,12 +30,12 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S6 | inline | |
-| T2 | S1 | inline | |
-| T3 | S2 | inline | |
-| T4 | S3 | inline | |
-| T5 | S4, S7 | inline | |
-| T6 | S5 | inline | |
+| T1 | S6 | inline | acf9a03 |
+| T2 | S1 | inline | 52f2c66 |
+| T3 | S2 | inline RED, then a worker (context backstop) | 72ff3b0 |
+| T4 | S3 | worker (context backstop) | e0ea6f3 |
+| T5 | S4, S7 | worker (context backstop) | df82dbc |
+| T6 | S5 | worker (context backstop), with independent verification (risk items 1 and 4) | bbbf57b |
 
 ## Log
 
@@ -45,3 +45,15 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
   - Con migración: "Necesito poder cerrar los toasts".
   - Guardado: "Autoguardado".
 - **L3** (exploration): there is no edit mode; each card opens inline with Save/Cancel and a Delete button with a confirmation dialog. Swapping means delete, add (lands last), drag back and retype the sets. `routine_exercises` has `UNIQUE (routine_id, position)` and an owner UPDATE policy, so a swap can update `gymbro_exercise_id` directly with no migration. `replace_routine_exercise_sets` returns the saved sets.
+- **L4** (evidence, 2026-12-08):
+  - Full checks after T6: Jest 61 suites, 738 tests; `tsc` and lint clean; `test:db` 14/14, including the new `swap_routine_exercise.sql`.
+  - Independent verification of T6: S5 and S6 met, no blockers.
+  - `reorder_routine_exercises` rejects an id list that doesn't match the routine, so a reorder racing a delete fails safely with the existing rollback toast and no data loss.
+  - Two of its regression tests were added: undo after a reorder, and an undone delete never sent.
+- **L5** (slice): the branch is about 1,950 authored lines in 6 work-unit commits, past the ~400-line slice. It ships as one PR reviewed commit by commit, one commit per task.
+- **L6** (follow-ups, non-blocking):
+  - Any other toast (an error toast too) replaces a pending undo toast and commits that delete early.
+  - A reorder sent between a committed delete and the refetch is rejected with a needless error.
+  - Reopening the screen within the 5 s window shows the exercise again until the delete commits.
+  - Killing the app while the undo toast is up keeps the exercise (no delete).
+  - Deleting an open card drops a draft that was typed but not yet saved.
