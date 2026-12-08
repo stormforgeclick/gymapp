@@ -160,13 +160,16 @@ export const es = {
   sets: {
     reps: "REPS",
     kg: "KG",
-    repsA11y: "Repeticiones",
-    weightA11y: "Peso en kilogramos",
+    minRepsA11y: "Serie {n}, repeticiones mínimas",
+    maxRepsA11y: "Serie {n}, repeticiones máximas, vacío para un número fijo",
+    maxRepsPlaceholder: "máx",
+    weightA11y: "Serie {n}, peso en kilogramos",
     deleteSet: "Eliminar serie {n}",
     addSet: "Agregar serie",
     save: "Guardar cambios",
     cancelA11y: "Cancelar edición",
     repsError: "Las repeticiones deben ser enteros mayores a 0",
+    rangeError: "El máximo de repeticiones no puede ser menor que el mínimo",
     weightError: "El peso debe ser un número válido (≥ 0)",
   },
 

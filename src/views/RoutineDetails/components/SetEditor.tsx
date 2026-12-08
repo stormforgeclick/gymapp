@@ -16,20 +16,17 @@ import type {
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { defaultDraftSet } from "../utils/defaultDraftSet";
-import { parseDraftSets, type DraftSet } from "../utils/parseDraftSets";
+import {
+  parseDraftSets,
+  toDraftSets,
+  type DraftSet,
+} from "../utils/parseDraftSets";
 
-function toDraft(sets: RoutineExerciseSet[]): DraftSet[] {
-  if (sets.length === 0) {
-    const d = defaultDraftSet();
-    return [{ reps: String(d.min_reps), weight: "" }];
-  }
-  return sets.map((s) => ({
-    id: s.id,
-    reps: String(s.min_reps),
-    weight: s.weight != null ? String(s.weight) : "",
-  }));
-}
+const ERROR_KEYS = {
+  reps: "sets.repsError",
+  range: "sets.rangeError",
+  weight: "sets.weightError",
+} as const;
 
 interface IProps {
   initialSets: RoutineExerciseSet[];
@@ -58,6 +55,18 @@ const makeStyles = (c: ThemeColors) => ({
   inputGroup: {
     flex: 1,
     gap: Spacing.one,
+  },
+  repsGroup: {
+    flex: 2,
+    gap: Spacing.one,
+  },
+  range: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: Spacing.one,
+  },
+  rangeInput: {
+    flex: 1,
   },
   input: {
     minHeight: 44,
@@ -91,14 +100,16 @@ const SetEditor = ({
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
 
-  const [draft, setDraft] = useState<DraftSet[]>(() => toDraft(initialSets));
+  const [draft, setDraft] = useState<DraftSet[]>(() => toDraftSets(initialSets));
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const addRow = () => {
     const last = draft[draft.length - 1];
     setDraft((d) => [
       ...d,
-      { reps: last?.reps ?? "0", weight: last?.weight ?? "" },
+      last
+        ? { minReps: last.minReps, maxReps: last.maxReps, weight: last.weight }
+        : toDraftSets([])[0],
     ]);
   };
 
@@ -106,16 +117,14 @@ const SetEditor = ({
     setDraft((d) => d.filter((_, idx) => idx !== i));
   };
 
-  const updateRow = (i: number, field: "reps" | "weight", value: string) => {
+  const updateRow = (i: number, field: "minReps" | "maxReps" | "weight", value: string) => {
     setDraft((d) => d.map((s, idx) => (idx === i ? { ...s, [field]: value } : s)));
   };
 
   const handleSave = () => {
     const parsed = parseDraftSets(draft);
     if ("error" in parsed) {
-      setValidationError(
-        t(parsed.error === "reps" ? "sets.repsError" : "sets.weightError")
-      );
+      setValidationError(t(ERROR_KEYS[parsed.error]));
       return;
     }
     setValidationError(null);
@@ -133,18 +142,33 @@ const SetEditor = ({
             {i + 1}
           </ThemedText>
 
-          <View style={styles.inputGroup}>
+          <View style={styles.repsGroup}>
             <ThemedText type="caption" tone="secondary" accessibilityElementsHidden>
               {t("sets.reps")}
             </ThemedText>
-            <TextInput
-              style={styles.input}
-              value={d.reps}
-              onChangeText={(v) => updateRow(i, "reps", v)}
-              keyboardType="numeric"
-              selectTextOnFocus
-              accessibilityLabel={t("sets.repsA11y")}
-            />
+            <View style={styles.range}>
+              <TextInput
+                style={[styles.input, styles.rangeInput]}
+                value={d.minReps}
+                onChangeText={(v) => updateRow(i, "minReps", v)}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                accessibilityLabel={t("sets.minRepsA11y", { n: i + 1 })}
+              />
+              <ThemedText tone="secondary" accessibilityElementsHidden>
+                –
+              </ThemedText>
+              <TextInput
+                style={[styles.input, styles.rangeInput]}
+                value={d.maxReps}
+                onChangeText={(v) => updateRow(i, "maxReps", v)}
+                keyboardType="number-pad"
+                placeholder={t("sets.maxRepsPlaceholder")}
+                placeholderTextColor={theme.textTertiary}
+                selectTextOnFocus
+                accessibilityLabel={t("sets.maxRepsA11y", { n: i + 1 })}
+              />
+            </View>
           </View>
 
           <View style={styles.inputGroup}>
@@ -159,7 +183,7 @@ const SetEditor = ({
               placeholder="—"
               placeholderTextColor={theme.textTertiary}
               selectTextOnFocus
-              accessibilityLabel={t("sets.weightA11y")}
+              accessibilityLabel={t("sets.weightA11y", { n: i + 1 })}
             />
           </View>
 

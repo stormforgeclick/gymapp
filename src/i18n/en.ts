@@ -156,13 +156,16 @@ export const en: Translations = {
   sets: {
     reps: "REPS",
     kg: "KG",
-    repsA11y: "Repetitions",
-    weightA11y: "Weight in kilograms",
+    minRepsA11y: "Set {n}, minimum reps",
+    maxRepsA11y: "Set {n}, maximum reps, empty for a fixed count",
+    maxRepsPlaceholder: "max",
+    weightA11y: "Set {n}, weight in kilograms",
     deleteSet: "Delete set {n}",
     addSet: "Add set",
     save: "Save changes",
     cancelA11y: "Cancel editing",
     repsError: "Reps must be whole numbers greater than 0",
+    rangeError: "The maximum reps can't be lower than the minimum",
     weightError: "Weight must be a valid number (≥ 0)",
   },
 
