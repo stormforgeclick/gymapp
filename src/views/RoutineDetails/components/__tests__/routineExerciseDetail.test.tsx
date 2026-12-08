@@ -58,6 +58,7 @@ const setup = async (props: Partial<React.ComponentProps<typeof RoutineExerciseD
     onSave: jest.fn(),
     onEditingChange: jest.fn(),
     onMove: jest.fn(),
+    onSwap: jest.fn(),
   };
   const view = await render(
     <RoutineExerciseDetailComponent
@@ -65,7 +66,6 @@ const setup = async (props: Partial<React.ComponentProps<typeof RoutineExerciseD
       color="#00D4FF"
       isSaving={false}
       saveError={null}
-      isDeleting={false}
       editing={false}
       index={0}
       total={3}
@@ -212,7 +212,7 @@ describe("RoutineExerciseDetailComponent", () => {
     it("shows the set editor in place of the card's button", async () => {
       await setup({ editing: true });
 
-      expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Listo" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: `${CARD}, ejercicio 1 de 3` })).toBeNull();
     });
 
@@ -230,25 +230,31 @@ describe("RoutineExerciseDetailComponent", () => {
       expect(screen.getByText("Eliminar ejercicio")).toBeTruthy();
     });
 
-    it("asks before deleting, and deletes only once it is confirmed", async () => {
+    // The screen offers to undo it instead of asking first.
+    it("deletes without asking", async () => {
       const { onDelete } = await setup({ editing: true });
 
       await fireEvent.press(screen.getByRole("button", { name: `Eliminar ${CARD}` }));
 
-      expect(onDelete).not.toHaveBeenCalled();
-      expect(mockShowDialog).toHaveBeenCalledTimes(1);
-      const { message, actions } = mockShowDialog.mock.calls[0][0];
-      expect(message).toContain(CARD.toLowerCase());
-      const confirm = actions.find((action: { variant?: string }) => action.variant === "destructive");
-      confirm.onPress();
       expect(onDelete).toHaveBeenCalledTimes(1);
+      expect(mockShowDialog).not.toHaveBeenCalled();
     });
 
-    it("cannot be deleted twice while the delete is on its way", async () => {
-      await setup({ editing: true, isDeleting: true });
+    it("has a swap button that asks to swap the exercise", async () => {
+      const { onSwap, onDelete } = await setup({ editing: true });
 
-      const button = screen.getByRole("button", { name: `Eliminar ${CARD}` });
-      expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true, busy: true }));
+      expect(screen.getByText("Cambiar ejercicio")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: `Cambiar ${CARD}` }));
+
+      expect(onSwap).toHaveBeenCalledTimes(1);
+      expect(onDelete).not.toHaveBeenCalled();
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it("has no swap button on the closed card", async () => {
+      await setup();
+
+      expect(screen.queryByText("Cambiar ejercicio")).toBeNull();
     });
   });
 });

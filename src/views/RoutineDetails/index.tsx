@@ -5,12 +5,17 @@ import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import { IconSize, RoutineColors, Spacing } from "@/constants/theme";
 import {
-  useDeleteRoutineExercise,
   useReorderRoutineExercises,
   useReplaceRoutineExerciseSets,
   useRoutineExercises,
+  useSwapRoutineExercise,
 } from "@/hooks/api/routineExercises";
-import type { RoutineExercise, SetInput } from "@/hooks/api/routineExercises/queries";
+import { withHiddenIds } from "@/hooks/api/routineExercises/cache";
+import {
+  deleteRoutineExercise,
+  type RoutineExercise,
+  type SetInput,
+} from "@/hooks/api/routineExercises/queries";
 import { useRoutines } from "@/hooks/api/routines";
 import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -21,8 +26,9 @@ import { useToast } from "@/providers/ToastProvider";
 import AddRoutineComponent from "@/views/Routines/Components/AddRoutine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import Sortable, {
@@ -76,6 +82,7 @@ const RoutineDetail = () => {
   const theme = useTheme();
   const { t, language } = useT();
   const toast = useToast();
+  const queryClient = useQueryClient();
 
   const { data: routines } = useRoutines(language);
   const routine = routines?.find((r) => r.id === id);
@@ -84,25 +91,29 @@ const RoutineDetail = () => {
   );
 
   const {
-    data: exercises,
+    data: allExercises,
     isLoading,
     isError,
     refetch,
   } = useRoutineExercises(id ?? "", language);
 
   const replaceMut = useReplaceRoutineExerciseSets(id ?? "");
-  const deleteMut = useDeleteRoutineExercise(id ?? "");
   const reorderMut = useReorderRoutineExercises(id ?? "", language);
+  const swapMut = useSwapRoutineExercise(id ?? "");
 
   const save = useRowMutationState<string>();
-  const del = useRowMutationState<string>();
 
   const [showPicker, setShowPicker] = useState(false);
+  // The routine exercise being swapped; while set, the picker chooses its replacement.
+  const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [showEdit, setShowEdit] = useState(false);
   // The cards whose sets are open for editing.
   const [editingIds, setEditingIds] = useState<ReadonlySet<string>>(new Set());
   // Bumped to rebuild the sortable list from the saved order when a save fails.
   const [gridKey, setGridKey] = useState(0);
+  // Deleted exercises whose undo toast is still up, or whose delete went through and
+  // the refetched list no longer has them. They are hidden from the list.
+  const [pendingDeleteIds, setPendingDeleteIds] = useState<ReadonlySet<string>>(new Set());
   // Starts hidden so the hint doesn't flash before the saved choice is read.
   const [hintSeen, setHintSeen] = useState(true);
 
@@ -114,6 +125,12 @@ const RoutineDetail = () => {
   }, []);
 
   const { start, isStarting, activeRoutineId } = useStartRoutineWorkout();
+
+  // Kept stable between renders: the sortable list relays out when its data changes.
+  const exercises = useMemo(
+    () => allExercises?.filter((exercise) => !pendingDeleteIds.has(exercise.id)),
+    [allExercises, pendingDeleteIds]
+  );
 
   const isResuming = activeRoutineId === id;
   // The loaded exercises are the freshest count; the list's count covers the gap.
@@ -139,26 +156,34 @@ const RoutineDetail = () => {
     });
 
   // Dragging only starts when nothing else is going on: a card being edited
-  // has text fields that fight the drag gesture, and a save or a delete in
+  // has text fields that fight the drag gesture, and a save or a swap in
   // flight would change the list under the finger. One new order is saved at a
   // time so the cache and the database can't end up disagreeing.
   const canDrag =
     (exercises?.length ?? 0) >= 2 &&
     !exercises?.some((exercise) => editingIds.has(exercise.id)) &&
     !replaceMut.isPending &&
-    !deleteMut.isPending &&
-    !reorderMut.isPending;
+    !reorderMut.isPending &&
+    !swapMut.isPending;
 
   // The optimistic update in the mutation reorders the cache, which is what the
-  // list reads, so the new order shows as soon as it is saved here.
-  const saveOrder = (orderedIds: string[]) =>
-    reorderMut.mutate(orderedIds, {
-      onError: () => {
-        // The cache is already back to the saved order; rebuild the list from it.
-        setGridKey((key) => key + 1);
-        toast.show(t("routineDetails.reorder.saveError"), { tone: "error" });
-      },
-    });
+  // list reads, so the new order shows as soon as it is saved here. The order
+  // saved has every exercise of the routine, so the hidden ones keep their place.
+  const saveOrder = (visibleIds: string[]) =>
+    reorderMut.mutate(
+      withHiddenIds(
+        visibleIds,
+        (allExercises ?? []).map((exercise) => exercise.id),
+        pendingDeleteIds
+      ),
+      {
+        onError: () => {
+          // The cache is already back to the saved order; rebuild the list from it.
+          setGridKey((key) => key + 1);
+          toast.show(t("routineDetails.reorder.saveError"), { tone: "error" });
+        },
+      }
+    );
 
   const handleDragEnd = ({
     data,
@@ -186,31 +211,100 @@ const RoutineDetail = () => {
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
-  const handleSave = (routineExerciseId: string) => (sets: SetInput[]) => {
+  // The sets save on their own as they are edited, so one exercise can ask for a
+  // second save while the first is on its way. Only one runs at a time per exercise;
+  // the newest sets wait and replace any older ones still waiting.
+  const savesInFlight = useRef(new Set<string>());
+  const queuedSaves = useRef(new Map<string, SetInput[]>());
+
+  const saveSets = (routineExerciseId: string, sets: SetInput[]) => {
+    if (savesInFlight.current.has(routineExerciseId)) {
+      queuedSaves.current.set(routineExerciseId, sets);
+      return;
+    }
+    savesInFlight.current.add(routineExerciseId);
+    // Clearing the last error first lets the editor see a repeated failure as a new
+    // one, so it retries the same values on the next edit.
+    save.clearError(routineExerciseId);
     save.begin(routineExerciseId);
-    replaceMut.mutate(
-      { routineExerciseId, sets },
-      {
-        onSuccess: () => {
-          save.succeed(routineExerciseId);
-          setEditing(routineExerciseId, false);
-          toast.show(t("routineDetails.toast.setsSaved"));
-        },
-        onError: (err) => save.fail(routineExerciseId, err.message),
-      }
-    );
+    // `mutateAsync` rather than per-call callbacks: the cards share this mutation,
+    // and TanStack only runs the callbacks of its latest `mutate` call.
+    replaceMut
+      .mutateAsync({ routineExerciseId, sets })
+      .then(() => save.succeed(routineExerciseId))
+      .catch((err: Error) => {
+        save.fail(routineExerciseId, err.message);
+        toast.show(t("routineDetails.toast.setsSaveError"), { tone: "error" });
+      })
+      .finally(() => {
+        savesInFlight.current.delete(routineExerciseId);
+        const queued = queuedSaves.current.get(routineExerciseId);
+        if (queued) {
+          queuedSaves.current.delete(routineExerciseId);
+          saveSets(routineExerciseId, queued);
+        }
+      });
   };
 
-  const handleDelete = (routineExerciseId: string) => () => {
-    del.begin(routineExerciseId);
-    deleteMut.mutate(routineExerciseId, {
-      onSuccess: () => {
-        del.succeed(routineExerciseId);
-        setEditing(routineExerciseId, false);
-        toast.show(t("routineDetails.toast.exerciseRemoved"));
-      },
-      onError: (err) => del.fail(routineExerciseId, err.message),
+  const handleSave = (routineExerciseId: string) => (sets: SetInput[]) =>
+    saveSets(routineExerciseId, sets);
+
+  const setPendingDelete = (routineExerciseId: string, pending: boolean) =>
+    setPendingDeleteIds((prev) => {
+      const next = new Set(prev);
+      if (pending) next.add(routineExerciseId);
+      else next.delete(routineExerciseId);
+      return next;
     });
+
+  // Runs once the undo toast goes away, possibly after this screen is gone (the toast
+  // lives in a global provider), so it calls the query and the cache directly instead
+  // of a mutation of this screen. On success the id stays hidden: the refetched list
+  // no longer has it.
+  const commitDelete = (routineExerciseId: string) =>
+    deleteRoutineExercise(routineExerciseId)
+      .then(() => {
+        queryClient.invalidateQueries({ queryKey: ["routineExercises", id ?? ""] });
+        queryClient.invalidateQueries({ queryKey: ["routines"] });
+      })
+      .catch(() => {
+        setPendingDelete(routineExerciseId, false);
+        toast.show(t("routineDetails.toast.deleteError"), { tone: "error" });
+      });
+
+  // Hidden right away; deleted on the server only once the toast goes away without
+  // "Undo": it times out, it is closed, or another toast replaces it.
+  const handleDelete = (routineExerciseId: string) => () => {
+    setPendingDelete(routineExerciseId, true);
+    setEditing(routineExerciseId, false);
+    toast.show(t("routineDetails.toast.exerciseRemoved"), {
+      action: {
+        label: t("common.undo"),
+        onPress: () => setPendingDelete(routineExerciseId, false),
+      },
+      onDismiss: () => void commitDelete(routineExerciseId),
+    });
+  };
+
+  const handleSwap = (routineExerciseId: string) => () => {
+    setSwapTargetId(routineExerciseId);
+    setShowPicker(true);
+  };
+
+  // Same row, another exercise: its position and sets stay. The card stays as it was.
+  const handlePick = (gymbroExerciseId: string) => {
+    if (!swapTargetId) return;
+    swapMut
+      .mutateAsync({ routineExerciseId: swapTargetId, gymbroExerciseId })
+      .then(() => toast.show(t("routineDetails.toast.exerciseSwapped")))
+      .catch(() =>
+        toast.show(t("routineDetails.toast.swapError"), { tone: "error" })
+      );
+  };
+
+  const closePicker = () => {
+    setShowPicker(false);
+    setSwapTargetId(null);
   };
 
   return (
@@ -300,9 +394,9 @@ const RoutineDetail = () => {
                     color={routineColor}
                     isSaving={save.isActive(re.id)}
                     saveError={save.errorFor(re.id)}
-                    isDeleting={del.isActive(re.id)}
                     onSave={handleSave(re.id)}
                     onDelete={handleDelete(re.id)}
+                    onSwap={handleSwap(re.id)}
                     editing={editingIds.has(re.id)}
                     onEditingChange={(editing) => setEditing(re.id, editing)}
                     index={index}
@@ -347,7 +441,8 @@ const RoutineDetail = () => {
       {showPicker && id && (
         <AddExercisesSheet
           routineId={id}
-          onClose={() => setShowPicker(false)}
+          onClose={closePicker}
+          onPick={swapTargetId ? handlePick : undefined}
         />
       )}
 

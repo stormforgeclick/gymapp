@@ -17,6 +17,7 @@ import { ThemedText } from "@/components/themed-text";
 import { IconSize, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
+import { useT } from "@/i18n";
 
 const TOAST_DURATION_MS = 3000;
 // Reading the message and reaching for its button takes longer than reading a notice.
@@ -30,12 +31,20 @@ type ToastTone = "success" | "error";
 /** A button on the toast, e.g. "Undo". Pressing it also closes the toast. */
 type ToastAction = { label: string; onPress: () => void };
 
+type ToastOptions = {
+  tone?: ToastTone;
+  action?: ToastAction;
+  /**
+   * Called once when the toast goes away without its action having run: it timed out,
+   * its close button was pressed, or another toast replaced it. Not called when the
+   * action runs. It may run after the screen that showed the toast is gone.
+   */
+  onDismiss?: () => void;
+};
+
 type ToastContextValue = {
   /** Only one toast is shown at a time: a new one replaces the previous one, and its action. */
-  show: (
-    message: string,
-    options?: { tone?: ToastTone; action?: ToastAction }
-  ) => void;
+  show: (message: string, options?: ToastOptions) => void;
 };
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -63,12 +72,20 @@ const makeStyles = (c: ThemeColors) => ({
     justifyContent: "center" as const,
     paddingHorizontal: Spacing.two,
   },
+  close: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginRight: -Spacing.two,
+  },
 });
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { bottom } = useSafeAreaInsets();
+  const { t } = useT();
 
   const [toast, setToast] = useState<{
     id: number;
@@ -77,13 +94,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     action?: ToastAction;
   } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The `onDismiss` of the toast on screen, until it goes away or its action runs.
+  const pendingDismiss = useRef<(() => void) | null>(null);
 
   const clearTimer = () => {
     if (timer.current) clearTimeout(timer.current);
   };
 
+  // Taken before it is called, so it runs once even if it shows a toast of its own.
+  const takeDismiss = () => {
+    const onDismiss = pendingDismiss.current;
+    pendingDismiss.current = null;
+    return onDismiss;
+  };
+
   const show = useCallback<ToastContextValue["show"]>((text, options) => {
     clearTimer();
+    const replaced = takeDismiss();
+    pendingDismiss.current = options?.onDismiss ?? null;
     setToast({
       id: Date.now(),
       text,
@@ -93,16 +121,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     // iOS ignores live regions; announce so screen readers hear it without moving focus.
     AccessibilityInfo.announceForAccessibility(text);
     timer.current = setTimeout(
-      () => setToast(null),
+      () => {
+        setToast(null);
+        takeDismiss()?.();
+      },
       options?.action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS
     );
+    // After the new toast is in place, so a toast shown from here replaces it as usual.
+    replaced?.();
   }, []);
 
   const runAction = (action: ToastAction) => {
     // Close first: the action may show a toast of its own, which must not be closed with this one.
     clearTimer();
+    pendingDismiss.current = null;
     setToast(null);
     action.onPress();
+  };
+
+  const close = () => {
+    clearTimer();
+    setToast(null);
+    takeDismiss()?.();
   };
 
   useEffect(() => clearTimer, []);
@@ -118,8 +158,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           key={toast.id}
           entering={FadeInDown.duration(200)}
           exiting={FadeOutDown.duration(150)}
-          // With a button only the button takes touches; the rest lets them through to the screen.
-          pointerEvents={toast.action ? "box-none" : "none"}
+          // Only the buttons take touches; the rest lets them through to the screen.
+          pointerEvents="box-none"
           accessibilityLiveRegion="polite"
           style={[styles.host, { bottom: bottom + BOTTOM_OFFSET }]}
         >
@@ -144,6 +184,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </ThemedText>
             </Pressable>
           )}
+          <Pressable
+            onPress={close}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.closeToast")}
+            hitSlop={Spacing.one}
+            style={styles.close}
+          >
+            <MaterialCommunityIcons
+              name="close"
+              size={IconSize.md}
+              color={theme.textSecondary}
+            />
+          </Pressable>
         </Animated.View>
       )}
     </ToastContext.Provider>

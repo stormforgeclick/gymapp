@@ -22,9 +22,12 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("@gorhom/bottom-sheet", () => {
   const React = jest.requireActual("react");
   const { FlatList, TextInput } = jest.requireActual("react-native");
-  class BottomSheetModal extends React.Component<{ children?: unknown }> {
+  // Closing it tells the screen, the way the real sheet does once it has slid away.
+  class BottomSheetModal extends React.Component<{ children?: unknown; onDismiss?: () => void }> {
     present() {}
-    dismiss() {}
+    dismiss() {
+      this.props.onDismiss?.();
+    }
     render() {
       return this.props.children;
     }
@@ -131,19 +134,27 @@ jest.mock("@/views/Exercises/Components/ExerciseCard", () => {
   return { __esModule: true, default: memo(Card) };
 });
 jest.mock("../ExerciseInlineDetails", () => {
-  const { Text } = jest.requireActual("react-native");
-  return { __esModule: true, default: () => <Text>detalles abiertos</Text> };
+  const { Pressable, Text } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({ onAdd }: { onAdd: () => void }) => (
+      <Pressable onPress={onAdd} accessibilityRole="button" accessibilityLabel="elegir desde los detalles">
+        <Text>detalles abiertos</Text>
+      </Pressable>
+    ),
+  };
 });
 jest.mock("../ExercisePeek", () => {
   const { Text } = jest.requireActual("react-native");
   return { __esModule: true, default: () => <Text>vista previa</Text> };
 });
 
-const setup = async () => {
-  const view = await render(<AddExercisesSheet routineId="r1" onClose={jest.fn()} />);
+const setup = async (props: Partial<React.ComponentProps<typeof AddExercisesSheet>> = {}) => {
+  const onClose = jest.fn();
+  const view = await render(<AddExercisesSheet routineId="r1" onClose={onClose} {...props} />);
   // The saved choice of the hint is read after mounting, which draws the sheet once more.
   await screen.findByText(/Mantén presionado un ejercicio/);
-  return view;
+  return { ...view, onClose };
 };
 
 const snapshotRenders = () => ({ ...mockCardRenders });
@@ -165,6 +176,69 @@ describe("AddExercisesSheet", () => {
 
     expect(screen.getByText("Ejercicio 1")).toBeTruthy();
     expect(screen.getByText("Ejercicio 5")).toBeTruthy();
+  });
+
+  describe("adding", () => {
+    it("adds the tapped exercise, marks it added and stays open", async () => {
+      const { onClose } = await setup();
+
+      expect(screen.getByText("AGREGAR EJERCICIOS")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("picker-exercise-row-ex-3"));
+
+      await waitFor(() => expect(mockMutateAsync).toHaveBeenCalledWith("ex-3"));
+      await waitFor(() => expect(mockAdded).toEqual([{ gymbro_exercise_id: "ex-3" }]));
+      expect(screen.getAllByTestId("picker-row-added")).toHaveLength(1);
+      expect(onClose).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("swapping", () => {
+    it("has the swap title", async () => {
+      await setup({ onPick: jest.fn() });
+
+      expect(screen.getByText("CAMBIAR EJERCICIO")).toBeTruthy();
+      expect(screen.queryByText("AGREGAR EJERCICIOS")).toBeNull();
+    });
+
+    it("hands over the tapped exercise and closes, without adding anything", async () => {
+      const onPick = jest.fn();
+      const { onClose } = await setup({ onPick });
+
+      await fireEvent.press(screen.getByTestId("picker-exercise-row-ex-3"));
+
+      expect(onPick).toHaveBeenCalledTimes(1);
+      expect(onPick).toHaveBeenCalledWith("ex-3");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+      expect(mockAdded).toEqual([]);
+      expect(screen.queryByTestId("picker-row-added")).toBeNull();
+      expect(screen.queryByTestId("picker-row-adding")).toBeNull();
+    });
+
+    it("hands over the exercise from its details too", async () => {
+      const onPick = jest.fn();
+      const { onClose } = await setup({ onPick });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Ver detalles de Ejercicio 5" }));
+      await fireEvent.press(screen.getByRole("button", { name: "elegir desde los detalles" }));
+
+      expect(onPick).toHaveBeenCalledWith("ex-5");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it("ignores a tap on an exercise the routine already has", async () => {
+      mockAdded = [{ gymbro_exercise_id: "ex-2" }];
+      const onPick = jest.fn();
+      const { onClose } = await setup({ onPick });
+
+      await fireEvent.press(screen.getByTestId("picker-exercise-row-ex-2"));
+
+      expect(onPick).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(mockMutateAsync).not.toHaveBeenCalled();
+      expect(mockAdded).toEqual([{ gymbro_exercise_id: "ex-2" }]);
+    });
   });
 
   // The list can hold hundreds of rows, each with an image: an action on one row must not

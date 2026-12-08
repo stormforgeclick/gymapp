@@ -30,6 +30,12 @@ const PEEK_HINT_KEY = "gymbro.hints.exercisePeek";
 interface IProps {
   routineId: string;
   onClose: () => void;
+  /**
+   * Swap mode: the tapped exercise is handed over here and the sheet closes,
+   * instead of adding it to the routine. The routine's own exercises still
+   * can't be chosen.
+   */
+  onPick?: (gymbroExerciseId: string) => void;
 }
 
 const makeStyles = (c: ThemeColors) => ({
@@ -43,7 +49,7 @@ const makeStyles = (c: ThemeColors) => ({
   },
 });
 
-const AddExercisesSheet = ({ routineId, onClose }: IProps) => {
+const AddExercisesSheet = ({ routineId, onClose, onPick }: IProps) => {
   const ref = useRef<BottomSheetModal>(null);
   const { bottom } = useSafeAreaInsets();
   const styles = useThemedStyles(makeStyles);
@@ -58,6 +64,13 @@ const AddExercisesSheet = ({ routineId, onClose }: IProps) => {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   // Starts hidden so the hint doesn't flash before the saved choice is read.
   const [hintSeen, setHintSeen] = useState(true);
+
+  const swapping = !!onPick;
+  // Read through a ref so the rows' tap handler keeps its identity (see below).
+  const onPickRef = useRef(onPick);
+  useEffect(() => {
+    onPickRef.current = onPick;
+  }, [onPick]);
 
   const { data: routineExercises } = useRoutineExercises(routineId, language);
   const addedIds = useMemo(
@@ -120,6 +133,13 @@ const AddExercisesSheet = ({ routineId, onClose }: IProps) => {
 
   const handleTap = useCallback(
     async (gymbroExerciseId: string) => {
+      const pick = onPickRef.current;
+      if (pick) {
+        pick(gymbroExerciseId);
+        ref.current?.dismiss();
+        return;
+      }
+
       setAdding((prev) => new Set(prev).add(gymbroExerciseId));
       clearError(gymbroExerciseId);
 
@@ -167,7 +187,7 @@ const AddExercisesSheet = ({ routineId, onClose }: IProps) => {
         ListHeaderComponent={
           <View style={styles.header}>
             <ThemedText type="headline" accessibilityRole="header">
-              {t("routineDetails.picker.title")}
+              {t(swapping ? "routineDetails.picker.swapTitle" : "routineDetails.picker.title")}
             </ThemedText>
             <SearchInput
               value={search}
@@ -197,6 +217,7 @@ const AddExercisesSheet = ({ routineId, onClose }: IProps) => {
             isInFlight={adding.has(item.id)}
             rowError={errors.errorFor(item.id)}
             expanded={expandedId === item.id}
+            swapping={swapping}
             onTap={handleTap}
             onPeekStart={startPeek}
             onPeekEnd={endPeek}

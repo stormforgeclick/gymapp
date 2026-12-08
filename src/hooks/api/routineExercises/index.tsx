@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { reorderByIds } from "./cache";
 import {
   addRoutineExercises,
-  deleteRoutineExercise,
   getRoutineExercises,
   reorderRoutineExercises,
   replaceRoutineExerciseSets,
+  swapRoutineExercise,
   type RoutineExercise,
   type SetInput,
 } from "./queries";
@@ -22,17 +22,6 @@ export const useAddRoutineExercises = (routineId: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ids: string[]) => addRoutineExercises(routineId, ids),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
-      qc.invalidateQueries({ queryKey: ["routines"] });
-    },
-  });
-};
-
-export const useDeleteRoutineExercise = (routineId: string) => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => deleteRoutineExercise(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       qc.invalidateQueries({ queryKey: ["routines"] });
@@ -88,6 +77,23 @@ export const useReorderRoutineExercises = (
       if (qc.isMutating({ mutationKey }) <= 1) {
         qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       }
+    },
+  });
+};
+
+export const useSwapRoutineExercise = (routineId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      routineExerciseId,
+      gymbroExerciseId,
+    }: {
+      routineExerciseId: string;
+      gymbroExerciseId: string;
+    }) => swapRoutineExercise(routineExerciseId, gymbroExerciseId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
+      qc.invalidateQueries({ queryKey: ["routines"] });
     },
   });
 };

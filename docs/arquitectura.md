@@ -68,7 +68,7 @@ Las rutas viven en `src/app` y cada una importa su vista de `src/views`:
 | `/(tabs)/progress` | `Progress` | Tu progreso: la semana, una gráfica por ejercicio, récords recientes y entrenos por semana (todo calculado de tus entrenos terminados) |
 | `/(tabs)/gymbros` | `Gymbros` | Buscar personas, solicitudes y lista de gymbros |
 | `/(tabs)/profile` | `Profile` | Tu perfil y la privacidad de tus splits |
-| `/routine/[id]` | `RoutineDetails` | Ejercicios de una rutina en tarjetas compactas: el asa de cada una la reordena y tocarla abre la edición de sus series (donde también se elimina el ejercicio) |
+| `/routine/[id]` | `RoutineDetails` | Ejercicios de una rutina en tarjetas compactas: el asa de cada una la reordena y tocarla abre la edición de sus series (donde también se cambia o se elimina el ejercicio). "Cambiar ejercicio" abre el selector de ejercicios en modo cambio: el elegido reemplaza al actual en la misma fila de `routine_exercises` (actualiza `gymbro_exercise_id`), así que conserva su lugar y sus series; los ejercicios que ya están en la rutina no se pueden elegir. Las series se guardan solas al salir de un campo, al agregar o quitar una serie y al cerrar con "Listo"; un valor inválido no se guarda y deja la tarjeta abierta. Se guarda de a uno por ejercicio y el último borrador gana. "Eliminar ejercicio" no pide confirmación: lo oculta al instante y muestra el aviso "Ejercicio eliminado" con "Deshacer", que lo devuelve igual y en su lugar. Se borra en el servidor (`deleteRoutineExercise` e invalidación de `routineExercises` y `routines`) recién cuando el aviso se va sin deshacer: se vence, se cierra o lo reemplaza otro aviso, aunque ya se haya salido de la pantalla; si falla, el ejercicio vuelve con un aviso de error. Reordenar mientras tanto guarda el orden con los ocultos en su lugar (`withHiddenIds`), porque `reorder_routine_exercises` necesita todos los ids |
 | `/workout/[id]` | `Workout` | Entrenamiento en curso |
 | `/workout-summary/[id]` | `WorkoutSummary` | Resumen al terminar: duración, volumen, series, récords y comparación con la vez anterior. Reemplaza al entreno, así volver atrás no lo reabre. Los números salen de `src/lib/workoutSummary.ts`, con los mismos datos y reglas que Progreso (solo series de trabajo hechas, volumen = peso × reps, récords como en `src/lib/progress.ts`) |
 | `/history` | `History` | Historial de entrenos terminados, del más reciente al más antiguo, de 30 en 30 (`useWorkoutHistory`, clave `["workoutHistory"]`, que terminar un entreno invalida). Se abre desde el botón de la cabecera de Progreso. Las series y el volumen de cada fila salen de la caché de Progreso (`useProgressSessions`) agrupada por entreno con `src/lib/workoutHistory.ts`, así que siguen sus reglas: solo las series hechas |
@@ -93,7 +93,7 @@ PreferencesProvider          tema e idioma elegidos, guardados en el dispositivo
           AccentProvider     color de acento = color de la rutina del día
             GestureHandlerRootView
               BottomSheetModalProvider
-                ToastProvider    useToast().show(texto, { tone })
+                ToastProvider    useToast().show(texto, { tone, action, onDismiss })
                   DialogProvider useDialog().show({ title, message, actions })
                     Stack
 ```
