@@ -95,9 +95,18 @@ const makeStyles = (c: ThemeColors) => ({
     fontSize: Typography.bodyStrong.fontSize,
     fontVariant: ["tabular-nums" as const],
   },
-  addSetButton: {
-    minHeight: 44,
+  counterRow: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: Spacing.two,
     marginTop: Spacing.one,
+  },
+  counterLabel: {
+    flex: 1,
+  },
+  count: {
+    minWidth: 24,
+    textAlign: "center" as const,
   },
   doneButton: {
     marginTop: Spacing.one,
@@ -155,6 +164,29 @@ const SetEditor = ({
         ? { minReps: last.minReps, maxReps: last.maxReps, weight: last.weight }
         : toDraftSets([])[0],
     ];
+    setDraft(next);
+    commit(next);
+  };
+
+  const removeLastRow = () => {
+    if (draft.length <= 1) return;
+    removeRow(draft.length - 1);
+  };
+
+  /** Copies set 1's reps and weight to every set, keeping each row's id; a wrong set 1 changes nothing. */
+  const applyFirstToAll = () => {
+    const first = draft[0];
+    const parsed = parseDraftSets([first]);
+    if ("error" in parsed) {
+      setValidationError(t(ERROR_KEYS[parsed.error]));
+      return;
+    }
+    const next = draft.map((row) => ({
+      ...row,
+      minReps: first.minReps,
+      maxReps: first.maxReps,
+      weight: first.weight,
+    }));
     setDraft(next);
     commit(next);
   };
@@ -248,15 +280,47 @@ const SetEditor = ({
         </View>
       ))}
 
-      <Button
-        label={t("sets.addSet")}
-        variant="outline"
-        dashed
-        size="sm"
-        leftIcon="plus"
-        onPress={addRow}
-        style={styles.addSetButton}
-      />
+      <View style={styles.counterRow}>
+        <ThemedText type="bodyStrong" style={styles.counterLabel}>
+          {t("sets.counterLabel")}
+        </ThemedText>
+        <IconButton
+          icon="minus"
+          variant="filled"
+          color={theme.surfaceInput}
+          iconColor={onlyOneRow ? theme.textTertiary : theme.text}
+          onPress={removeLastRow}
+          disabled={onlyOneRow || isSaving}
+          accessibilityLabel={t("sets.removeLastSet")}
+        />
+        <ThemedText
+          type="bodyStrong"
+          tabular
+          style={styles.count}
+          accessibilityLabel={t("sets.count", { count: draft.length })}
+        >
+          {draft.length}
+        </ThemedText>
+        <IconButton
+          icon="plus"
+          variant="filled"
+          color={theme.surfaceInput}
+          iconColor={theme.text}
+          onPress={addRow}
+          accessibilityLabel={t("sets.addSet")}
+        />
+      </View>
+
+      {draft.length >= 2 ? (
+        <Button
+          label={t("sets.applyToAll")}
+          variant="outline"
+          size="sm"
+          leftIcon="content-copy"
+          onPress={applyFirstToAll}
+          accessibilityHint={t("sets.applyToAllHint")}
+        />
+      ) : null}
 
       <ThemedText type="caption" tone="secondary" accessibilityLiveRegion="polite">
         {isSaving ? t("sets.saving") : t("sets.autosaveHint")}
