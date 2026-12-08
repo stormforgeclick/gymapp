@@ -9,6 +9,7 @@ export const en: Translations = {
     retry: "Retry",
     or: "or",
     all: "All",
+    closeToast: "Close notice",
   },
 
   errors: {

@@ -12,6 +12,7 @@ export const es = {
     retry: "Reintentar",
     or: "o",
     all: "Todos",
+    closeToast: "Cerrar aviso",
   },
 
   errors: {

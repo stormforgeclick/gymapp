@@ -17,6 +17,7 @@ import { ThemedText } from "@/components/themed-text";
 import { IconSize, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
+import { useT } from "@/i18n";
 
 const TOAST_DURATION_MS = 3000;
 // Reading the message and reaching for its button takes longer than reading a notice.
@@ -63,12 +64,20 @@ const makeStyles = (c: ThemeColors) => ({
     justifyContent: "center" as const,
     paddingHorizontal: Spacing.two,
   },
+  close: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    marginRight: -Spacing.two,
+  },
 });
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { bottom } = useSafeAreaInsets();
+  const { t } = useT();
 
   const [toast, setToast] = useState<{
     id: number;
@@ -105,6 +114,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     action.onPress();
   };
 
+  const close = () => {
+    clearTimer();
+    setToast(null);
+  };
+
   useEffect(() => clearTimer, []);
 
   const value = useMemo(() => ({ show }), [show]);
@@ -118,8 +132,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           key={toast.id}
           entering={FadeInDown.duration(200)}
           exiting={FadeOutDown.duration(150)}
-          // With a button only the button takes touches; the rest lets them through to the screen.
-          pointerEvents={toast.action ? "box-none" : "none"}
+          // Only the buttons take touches; the rest lets them through to the screen.
+          pointerEvents="box-none"
           accessibilityLiveRegion="polite"
           style={[styles.host, { bottom: bottom + BOTTOM_OFFSET }]}
         >
@@ -144,6 +158,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </ThemedText>
             </Pressable>
           )}
+          <Pressable
+            onPress={close}
+            accessibilityRole="button"
+            accessibilityLabel={t("common.closeToast")}
+            hitSlop={Spacing.one}
+            style={styles.close}
+          >
+            <MaterialCommunityIcons
+              name="close"
+              size={IconSize.md}
+              color={theme.textSecondary}
+            />
+          </Pressable>
         </Animated.View>
       )}
     </ToastContext.Provider>
