@@ -25,18 +25,14 @@ export function lastSessionSets(
 }
 
 /**
- * Last time's set for each of today's sets: the n-th set that is not a warm-up
- * gets the n-th set of last time. Warm-ups and sets beyond last time get null.
+ * Last time's set for each of today's sets: the n-th set gets the n-th set of
+ * last time. Sets beyond last time get null.
  */
 export function pairWithLastTime(
   sets: WorkoutSet[],
   lastSets: LastTimeSet[] | null
 ): (LastTimeSet | null)[] {
-  let count = 0;
-  return sets.map((set) => {
-    if (set.set_type === "warmup") return null;
-    return lastSets?.[count++] ?? null;
-  });
+  return sets.map((_set, index) => lastSets?.[index] ?? null);
 }
 
 /** "80×8", or "×12" when last time carried no weight; written like Progress writes sets. */

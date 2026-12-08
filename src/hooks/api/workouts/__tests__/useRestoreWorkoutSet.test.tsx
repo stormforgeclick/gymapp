@@ -11,13 +11,7 @@ jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 
 const from = supabase.from as unknown as jest.Mock;
 
-type Payload = {
-  position: number;
-  weight: number | null;
-  reps: number | null;
-  completed: boolean;
-  set_type: string;
-};
+type Payload = { position: number; weight: number | null; reps: number | null; completed: boolean };
 
 /** Stands in for `from("workout_sets").insert(...).select(...).single()`, answering with the row it was given. */
 const stubInsert = (error: Error | null = null) => {
@@ -37,14 +31,13 @@ const stubInsert = (error: Error | null = null) => {
 
 const key = ["workoutExercises", "w1", "es"];
 
-// The set the person deleted: the last one, a drop set already done, with a planned range.
+// The set the person deleted: the last one, already done, with a planned range.
 const deleted = makeSet({
   id: "deleted-id",
   position: 3,
   weight: 50,
   reps: 8,
   completed: true,
-  set_type: "drop",
   target_min_reps: 6,
   target_max_reps: 8,
 });
@@ -85,7 +78,6 @@ describe("useRestoreWorkoutSet", () => {
       weight: 50,
       reps: 8,
       completed: true,
-      set_type: "drop",
     });
   });
 
@@ -101,7 +93,6 @@ describe("useRestoreWorkoutSet", () => {
       weight: 50,
       reps: 8,
       completed: true,
-      set_type: "drop",
       target_min_reps: 6,
       target_max_reps: 8,
     });

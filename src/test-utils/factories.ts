@@ -8,7 +8,6 @@ export const makeSet = (overrides: Partial<WorkoutSet> = {}): WorkoutSet => ({
   weight: null,
   reps: null,
   completed: false,
-  set_type: "normal",
   target_min_reps: 8,
   target_max_reps: 12,
   ...overrides,

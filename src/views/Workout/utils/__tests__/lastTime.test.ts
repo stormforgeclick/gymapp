@@ -60,27 +60,16 @@ describe("pairWithLastTime", () => {
     { weight: 82.5, reps: 6 },
   ];
 
-  it("skips warm-ups and pairs the work sets in order", () => {
-    const sets = [
-      makeSet({ id: "a", set_type: "warmup" }),
-      makeSet({ id: "b" }),
-      makeSet({ id: "c", set_type: "warmup" }),
-      makeSet({ id: "d" }),
-    ];
+  it("pairs the n-th set with the n-th set of last time", () => {
+    const sets = [makeSet({ id: "a" }), makeSet({ id: "b" })];
 
-    expect(pairWithLastTime(sets, last)).toEqual([null, last[0], null, last[1]]);
+    expect(pairWithLastTime(sets, last)).toEqual([last[0], last[1]]);
   });
 
   it("gives no reference to sets beyond what was done last time", () => {
     const sets = [makeSet({ id: "a" }), makeSet({ id: "b" }), makeSet({ id: "c" })];
 
     expect(pairWithLastTime(sets, last)).toEqual([last[0], last[1], null]);
-  });
-
-  it("pairs drop and failure sets like normal ones", () => {
-    const sets = [makeSet({ id: "a", set_type: "drop" }), makeSet({ id: "b", set_type: "failure" })];
-
-    expect(pairWithLastTime(sets, last)).toEqual([last[0], last[1]]);
   });
 
   it("gives no reference at all without a last time", () => {

@@ -104,17 +104,17 @@ const sessions = [
   }),
 ];
 
-// Every set logged, including the warm-up and the one left undone.
+// Every set logged, including the one left undone.
 const exercises = [
   makeWorkoutExercise({
     id: "we-1",
     gymbro_exercise_id: "bench",
     name: "press banca",
     sets: [
-      makeSet({ id: "s1", position: 1, weight: 40, reps: 10, completed: true, set_type: "warmup" }),
+      makeSet({ id: "s1", position: 1, weight: 40, reps: 10, completed: true }),
       makeSet({ id: "s2", position: 2, weight: 70, reps: 8, completed: true }),
       makeSet({ id: "s3", position: 3, weight: 70, reps: 8, completed: true }),
-      makeSet({ id: "s4", position: 4, weight: 70, reps: 6, completed: false, set_type: "failure" }),
+      makeSet({ id: "s4", position: 4, weight: 70, reps: 6, completed: false }),
     ],
   }),
   makeWorkoutExercise({
@@ -222,16 +222,15 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.getByLabelText("Récord en Press banca: 70×8, 1RM est. 88,7 kg")).toBeTruthy();
   });
 
-  it("lists every exercise with every set logged, its label and weight × reps", async () => {
+  it("lists every exercise with every set logged, its number and weight × reps", async () => {
     await setup();
 
     expect(screen.getByRole("header", { name: "Press banca" })).toBeTruthy();
     expect(screen.getByRole("header", { name: "Dominadas" })).toBeTruthy();
-    expect(screen.getByLabelText("Serie W, calentamiento: 40×10, hecha")).toBeTruthy();
-    expect(screen.getByLabelText("Serie 1, normal: 70×8, hecha")).toBeTruthy();
-    expect(screen.getByLabelText("Serie 2, normal: 70×8, hecha")).toBeTruthy();
-    expect(screen.getByLabelText("Serie 1, normal: ×9, hecha")).toBeTruthy();
-    expect(screen.getByText("W")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 1: 40×10, hecha")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 2: 70×8, hecha")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 3: 70×8, hecha")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 1: ×9, hecha")).toBeTruthy();
     expect(screen.getByText("40×10")).toBeTruthy();
     expect(screen.getAllByText("70×8")).toHaveLength(2);
     expect(screen.getByText("×9")).toBeTruthy();
@@ -240,7 +239,7 @@ describe("WorkoutDetailScreen", () => {
   it("marks a set that was not done", async () => {
     await setup();
 
-    expect(screen.getByLabelText("Serie F, al fallo: 70×6, sin hacer")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 4: 70×6, sin hacer")).toBeTruthy();
     expect(screen.getByText("Sin hacer")).toBeTruthy();
   });
 
@@ -259,18 +258,20 @@ describe("WorkoutDetailScreen", () => {
 
     await startEditing();
 
-    expect(screen.getByLabelText("Peso de la serie W, en kilogramos").props.value).toBe("40");
-    expect(screen.getByLabelText("Repeticiones de la serie W").props.value).toBe("10");
-    expect(screen.getByLabelText("Peso de la serie F, en kilogramos").props.value).toBe("70");
     expect(screen.getAllByLabelText("Peso de la serie 1, en kilogramos").map((input) => input.props.value)).toEqual([
-      "70",
+      "40",
       "",
     ]);
+    expect(screen.getAllByLabelText("Repeticiones de la serie 1").map((input) => input.props.value)).toEqual([
+      "10",
+      "9",
+    ]);
+    expect(screen.getByLabelText("Peso de la serie 4, en kilogramos").props.value).toBe("70");
     expect(buttonNames().filter((name) => name.startsWith("Eliminar la serie"))).toEqual([
-      "Eliminar la serie W",
       "Eliminar la serie 1",
       "Eliminar la serie 2",
-      "Eliminar la serie F",
+      "Eliminar la serie 3",
+      "Eliminar la serie 4",
       "Eliminar la serie 1",
     ]);
     expect(screen.getByRole("button", { name: "Eliminar entrenamiento" })).toBeTruthy();
@@ -281,34 +282,16 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.queryByDisplayValue("40")).toBeNull();
   });
 
-  it("changes the type of a set when its label is tapped", async () => {
-    await setup();
-    await startEditing();
-
-    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie W: calentamiento" }));
-    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie F: al fallo" }));
-
-    expect(editSet).toHaveBeenCalledWith(
-      { setId: "s1", patch: { set_type: "drop" } },
-      expect.objectContaining({ onError: expect.any(Function) })
-    );
-    // After failure comes normal again, as on the workout screen.
-    expect(editSet).toHaveBeenCalledWith(
-      { setId: "s4", patch: { set_type: "normal" } },
-      expect.objectContaining({ onError: expect.any(Function) })
-    );
-  });
-
   it("saves a corrected weight and reps when the field loses focus", async () => {
     await setup();
     await startEditing();
 
-    const weight = screen.getByLabelText("Peso de la serie 2, en kilogramos");
+    const weight = screen.getByLabelText("Peso de la serie 3, en kilogramos");
     await fireEvent.changeText(weight, "72,5");
     expect(editSet).not.toHaveBeenCalled();
     await fireEvent(weight, "blur");
 
-    const reps = screen.getByLabelText("Repeticiones de la serie F");
+    const reps = screen.getByLabelText("Repeticiones de la serie 4");
     await fireEvent.changeText(reps, "7");
     await fireEvent(reps, "blur");
 
@@ -321,14 +304,14 @@ describe("WorkoutDetailScreen", () => {
     await setup();
     await startEditing();
 
-    const reps = screen.getByLabelText("Repeticiones de la serie F");
+    const reps = screen.getByLabelText("Repeticiones de la serie 4");
     await fireEvent.changeText(reps, "6,5");
     await fireEvent(reps, "blur");
-    const weight = screen.getByLabelText("Peso de la serie F, en kilogramos");
+    const weight = screen.getByLabelText("Peso de la serie 4, en kilogramos");
     await fireEvent(weight, "blur");
 
     expect(editSet).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Repeticiones de la serie F").props.value).toBe("6");
+    expect(screen.getByLabelText("Repeticiones de la serie 4").props.value).toBe("6");
   });
 
   it("says so when a correction could not be saved", async () => {
@@ -336,7 +319,9 @@ describe("WorkoutDetailScreen", () => {
     await setup();
     await startEditing();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Tipo de la serie W: calentamiento" }));
+    const weight = screen.getByLabelText("Peso de la serie 4, en kilogramos");
+    await fireEvent.changeText(weight, "72,5");
+    await fireEvent(weight, "blur");
 
     expect(mockToastShow).toHaveBeenCalledWith("No se pudo guardar el cambio", { tone: "error" });
   });
@@ -345,11 +330,11 @@ describe("WorkoutDetailScreen", () => {
     await setup();
     await startEditing();
 
-    await fireEvent.press(screen.getByRole("button", { name: "Eliminar la serie F" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Eliminar la serie 4" }));
 
     expect(deleteSet).not.toHaveBeenCalled();
     expect(lastDialog()).toMatchObject({
-      title: "¿Eliminar la serie F?",
+      title: "¿Eliminar la serie 4?",
       message: "Se eliminará para siempre. No podrás deshacerlo ni agregar series a un entrenamiento terminado.",
     });
     expect(lastDialog().actions).toContainEqual({ label: "Cancelar", variant: "cancel" });
@@ -400,7 +385,7 @@ describe("WorkoutDetailScreen", () => {
     await startEditing();
 
     expect(screen.getAllByLabelText("Serie 1: hecha")).toHaveLength(2);
-    expect(screen.getByLabelText("Serie F: sin hacer")).toBeTruthy();
+    expect(screen.getByLabelText("Serie 4: sin hacer")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(buttonNames().some((name) => /hecha|sin hacer/i.test(name))).toBe(false);
   });

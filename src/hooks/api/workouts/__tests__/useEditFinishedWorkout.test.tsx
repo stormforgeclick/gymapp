@@ -90,10 +90,10 @@ describe("finished workout edits", () => {
       const { result } = await renderHook(() => useEditFinishedSet("w1", "es"), { wrapper });
 
       await expect(
-        act(() => result.current.mutateAsync({ setId: "s1", patch: { reps: 12, set_type: "drop" } }))
+        act(() => result.current.mutateAsync({ setId: "s1", patch: { reps: 12 } }))
       ).rejects.toThrow("refused");
 
-      expect(sets()[0]).toMatchObject({ weight: 60, reps: 10, set_type: "normal" });
+      expect(sets()[0]).toMatchObject({ weight: 60, reps: 10 });
     });
 
     // The Progress numbers and the history rows are computed from the sets.

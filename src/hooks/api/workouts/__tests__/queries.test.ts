@@ -30,6 +30,25 @@ describe("addWorkoutSet", () => {
     );
   });
 
+  // Sets have no type: the app must work on a database without the type column.
+  it("sends and reads only the set's own columns, with no type", async () => {
+    const single = jest.fn().mockResolvedValue({ data: created, error: null });
+    const select = jest.fn(() => ({ single }));
+    const insert = jest.fn(() => ({ select }));
+    from.mockReturnValue({ insert });
+
+    await addWorkoutSet({ workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 });
+
+    expect(insert).toHaveBeenCalledWith({
+      workout_exercise_id: "we-1",
+      position: 3,
+      weight: 50,
+      reps: 8,
+      completed: false,
+    });
+    expect(select).toHaveBeenCalledWith("id, position, weight, reps, completed");
+  });
+
   it("saves a new set as pending when nothing says otherwise", async () => {
     const insert = stubInsert({ data: created, error: null });
 
@@ -51,29 +70,6 @@ describe("addWorkoutSet", () => {
     });
 
     expect(insert).toHaveBeenCalledWith(expect.objectContaining({ completed: true }));
-  });
-
-  it("saves a new set as normal when nothing says otherwise", async () => {
-    const insert = stubInsert({ data: created, error: null });
-
-    await addWorkoutSet({ workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 });
-
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ set_type: "normal" }));
-  });
-
-  // Undoing a delete has to bring back the type the set had.
-  it("saves the set with the type it is given", async () => {
-    const insert = stubInsert({ data: { ...created, set_type: "warmup" }, error: null });
-
-    await addWorkoutSet({
-      workoutExerciseId: "we-1",
-      position: 3,
-      weight: 50,
-      reps: 8,
-      setType: "warmup",
-    });
-
-    expect(insert).toHaveBeenCalledWith(expect.objectContaining({ set_type: "warmup" }));
   });
 
   it("returns the saved set, still without planned reps", async () => {

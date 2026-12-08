@@ -19,7 +19,6 @@ const setup = (props: Partial<React.ComponentProps<typeof SetRow>> = {}) =>
     <SetRow
       set={makeSet()}
       number={1}
-      label="1"
       placeholderReps={null}
       previous={null}
       onChange={jest.fn()}
@@ -28,32 +27,11 @@ const setup = (props: Partial<React.ComponentProps<typeof SetRow>> = {}) =>
   );
 
 describe("SetRow", () => {
-  it("shows the label it is given in the set column", async () => {
-    await setup({ set: makeSet({ set_type: "warmup" }), label: "W" });
+  it("shows the set number as plain text, not as a button", async () => {
+    await setup({ number: 3 });
 
-    expect(screen.getByText("W")).toBeTruthy();
-  });
-
-  it("turns a warm-up into a drop set when its type is pressed", async () => {
-    const onChange = jest.fn();
-    await setup({ set: makeSet({ set_type: "warmup" }), label: "W", onChange });
-
-    await userEvent
-      .setup()
-      .press(screen.getByLabelText("Tipo de la serie 1: calentamiento"));
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith({ set_type: "drop" });
-  });
-
-  it("turns a normal set into a warm-up when its type is pressed", async () => {
-    const onChange = jest.fn();
-    await setup({ set: makeSet({ set_type: "normal" }), onChange });
-
-    await userEvent.setup().press(screen.getByLabelText("Tipo de la serie 1: normal"));
-
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith({ set_type: "warmup" });
+    expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
   describe("last time", () => {
@@ -69,7 +47,7 @@ describe("SetRow", () => {
     it("copies only the weight and reps when pressed", async () => {
       const onChange = jest.fn();
       await setup({
-        set: makeSet({ set_type: "drop", completed: false }),
+        set: makeSet({ completed: false }),
         previous: { weight: 80, reps: 8 },
         onChange,
       });
@@ -111,7 +89,6 @@ describe("SetRow", () => {
         <SetRow
           set={makeSet(patch)}
           number={1}
-          label="1"
           placeholderReps={null}
           previous={previous}
           onChange={onChange}

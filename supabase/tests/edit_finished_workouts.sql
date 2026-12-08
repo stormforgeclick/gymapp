@@ -1,5 +1,5 @@
--- A finished workout can still be corrected by its owner: the weight, reps and
--- type of a set, deleting a set, or deleting the whole workout. Everything else
+-- A finished workout can still be corrected by its owner: the weight and reps
+-- of a set, deleting a set, or deleting the whole workout. Everything else
 -- stays fixed: no new sets or exercises, no moving a set, no changing its done
 -- mark and no reopening the workout. Nobody else can touch it. Needs _helpers.sql.
 --   owner = a, another user = b
@@ -50,21 +50,21 @@ begin
   insert into public.workout_sets (workout_exercise_id, position, weight, reps)
   values (we_open, 1, 40, 10) returning id into s_open;
 
-  -- 1. The owner corrects weight, reps and type.
-  perform pg_temp.assert_eq('the owner edits weight, reps and type of a finished set',
+  -- 1. The owner corrects weight and reps.
+  perform pg_temp.assert_eq('the owner edits weight and reps of a finished set',
     pg_temp.scalar_as(a, format($q$
       with changed as (
-        update public.workout_sets set weight = 62.5, reps = 9, set_type = 'failure'
+        update public.workout_sets set weight = 62.5, reps = 9
          where id = %L returning 1)
       select count(*) from changed$q$, s1)), '1');
   perform pg_temp.assert_eq('the edited set has the new values',
-    (select format('%s|%s|%s|%s|%s', weight, reps, set_type, completed, position)
+    (select format('%s|%s|%s|%s', weight, reps, completed, position)
        from public.workout_sets where id = s1),
-    '62.50|9|failure|t|1');
+    '62.50|9|t|1');
 
   -- What a rejected attempt must leave untouched.
-  v_snapshot := (select string_agg(format('%s|%s|%s|%s|%s|%s|%s',
-                   id, workout_exercise_id, position, weight, reps, completed, set_type), ',' order by id)
+  v_snapshot := (select string_agg(format('%s|%s|%s|%s|%s|%s',
+                   id, workout_exercise_id, position, weight, reps, completed), ',' order by id)
                    from public.workout_sets where workout_exercise_id in (we1, we2, we_open));
 
   -- 2. Everything else about a finished set stays fixed.
@@ -99,8 +99,8 @@ begin
     $q$insert into public.workout_sets (workout_exercise_id, position) values (%L, 9)$q$, we1),
     'row-level security|Finished workout sets cannot be modified');
   perform pg_temp.assert_eq('rejected changes leave every set as it was',
-    (select string_agg(format('%s|%s|%s|%s|%s|%s|%s',
-       id, workout_exercise_id, position, weight, reps, completed, set_type), ',' order by id)
+    (select string_agg(format('%s|%s|%s|%s|%s|%s',
+       id, workout_exercise_id, position, weight, reps, completed), ',' order by id)
        from public.workout_sets where workout_exercise_id in (we1, we2, we_open)),
     v_snapshot);
 
@@ -150,8 +150,8 @@ begin
       with gone as (delete from public.workouts where id = %L returning 1)
       select count(*) from gone$q$, w)), '0');
   perform pg_temp.assert_eq('another user changed nothing',
-    (select string_agg(format('%s|%s|%s|%s|%s|%s|%s',
-       id, workout_exercise_id, position, weight, reps, completed, set_type), ',' order by id)
+    (select string_agg(format('%s|%s|%s|%s|%s|%s',
+       id, workout_exercise_id, position, weight, reps, completed), ',' order by id)
        from public.workout_sets where workout_exercise_id in (we1, we2, we_open)),
     v_snapshot);
   perform pg_temp.assert_eq('the workout is still there',

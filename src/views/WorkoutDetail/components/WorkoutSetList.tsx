@@ -9,7 +9,6 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { formatLoggedSet } from "@/views/History/utils/formatHistory";
-import { setLabels } from "@/views/Workout/utils/workoutSets";
 import EditableSetRow from "./EditableSetRow";
 
 const makeStyles = (c: ThemeColors) => ({
@@ -54,15 +53,15 @@ interface WorkoutSetListProps {
   sets: WorkoutSet[];
   /** Whether the sets can be corrected; read-only when left out. */
   editing?: boolean;
-  /** A correction to the weight, reps or type of a set. */
+  /** A correction to the weight or reps of a set. */
   onChangeSet?: (setId: string, patch: FinishedSetPatch) => void;
-  /** The set should be deleted; gets the label it shows, for the confirmation. */
+  /** The set should be deleted; gets the number it shows, for the confirmation. */
   onDeleteSet?: (set: WorkoutSet, label: string) => void;
 }
 
 /**
- * Every set logged for one exercise, in order, the way it was saved: its label
- * (number, W, D or F), weight × reps, and whether it was done. A set that was
+ * Every set logged for one exercise, in order, the way it was saved: its number
+ * (1..n), weight × reps, and whether it was done. A set that was
  * not done is shown muted. In edit mode each set can be corrected or deleted.
  */
 const WorkoutSetList = ({ sets, editing = false, onChangeSet, onDeleteSet }: WorkoutSetListProps) => {
@@ -78,12 +77,10 @@ const WorkoutSetList = ({ sets, editing = false, onChangeSet, onDeleteSet }: Wor
     );
   }
 
-  const labels = setLabels(sets);
-
   return (
     <View style={styles.list}>
       {sets.map((set, index) => {
-        const label = labels[index];
+        const label = String(index + 1);
 
         if (editing) {
           return (
@@ -101,7 +98,6 @@ const WorkoutSetList = ({ sets, editing = false, onChangeSet, onDeleteSet }: Wor
         const value = formatLoggedSet(set, dateLocale);
         const a11y = t(set.completed ? "history.detail.setDoneA11y" : "history.detail.setPendingA11y", {
           label,
-          type: t(`workout.setType.${set.set_type}`),
           value,
         });
 
@@ -113,7 +109,7 @@ const WorkoutSetList = ({ sets, editing = false, onChangeSet, onDeleteSet }: Wor
             accessibilityLabel={a11y}
           >
             <View style={[styles.label, !set.completed && styles.pending]}>
-              <ThemedText type="label" tone={set.set_type === "normal" ? "default" : "accent"} tabular>
+              <ThemedText type="label" tabular>
                 {label}
               </ThemedText>
             </View>
