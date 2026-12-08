@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TextInput, View } from "react-native";
 import { ThemedText } from "@/components/themed-text";
 import Button from "@/components/ui/Button";
@@ -34,8 +34,24 @@ interface IProps {
   isSaving: boolean;
   saveError: string | null;
   onSave: (sets: SetInput[]) => void;
-  onCancel: () => void;
+  /** Closes the card; "Listo" calls it once the draft is valid and sent. */
+  onClose: () => void;
 }
+
+/** Whether two parsed drafts would store the same sets; ids are left out. */
+const sameSets = (a: SetInput[], b: SetInput[]) =>
+  a.length === b.length &&
+  a.every(
+    (s, i) =>
+      s.min_reps === b[i].min_reps &&
+      s.max_reps === b[i].max_reps &&
+      s.weight === b[i].weight
+  );
+
+const parsedOrEmpty = (rows: DraftSet[]): SetInput[] => {
+  const parsed = parseDraftSets(rows);
+  return "error" in parsed ? [] : parsed.sets;
+};
 
 const makeStyles = (c: ThemeColors) => ({
   container: {
@@ -83,7 +99,7 @@ const makeStyles = (c: ThemeColors) => ({
     minHeight: 44,
     marginTop: Spacing.one,
   },
-  saveButton: {
+  doneButton: {
     marginTop: Spacing.one,
   },
 });
@@ -94,7 +110,7 @@ const SetEditor = ({
   isSaving,
   saveError,
   onSave,
-  onCancel,
+  onClose,
 }: IProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -102,33 +118,63 @@ const SetEditor = ({
 
   const [draft, setDraft] = useState<DraftSet[]>(() => toDraftSets(initialSets));
   const [validationError, setValidationError] = useState<string | null>(null);
+  // The sets last handed to `onSave` (or the stored ones), so an unchanged draft is not sent again.
+  const lastSent = useRef<SetInput[] | null>(null);
+  if (lastSent.current === null) {
+    lastSent.current = parsedOrEmpty(toDraftSets(initialSets));
+  }
+
+  // A failed save leaves the server with the old sets: forget what was sent, so the
+  // same values are tried again the next time a field is left.
+  useEffect(() => {
+    if (saveError) lastSent.current = [];
+  }, [saveError]);
+
+  /**
+   * Saves the draft if it is valid and differs from what was last sent. Returns
+   * whether the draft was valid, so "Listo" knows it can close the card.
+   */
+  const commit = (rows: DraftSet[] = draft): boolean => {
+    const parsed = parseDraftSets(rows);
+    if ("error" in parsed) {
+      setValidationError(t(ERROR_KEYS[parsed.error]));
+      return false;
+    }
+    setValidationError(null);
+    if (lastSent.current && sameSets(parsed.sets, lastSent.current)) return true;
+    lastSent.current = parsed.sets;
+    onSave(parsed.sets);
+    return true;
+  };
 
   const addRow = () => {
     const last = draft[draft.length - 1];
-    setDraft((d) => [
-      ...d,
+    const next = [
+      ...draft,
       last
         ? { minReps: last.minReps, maxReps: last.maxReps, weight: last.weight }
         : toDraftSets([])[0],
-    ]);
+    ];
+    setDraft(next);
+    commit(next);
   };
 
   const removeRow = (i: number) => {
-    setDraft((d) => d.filter((_, idx) => idx !== i));
+    const next = draft.filter((_, idx) => idx !== i);
+    setDraft(next);
+    commit(next);
   };
 
   const updateRow = (i: number, field: "minReps" | "maxReps" | "weight", value: string) => {
     setDraft((d) => d.map((s, idx) => (idx === i ? { ...s, [field]: value } : s)));
   };
 
-  const handleSave = () => {
-    const parsed = parseDraftSets(draft);
-    if ("error" in parsed) {
-      setValidationError(t(ERROR_KEYS[parsed.error]));
-      return;
-    }
-    setValidationError(null);
-    onSave(parsed.sets);
+  const handleDone = () => {
+    if (commit()) onClose();
+  };
+
+  const handleBlur = () => {
+    commit();
   };
 
   const errorToShow = validationError ?? saveError;
@@ -151,6 +197,7 @@ const SetEditor = ({
                 style={[styles.input, styles.rangeInput]}
                 value={d.minReps}
                 onChangeText={(v) => updateRow(i, "minReps", v)}
+                onBlur={handleBlur}
                 keyboardType="number-pad"
                 selectTextOnFocus
                 accessibilityLabel={t("sets.minRepsA11y", { n: i + 1 })}
@@ -162,6 +209,7 @@ const SetEditor = ({
                 style={[styles.input, styles.rangeInput]}
                 value={d.maxReps}
                 onChangeText={(v) => updateRow(i, "maxReps", v)}
+                onBlur={handleBlur}
                 keyboardType="number-pad"
                 placeholder={t("sets.maxRepsPlaceholder")}
                 placeholderTextColor={theme.textTertiary}
@@ -179,6 +227,7 @@ const SetEditor = ({
               style={styles.input}
               value={d.weight}
               onChangeText={(v) => updateRow(i, "weight", v)}
+              onBlur={handleBlur}
               keyboardType="decimal-pad"
               placeholder="—"
               placeholderTextColor={theme.textTertiary}
@@ -209,6 +258,10 @@ const SetEditor = ({
         style={styles.addSetButton}
       />
 
+      <ThemedText type="caption" tone="secondary" accessibilityLiveRegion="polite">
+        {isSaving ? t("sets.saving") : t("sets.autosaveHint")}
+      </ThemedText>
+
       {errorToShow ? (
         <ThemedText
           type="caption"
@@ -221,19 +274,10 @@ const SetEditor = ({
       ) : null}
 
       <Button
-        label={t("sets.save")}
+        label={t("sets.done")}
         color={color}
-        onPress={handleSave}
-        loading={isSaving}
-        style={styles.saveButton}
-      />
-
-      <Button
-        label={t("common.cancel")}
-        variant="ghost"
-        onPress={onCancel}
-        disabled={isSaving}
-        accessibilityLabel={t("sets.cancelA11y")}
+        onPress={handleDone}
+        style={styles.doneButton}
       />
     </View>
   );

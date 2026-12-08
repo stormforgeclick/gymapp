@@ -208,7 +208,7 @@ const RoutineExerciseDetailComponent = ({
             isSaving={isSaving}
             saveError={saveError}
             onSave={onSave}
-            onCancel={() => onEditingChange(false)}
+            onClose={() => onEditingChange(false)}
           />
 
           <Button

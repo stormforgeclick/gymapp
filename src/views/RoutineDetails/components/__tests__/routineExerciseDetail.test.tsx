@@ -212,7 +212,7 @@ describe("RoutineExerciseDetailComponent", () => {
     it("shows the set editor in place of the card's button", async () => {
       await setup({ editing: true });
 
-      expect(screen.getByRole("button", { name: "Guardar cambios" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Listo" })).toBeTruthy();
       expect(screen.queryByRole("button", { name: `${CARD}, ejercicio 1 de 3` })).toBeNull();
     });
 

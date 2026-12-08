@@ -127,7 +127,7 @@ export const es = {
     reps: "{reps} reps",
     weight: "{weight} kg",
     toast: {
-      setsSaved: "Series guardadas",
+      setsSaveError: "No pudimos guardar las series",
       exerciseRemoved: "Ejercicio eliminado",
     },
     reorder: {
@@ -166,8 +166,9 @@ export const es = {
     weightA11y: "Serie {n}, peso en kilogramos",
     deleteSet: "Eliminar serie {n}",
     addSet: "Agregar serie",
-    save: "Guardar cambios",
-    cancelA11y: "Cancelar edición",
+    done: "Listo",
+    saving: "Guardando…",
+    autosaveHint: "Los cambios se guardan solos",
     repsError: "Las repeticiones deben ser enteros mayores a 0",
     rangeError: "El máximo de repeticiones no puede ser menor que el mínimo",
     weightError: "El peso debe ser un número válido (≥ 0)",

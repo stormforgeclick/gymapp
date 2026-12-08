@@ -22,7 +22,7 @@ import AddRoutineComponent from "@/views/Routines/Components/AddRoutine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import Sortable, {
@@ -186,20 +186,43 @@ const RoutineDetail = () => {
 
   const scrollRef = useAnimatedRef<Animated.ScrollView>();
 
-  const handleSave = (routineExerciseId: string) => (sets: SetInput[]) => {
+  // The sets save on their own as they are edited, so one exercise can ask for a
+  // second save while the first is on its way. Only one runs at a time per exercise;
+  // the newest sets wait and replace any older ones still waiting.
+  const savesInFlight = useRef(new Set<string>());
+  const queuedSaves = useRef(new Map<string, SetInput[]>());
+
+  const saveSets = (routineExerciseId: string, sets: SetInput[]) => {
+    if (savesInFlight.current.has(routineExerciseId)) {
+      queuedSaves.current.set(routineExerciseId, sets);
+      return;
+    }
+    savesInFlight.current.add(routineExerciseId);
+    // Clearing the last error first lets the editor see a repeated failure as a new
+    // one, so it retries the same values on the next edit.
+    save.clearError(routineExerciseId);
     save.begin(routineExerciseId);
-    replaceMut.mutate(
-      { routineExerciseId, sets },
-      {
-        onSuccess: () => {
-          save.succeed(routineExerciseId);
-          setEditing(routineExerciseId, false);
-          toast.show(t("routineDetails.toast.setsSaved"));
-        },
-        onError: (err) => save.fail(routineExerciseId, err.message),
-      }
-    );
+    // `mutateAsync` rather than per-call callbacks: the cards share this mutation,
+    // and TanStack only runs the callbacks of its latest `mutate` call.
+    replaceMut
+      .mutateAsync({ routineExerciseId, sets })
+      .then(() => save.succeed(routineExerciseId))
+      .catch((err: Error) => {
+        save.fail(routineExerciseId, err.message);
+        toast.show(t("routineDetails.toast.setsSaveError"), { tone: "error" });
+      })
+      .finally(() => {
+        savesInFlight.current.delete(routineExerciseId);
+        const queued = queuedSaves.current.get(routineExerciseId);
+        if (queued) {
+          queuedSaves.current.delete(routineExerciseId);
+          saveSets(routineExerciseId, queued);
+        }
+      });
   };
+
+  const handleSave = (routineExerciseId: string) => (sets: SetInput[]) =>
+    saveSets(routineExerciseId, sets);
 
   const handleDelete = (routineExerciseId: string) => () => {
     del.begin(routineExerciseId);

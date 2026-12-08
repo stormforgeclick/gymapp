@@ -124,7 +124,7 @@ export const en: Translations = {
     reps: "{reps} reps",
     weight: "{weight} kg",
     toast: {
-      setsSaved: "Sets saved",
+      setsSaveError: "We couldn't save the sets",
       exerciseRemoved: "Exercise removed",
     },
     reorder: {
@@ -162,8 +162,9 @@ export const en: Translations = {
     weightA11y: "Set {n}, weight in kilograms",
     deleteSet: "Delete set {n}",
     addSet: "Add set",
-    save: "Save changes",
-    cancelA11y: "Cancel editing",
+    done: "Done",
+    saving: "Saving…",
+    autosaveHint: "Changes save automatically",
     repsError: "Reps must be whole numbers greater than 0",
     rangeError: "The maximum reps can't be lower than the minimum",
     weightError: "Weight must be a valid number (≥ 0)",

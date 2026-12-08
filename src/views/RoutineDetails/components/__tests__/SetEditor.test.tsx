@@ -21,22 +21,38 @@ const set = (
   weight: number | null = 40
 ): RoutineExerciseSet => ({ id: `set-${position}`, position, min_reps, max_reps, weight });
 
-const setup = async (initialSets: RoutineExerciseSet[]) => {
+const MAX_1 = "Serie 1, repeticiones máximas, vacío para un número fijo";
+
+const setup = async (
+  initialSets: RoutineExerciseSet[],
+  props: Partial<React.ComponentProps<typeof SetEditor>> = {}
+) => {
   const onSave = jest.fn();
-  await render(
+  const onClose = jest.fn();
+  const element = (extra: Partial<React.ComponentProps<typeof SetEditor>> = {}) => (
     <SetEditor
       initialSets={initialSets}
       color="#00D4FF"
       isSaving={false}
       saveError={null}
       onSave={onSave}
-      onCancel={jest.fn()}
+      onClose={onClose}
+      {...props}
+      {...extra}
     />
   );
-  return { onSave };
+  const view = await render(element());
+  return { onSave, onClose, rerender: (extra = {}) => view.rerender(element(extra)) };
 };
 
-const save = () => fireEvent.press(screen.getByRole("button", { name: "Guardar cambios" }));
+const type = async (label: string, text: string) => {
+  const input = screen.getByLabelText(label);
+  await fireEvent(input, "focus");
+  await fireEvent.changeText(input, text);
+  await fireEvent(input, "blur");
+};
+
+const done = () => fireEvent.press(screen.getByRole("button", { name: "Listo" }));
 
 describe("SetEditor", () => {
   describe("rep range", () => {
@@ -58,24 +74,20 @@ describe("SetEditor", () => {
     });
 
     // The bug: saving without touching an 8–12 set used to store it as 8–8.
-    it("keeps a range it did not touch", async () => {
+    it("keeps a range when only the weight changes", async () => {
       const { onSave } = await setup([set(1, 8, 12)]);
 
-      await save();
+      await type("Serie 1, peso en kilogramos", "45");
 
       expect(onSave).toHaveBeenCalledWith([
-        { id: "set-1", min_reps: 8, max_reps: 12, weight: 40 },
+        { id: "set-1", min_reps: 8, max_reps: 12, weight: 45 },
       ]);
     });
 
     it("saves a range typed into a fixed count", async () => {
       const { onSave } = await setup([set(1, 10, 10)]);
 
-      await fireEvent.changeText(
-        screen.getByLabelText("Serie 1, repeticiones máximas, vacío para un número fijo"),
-        "12"
-      );
-      await save();
+      await type(MAX_1, "12");
 
       expect(onSave).toHaveBeenCalledWith([
         { id: "set-1", min_reps: 10, max_reps: 12, weight: 40 },
@@ -85,13 +97,128 @@ describe("SetEditor", () => {
     it("does not save a max below the min and says why", async () => {
       const { onSave } = await setup([set(1, 8, 12)]);
 
-      await fireEvent.changeText(
-        screen.getByLabelText("Serie 1, repeticiones máximas, vacío para un número fijo"),
-        "6"
-      );
-      await save();
+      await type(MAX_1, "6");
 
       expect(onSave).not.toHaveBeenCalled();
+      expect(
+        screen.getByText("El máximo de repeticiones no puede ser menor que el mínimo")
+      ).toBeTruthy();
+    });
+  });
+
+  describe("autosave", () => {
+    it("has no Save or Cancel buttons", async () => {
+      await setup([set(1, 8, 12)]);
+
+      expect(screen.queryByRole("button", { name: "Guardar cambios" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Cancelar edición" })).toBeNull();
+      expect(screen.getByText("Los cambios se guardan solos")).toBeTruthy();
+    });
+
+    it("saves a change when its field loses focus", async () => {
+      const { onSave } = await setup([set(1, 8, 12), set(2, 8, 12)]);
+
+      await type("Serie 2, repeticiones mínimas", "6");
+
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onSave).toHaveBeenCalledWith([
+        { id: "set-1", min_reps: 8, max_reps: 12, weight: 40 },
+        { id: "set-2", min_reps: 6, max_reps: 12, weight: 40 },
+      ]);
+    });
+
+    it("does not save while typing, only when the field is left", async () => {
+      const { onSave } = await setup([set(1, 8, 12)]);
+
+      await fireEvent.changeText(screen.getByLabelText("Serie 1, peso en kilogramos"), "50");
+
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("does not save when a field is left unchanged", async () => {
+      const { onSave } = await setup([set(1, 8, 12)]);
+
+      await type("Serie 1, peso en kilogramos", "40");
+
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it("saves right away when a set is added", async () => {
+      const { onSave } = await setup([set(1, 8, 12)]);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Agregar serie" }));
+
+      expect(onSave).toHaveBeenCalledWith([
+        { id: "set-1", min_reps: 8, max_reps: 12, weight: 40 },
+        { id: undefined, min_reps: 8, max_reps: 12, weight: 40 },
+      ]);
+    });
+
+    it("saves right away when a set is removed", async () => {
+      const { onSave } = await setup([set(1, 8, 12), set(2, 6, 8, 50)]);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Eliminar serie 1" }));
+
+      expect(onSave).toHaveBeenCalledWith([
+        { id: "set-2", min_reps: 6, max_reps: 8, weight: 50 },
+      ]);
+    });
+
+    it("does not save a wrong value and says why", async () => {
+      const { onSave } = await setup([set(1, 8, 12)]);
+
+      await type("Serie 1, repeticiones mínimas", "0");
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(screen.getByText("Las repeticiones deben ser enteros mayores a 0")).toBeTruthy();
+    });
+
+    it("tries again after a failed save, with the same values", async () => {
+      const { onSave, rerender } = await setup([set(1, 8, 12)]);
+      await type("Serie 1, peso en kilogramos", "45");
+
+      await rerender({ saveError: "network down" });
+      await type("Serie 1, peso en kilogramos", "45");
+
+      expect(onSave).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("network down")).toBeTruthy();
+    });
+
+    it("says it is saving while a save is on its way", async () => {
+      await setup([set(1, 8, 12)], { isSaving: true });
+
+      expect(screen.getByText("Guardando…")).toBeTruthy();
+    });
+
+    it("closes with Listo, saving the change still being typed", async () => {
+      const { onSave, onClose } = await setup([set(1, 8, 12)]);
+      await fireEvent.changeText(screen.getByLabelText("Serie 1, peso en kilogramos"), "50");
+
+      await done();
+
+      expect(onSave).toHaveBeenCalledWith([
+        { id: "set-1", min_reps: 8, max_reps: 12, weight: 50 },
+      ]);
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes with Listo without saving when nothing changed", async () => {
+      const { onSave, onClose } = await setup([set(1, 8, 12)]);
+
+      await done();
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays open with Listo while a value is wrong", async () => {
+      const { onSave, onClose } = await setup([set(1, 8, 12)]);
+      await fireEvent.changeText(screen.getByLabelText(MAX_1), "6");
+
+      await done();
+
+      expect(onSave).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
       expect(
         screen.getByText("El máximo de repeticiones no puede ser menor que el mínimo")
       ).toBeTruthy();
