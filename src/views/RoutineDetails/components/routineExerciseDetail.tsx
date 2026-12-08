@@ -18,6 +18,8 @@ interface IProps {
   routineExercise: RoutineExercise;
   color: string;
   onDelete: () => void;
+  /** Asks to replace this exercise with another, keeping its position and sets. */
+  onSwap: () => void;
   onSave: (sets: SetInput[]) => void;
   isSaving: boolean;
   saveError: string | null;
@@ -76,7 +78,7 @@ const makeStyles = (c: ThemeColors) => ({
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.three,
   },
-  deleteButton: {
+  swapButton: {
     marginTop: Spacing.two,
   },
 });
@@ -85,6 +87,7 @@ const RoutineExerciseDetailComponent = ({
   routineExercise,
   color,
   onDelete,
+  onSwap,
   onSave,
   isSaving,
   saveError,
@@ -212,13 +215,23 @@ const RoutineExerciseDetailComponent = ({
           />
 
           <Button
+            label={t("routineDetails.swapExerciseButton")}
+            variant="outline"
+            leftIcon="swap-horizontal"
+            onPress={onSwap}
+            disabled={isDeleting}
+            accessibilityLabel={t("routineDetails.swapExercise", { name: title })}
+            accessibilityHint={t("routineDetails.swapExerciseHint")}
+            style={styles.swapButton}
+          />
+
+          <Button
             label={t("routineDetails.deleteExerciseButton")}
             variant="danger"
             onPress={handleDeletePress}
             loading={isDeleting}
             accessibilityLabel={t("routineDetails.deleteExercise", { name: title })}
             accessibilityHint={t("routineDetails.deleteExerciseHint")}
-            style={styles.deleteButton}
           />
         </View>
       )}

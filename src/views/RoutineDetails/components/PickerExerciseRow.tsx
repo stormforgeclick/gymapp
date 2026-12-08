@@ -30,6 +30,8 @@ interface PickerExerciseRowProps {
   rowError: string | null;
   /** Its details are open. */
   expanded: boolean;
+  /** The picker is choosing a replacement for an exercise, not adding one. */
+  swapping?: boolean;
   /** The functions must keep their identity between renders, or the memo below is worth nothing. */
   onTap: (exerciseId: string) => void;
   onPeekStart: (exercise: PickerExercise) => void;
@@ -69,6 +71,7 @@ const PickerExerciseRow = ({
   isInFlight,
   rowError,
   expanded,
+  swapping = false,
   onTap,
   onPeekStart,
   onPeekEnd,
@@ -82,7 +85,9 @@ const PickerExerciseRow = ({
     ? t("routineDetails.picker.adding")
     : isAdded
       ? t("routineDetails.picker.alreadyAdded")
-      : t("routineDetails.picker.add");
+      : swapping
+        ? t("routineDetails.picker.choose")
+        : t("routineDetails.picker.add");
 
   // An exercise that is added or on its way is not added again.
   const handleTap = () => {
@@ -103,8 +108,8 @@ const PickerExerciseRow = ({
     }
     return (
       <MaterialCommunityIcons
-        testID="picker-row-add"
-        name="plus"
+        testID={swapping ? "picker-row-choose" : "picker-row-add"}
+        name={swapping ? "swap-horizontal" : "plus"}
         size={IconSize.lg}
         color={theme.accentText}
       />
@@ -146,6 +151,7 @@ const PickerExerciseRow = ({
           exerciseId={item.id}
           isAdded={isAdded}
           isAdding={isInFlight}
+          swapping={swapping}
           onAdd={handleTap}
         />
       )}

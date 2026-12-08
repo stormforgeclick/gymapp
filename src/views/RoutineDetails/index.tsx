@@ -9,6 +9,7 @@ import {
   useReorderRoutineExercises,
   useReplaceRoutineExerciseSets,
   useRoutineExercises,
+  useSwapRoutineExercise,
 } from "@/hooks/api/routineExercises";
 import type { RoutineExercise, SetInput } from "@/hooks/api/routineExercises/queries";
 import { useRoutines } from "@/hooks/api/routines";
@@ -93,11 +94,14 @@ const RoutineDetail = () => {
   const replaceMut = useReplaceRoutineExerciseSets(id ?? "");
   const deleteMut = useDeleteRoutineExercise(id ?? "");
   const reorderMut = useReorderRoutineExercises(id ?? "", language);
+  const swapMut = useSwapRoutineExercise(id ?? "");
 
   const save = useRowMutationState<string>();
   const del = useRowMutationState<string>();
 
   const [showPicker, setShowPicker] = useState(false);
+  // The routine exercise being swapped; while set, the picker chooses its replacement.
+  const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [showEdit, setShowEdit] = useState(false);
   // The cards whose sets are open for editing.
   const [editingIds, setEditingIds] = useState<ReadonlySet<string>>(new Set());
@@ -147,7 +151,8 @@ const RoutineDetail = () => {
     !exercises?.some((exercise) => editingIds.has(exercise.id)) &&
     !replaceMut.isPending &&
     !deleteMut.isPending &&
-    !reorderMut.isPending;
+    !reorderMut.isPending &&
+    !swapMut.isPending;
 
   // The optimistic update in the mutation reorders the cache, which is what the
   // list reads, so the new order shows as soon as it is saved here.
@@ -234,6 +239,27 @@ const RoutineDetail = () => {
       },
       onError: (err) => del.fail(routineExerciseId, err.message),
     });
+  };
+
+  const handleSwap = (routineExerciseId: string) => () => {
+    setSwapTargetId(routineExerciseId);
+    setShowPicker(true);
+  };
+
+  // Same row, another exercise: its position and sets stay. The card stays as it was.
+  const handlePick = (gymbroExerciseId: string) => {
+    if (!swapTargetId) return;
+    swapMut
+      .mutateAsync({ routineExerciseId: swapTargetId, gymbroExerciseId })
+      .then(() => toast.show(t("routineDetails.toast.exerciseSwapped")))
+      .catch(() =>
+        toast.show(t("routineDetails.toast.swapError"), { tone: "error" })
+      );
+  };
+
+  const closePicker = () => {
+    setShowPicker(false);
+    setSwapTargetId(null);
   };
 
   return (
@@ -326,6 +352,7 @@ const RoutineDetail = () => {
                     isDeleting={del.isActive(re.id)}
                     onSave={handleSave(re.id)}
                     onDelete={handleDelete(re.id)}
+                    onSwap={handleSwap(re.id)}
                     editing={editingIds.has(re.id)}
                     onEditingChange={(editing) => setEditing(re.id, editing)}
                     index={index}
@@ -370,7 +397,8 @@ const RoutineDetail = () => {
       {showPicker && id && (
         <AddExercisesSheet
           routineId={id}
-          onClose={() => setShowPicker(false)}
+          onClose={closePicker}
+          onPick={swapTargetId ? handlePick : undefined}
         />
       )}
 

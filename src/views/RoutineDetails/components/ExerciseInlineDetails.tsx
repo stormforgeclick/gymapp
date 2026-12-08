@@ -18,6 +18,8 @@ interface ExerciseInlineDetailsProps {
   exerciseId: string;
   isAdded: boolean;
   isAdding: boolean;
+  /** The action picks this exercise as a replacement instead of adding it. */
+  swapping?: boolean;
   onAdd: () => void;
 }
 
@@ -53,13 +55,15 @@ const makeStyles = (c: ThemeColors) => ({
 
 /**
  * The details of one exercise, shown inside its picker row: the GIF, its
- * muscle, equipment and category, the instructions, and the action to add it.
+ * muscle, equipment and category, the instructions, and the action to add it
+ * (or, while swapping, to choose it).
  * It sits in a sheet's portal, so it can't use the toast or dialog providers.
  */
 const ExerciseInlineDetails = ({
   exerciseId,
   isAdded,
   isAdding,
+  swapping = false,
   onAdd,
 }: ExerciseInlineDetailsProps) => {
   const styles = useThemedStyles(makeStyles);
@@ -101,9 +105,11 @@ const ExerciseInlineDetails = ({
         label={
           isAdded
             ? t("routineDetails.picker.alreadyAdded")
-            : t("routineDetails.picker.addToRoutine")
+            : swapping
+              ? t("routineDetails.picker.swapWithThis")
+              : t("routineDetails.picker.addToRoutine")
         }
-        leftIcon={isAdded ? "check" : "plus"}
+        leftIcon={isAdded ? "check" : swapping ? "swap-horizontal" : "plus"}
         onPress={onAdd}
         disabled={isAdded}
         loading={isAdding}

@@ -120,6 +120,9 @@ export const es = {
     deleteExercise: "Eliminar {name}",
     deleteExerciseButton: "Eliminar ejercicio",
     deleteExerciseHint: "Elimina este ejercicio de la rutina",
+    swapExercise: "Cambiar {name}",
+    swapExerciseButton: "Cambiar ejercicio",
+    swapExerciseHint: "Elige otro ejercicio; conserva su lugar y sus series",
     deleteConfirmTitle: "Eliminar ejercicio",
     deleteConfirmMessage: '¿Eliminar "{name}" de la rutina?',
     setA11y: "Serie {n}, {reps} repeticiones",
@@ -129,6 +132,8 @@ export const es = {
     toast: {
       setsSaveError: "No pudimos guardar las series",
       exerciseRemoved: "Ejercicio eliminado",
+      exerciseSwapped: "Ejercicio cambiado",
+      swapError: "No pudimos cambiar el ejercicio",
     },
     reorder: {
       hint: "Arrastra el asa de un ejercicio para cambiar el orden",
@@ -142,6 +147,9 @@ export const es = {
     },
     picker: {
       title: "AGREGAR EJERCICIOS",
+      swapTitle: "CAMBIAR EJERCICIO",
+      choose: "Elegir",
+      swapWithThis: "Cambiar por este",
       searchPlaceholder: "Buscar ejercicio...",
       adding: "Agregando",
       alreadyAdded: "Ya agregado",

@@ -70,6 +70,25 @@ export async function deleteRoutineExercise(id: string): Promise<string> {
   return data as string;
 }
 
+/**
+ * Puts another exercise in the same routine exercise: the row, and with it its
+ * position and its sets, stay. A row the user can't see comes back empty.
+ */
+export async function swapRoutineExercise(
+  routineExerciseId: string,
+  gymbroExerciseId: string
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("routine_exercises")
+    .update({ gymbro_exercise_id: gymbroExerciseId })
+    .eq("id", routineExerciseId)
+    .select("id");
+  if (error) throw error;
+  if (!data?.length) {
+    throw new Error(`Routine exercise ${routineExerciseId} not found or not owned`);
+  }
+}
+
 export async function replaceRoutineExerciseSets(
   routineExerciseId: string,
   sets: SetInput[]

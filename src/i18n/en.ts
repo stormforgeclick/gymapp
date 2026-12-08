@@ -117,6 +117,9 @@ export const en: Translations = {
     deleteExercise: "Delete {name}",
     deleteExerciseButton: "Delete exercise",
     deleteExerciseHint: "Removes this exercise from the routine",
+    swapExercise: "Swap {name}",
+    swapExerciseButton: "Swap exercise",
+    swapExerciseHint: "Choose another exercise; keeps its place and its sets",
     deleteConfirmTitle: "Delete exercise",
     deleteConfirmMessage: 'Remove "{name}" from the routine?',
     setA11y: "Set {n}, {reps} reps",
@@ -126,6 +129,8 @@ export const en: Translations = {
     toast: {
       setsSaveError: "We couldn't save the sets",
       exerciseRemoved: "Exercise removed",
+      exerciseSwapped: "Exercise swapped",
+      swapError: "We couldn't swap the exercise",
     },
     reorder: {
       hint: "Drag an exercise's handle to change the order",
@@ -138,6 +143,9 @@ export const en: Translations = {
     },
     picker: {
       title: "ADD EXERCISES",
+      swapTitle: "SWAP EXERCISE",
+      choose: "Choose",
+      swapWithThis: "Swap for this one",
       searchPlaceholder: "Search exercise...",
       adding: "Adding",
       alreadyAdded: "Already added",

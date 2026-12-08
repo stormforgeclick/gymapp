@@ -58,6 +58,7 @@ const setup = async (props: Partial<React.ComponentProps<typeof RoutineExerciseD
     onSave: jest.fn(),
     onEditingChange: jest.fn(),
     onMove: jest.fn(),
+    onSwap: jest.fn(),
   };
   const view = await render(
     <RoutineExerciseDetailComponent
@@ -242,6 +243,32 @@ describe("RoutineExerciseDetailComponent", () => {
       const confirm = actions.find((action: { variant?: string }) => action.variant === "destructive");
       confirm.onPress();
       expect(onDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it("has a swap button that asks to swap the exercise", async () => {
+      const { onSwap, onDelete } = await setup({ editing: true });
+
+      expect(screen.getByText("Cambiar ejercicio")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: `Cambiar ${CARD}` }));
+
+      expect(onSwap).toHaveBeenCalledTimes(1);
+      expect(onDelete).not.toHaveBeenCalled();
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it("has no swap button on the closed card", async () => {
+      await setup();
+
+      expect(screen.queryByText("Cambiar ejercicio")).toBeNull();
+    });
+
+    it("cannot be swapped while it is being deleted", async () => {
+      const { onSwap } = await setup({ editing: true, isDeleting: true });
+
+      const button = screen.getByRole("button", { name: `Cambiar ${CARD}` });
+      expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+      await fireEvent.press(button);
+      expect(onSwap).not.toHaveBeenCalled();
     });
 
     it("cannot be deleted twice while the delete is on its way", async () => {

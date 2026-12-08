@@ -6,6 +6,7 @@ import {
   getRoutineExercises,
   reorderRoutineExercises,
   replaceRoutineExerciseSets,
+  swapRoutineExercise,
   type RoutineExercise,
   type SetInput,
 } from "./queries";
@@ -88,6 +89,23 @@ export const useReorderRoutineExercises = (
       if (qc.isMutating({ mutationKey }) <= 1) {
         qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       }
+    },
+  });
+};
+
+export const useSwapRoutineExercise = (routineId: string) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      routineExerciseId,
+      gymbroExerciseId,
+    }: {
+      routineExerciseId: string;
+      gymbroExerciseId: string;
+    }) => swapRoutineExercise(routineExerciseId, gymbroExerciseId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
+      qc.invalidateQueries({ queryKey: ["routines"] });
     },
   });
 };

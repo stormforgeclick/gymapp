@@ -169,6 +169,33 @@ describe("PickerExerciseRow", () => {
     });
   });
 
+  describe("swapping", () => {
+    it("offers to choose the exercise instead of adding it", async () => {
+      await setup({ swapping: true });
+
+      expect(screen.getByLabelText("Ejercicio 1. Elegir")).toBeTruthy();
+      expect(screen.queryByTestId("picker-row-add")).toBeNull();
+    });
+
+    it("hands over the exercise when the row is pressed", async () => {
+      const { onTap } = await setup({ swapping: true });
+
+      await fireEvent.press(screen.getByTestId("picker-exercise-row-1"));
+
+      expect(onTap).toHaveBeenCalledWith("1");
+    });
+
+    it("does nothing for an exercise the routine already has", async () => {
+      const { onTap } = await setup({ swapping: true, isAdded: true, expanded: true });
+
+      await fireEvent.press(screen.getByTestId("picker-exercise-row-1"));
+      await fireEvent.press(screen.getByRole("button", { name: "agregar desde los detalles" }));
+
+      expect(onTap).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Ejercicio 1. Ya agregado")).toBeTruthy();
+    });
+  });
+
   describe("the preview", () => {
     it("starts it with the exercise when the row is held down, and ends it when it is let go", async () => {
       const item = exercise("1");
