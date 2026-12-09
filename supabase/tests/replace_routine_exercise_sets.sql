@@ -76,6 +76,7 @@ begin
   perform pg_temp.expect_error(a, format(v_save, v_re, jsonb_build_array(
     jsonb_build_object('id', v_foreign, 'min_reps', 5, 'max_reps', 5))), 'not found');
   perform pg_temp.expect_error(a, format(v_save, v_re, '[]'), 'at least one set required');
+  perform pg_temp.expect_error(a, format(v_save, v_re, null), 'at least one set required');
   perform pg_temp.expect_error(b, format(v_save, v_re, jsonb_build_array(
     jsonb_build_object('min_reps', 5, 'max_reps', 5))), 'not found or not owned');
   -- A set sent twice would leave a gap in the positions.

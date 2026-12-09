@@ -40,7 +40,8 @@ begin
   -- sets the first one left.
   perform 1 from public.routine_exercises re2 where re2.id = p_routine_exercise_id for update;
 
-  if jsonb_typeof(p_sets) <> 'array' or jsonb_array_length(p_sets) = 0 then
+  -- A null list would get past the checks below and delete every set.
+  if p_sets is null or jsonb_typeof(p_sets) <> 'array' or jsonb_array_length(p_sets) = 0 then
     raise exception 'at least one set required';
   end if;
 
