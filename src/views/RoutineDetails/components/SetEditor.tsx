@@ -95,18 +95,9 @@ const makeStyles = (c: ThemeColors) => ({
     fontSize: Typography.bodyStrong.fontSize,
     fontVariant: ["tabular-nums" as const],
   },
-  counterRow: {
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: Spacing.two,
+  addSetButton: {
+    minHeight: 44,
     marginTop: Spacing.one,
-  },
-  counterLabel: {
-    flex: 1,
-  },
-  count: {
-    minWidth: 24,
-    textAlign: "center" as const,
   },
   doneButton: {
     marginTop: Spacing.one,
@@ -166,11 +157,6 @@ const SetEditor = ({
     ];
     setDraft(next);
     commit(next);
-  };
-
-  const removeLastRow = () => {
-    if (draft.length <= 1) return;
-    removeRow(draft.length - 1);
   };
 
   const removeRow = (i: number) => {
@@ -262,36 +248,15 @@ const SetEditor = ({
         </View>
       ))}
 
-      <View style={styles.counterRow}>
-        <ThemedText type="bodyStrong" style={styles.counterLabel}>
-          {t("sets.counterLabel")}
-        </ThemedText>
-        <IconButton
-          icon="minus"
-          variant="filled"
-          color={theme.surfaceInput}
-          iconColor={onlyOneRow ? theme.textTertiary : theme.text}
-          onPress={removeLastRow}
-          disabled={onlyOneRow || isSaving}
-          accessibilityLabel={t("sets.removeLastSet")}
-        />
-        <ThemedText
-          type="bodyStrong"
-          tabular
-          style={styles.count}
-          accessibilityLabel={t("sets.count", { count: draft.length })}
-        >
-          {draft.length}
-        </ThemedText>
-        <IconButton
-          icon="plus"
-          variant="filled"
-          color={theme.surfaceInput}
-          iconColor={theme.text}
-          onPress={addRow}
-          accessibilityLabel={t("sets.addSet")}
-        />
-      </View>
+      <Button
+        label={t("sets.addSet")}
+        variant="outline"
+        dashed
+        size="sm"
+        leftIcon="plus"
+        onPress={addRow}
+        style={styles.addSetButton}
+      />
 
       <ThemedText type="caption" tone="secondary" accessibilityLiveRegion="polite">
         {isSaving ? t("sets.saving") : t("sets.autosaveHint")}

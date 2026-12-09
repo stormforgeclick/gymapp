@@ -225,27 +225,24 @@ describe("SetEditor", () => {
     });
   });
 
-  describe("set counter", () => {
-    const plus = () => screen.getByRole("button", { name: "Agregar serie" });
-    const minus = () => screen.getByRole("button", { name: "Quitar la última serie" });
+  // Back to the button it had before the counter, on request.
+  describe("add set button", () => {
+    const addSet = () => screen.getByRole("button", { name: "Agregar serie" });
 
-    it("shows how many sets there are", async () => {
+    it("shows Agregar serie under the sets and no counter", async () => {
       await setup([set(1, 8, 12), set(2, 8, 12), set(3, 8, 12)]);
 
-      expect(screen.getByText("Series")).toBeTruthy();
-      expect(screen.getByLabelText("3 series")).toHaveTextContent("3");
+      expect(addSet()).toBeTruthy();
+      expect(screen.getByText("Agregar serie")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Quitar la última serie" })).toBeNull();
+      expect(screen.queryByText("Series")).toBeNull();
+      expect(screen.queryByLabelText("3 series")).toBeNull();
     });
 
-    it("names a single set in the singular", async () => {
-      await setup([set(1, 8, 12)]);
-
-      expect(screen.getByLabelText("1 serie")).toHaveTextContent("1");
-    });
-
-    it("adds a copy of the last set with + and saves it", async () => {
+    it("adds a copy of the last set and saves it", async () => {
       const { onSave } = await setup([set(1, 8, 12), set(2, 6, 8, 50)]);
 
-      await fireEvent.press(plus());
+      await fireEvent.press(addSet());
 
       expect(onSave).toHaveBeenCalledTimes(1);
       expect(onSave).toHaveBeenCalledWith([
@@ -253,31 +250,7 @@ describe("SetEditor", () => {
         { id: "set-2", min_reps: 6, max_reps: 8, weight: 50 },
         { id: undefined, min_reps: 6, max_reps: 8, weight: 50 },
       ]);
-      expect(screen.getByLabelText("3 series")).toBeTruthy();
       expect(screen.getByLabelText("Serie 3, peso en kilogramos")).toHaveDisplayValue("50");
-    });
-
-    it("removes the last set with − and saves", async () => {
-      const { onSave } = await setup([set(1, 8, 12), set(2, 6, 8, 50)]);
-
-      await fireEvent.press(minus());
-
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onSave).toHaveBeenCalledWith([
-        { id: "set-1", min_reps: 8, max_reps: 12, weight: 40 },
-      ]);
-      expect(screen.getByLabelText("1 serie")).toBeTruthy();
-      expect(screen.queryByLabelText("Serie 2, peso en kilogramos")).toBeNull();
-    });
-
-    it("cannot remove the only set", async () => {
-      const { onSave } = await setup([set(1, 8, 12)]);
-
-      expect(minus()).toBeDisabled();
-      await fireEvent.press(minus());
-
-      expect(onSave).not.toHaveBeenCalled();
-      expect(screen.getByLabelText("Serie 1, peso en kilogramos")).toBeTruthy();
     });
 
     it("keeps a delete button on each set", async () => {

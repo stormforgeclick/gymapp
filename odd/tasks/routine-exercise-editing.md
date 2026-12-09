@@ -14,7 +14,7 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
   - An invalid draft is not saved; its error shows and the card stays open.
   - One save per exercise runs at a time; the latest draft wins.
 - **S3. Faster set editing.** The user picked: "Editar series más rápido" — "\"Aplicar a todas\" (ej. 4×10 a 60 kg en un paso) y sumar o quitar series con un toque."
-  - A set counter with − and + adds a set (a copy of the last one) or removes the last one in one tap.
+  - ~~A set counter with − and + adds a set (a copy of the last one) or removes the last one in one tap.~~ Reverted by L8: the dashed "+ Agregar serie" button is back (it adds a copy of the last set); each set keeps its delete button.
   - ~~"Aplicar a todas" copies the first set's reps and weight to every set.~~ Removed by L7: the user found it unclear.
 - **S4. Swap an exercise.** The user picked: "Cambiar ejercicio manteniendo series y lugar" — "Botón \"Cambiar\" en la tarjeta: elegís otro ejercicio y conserva la posición y las series."
   - The open card has a "Cambiar" button. It opens the exercise picker; choosing one replaces the exercise in place, keeping its position and its sets.
@@ -58,3 +58,4 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
   - Killing the app while the undo toast is up keeps the exercise (no delete).
   - Deleting an open card drops a draft that was typed but not yet saved.
 - **L7** (user, 2026-12-09): "Ok, el boton de aplicar a todas no me gusta, no se entiende bien hay que quitarlo". The "Aplicar a todas" button and its texts are removed; the set counter stays.
+- **L8** (user, 2026-12-09): "No, haz rollback al boton de agregar series que estaba antes de que metieras mano". The Series − N + counter is replaced by the original dashed "Agregar serie" button; autosave stays.
