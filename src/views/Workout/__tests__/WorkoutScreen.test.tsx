@@ -5,11 +5,13 @@ import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import {
   useActiveWorkout,
+  useAddWorkoutExercise,
   useAddWorkoutSet,
   useDeleteWorkoutSet,
   useDiscardWorkout,
   useFinishWorkout,
   useRestoreWorkoutSet,
+  useSwapWorkoutExercise,
   useUpdateWorkoutSet,
   useWorkoutExercises,
 } from "@/hooks/api/workouts";
@@ -60,14 +62,56 @@ jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
 jest.mock("@/hooks/api/workouts", () => ({
   useActiveWorkout: jest.fn(),
+  useAddWorkoutExercise: jest.fn(),
   useAddWorkoutSet: jest.fn(),
   useDeleteWorkoutSet: jest.fn(),
   useDiscardWorkout: jest.fn(),
   useFinishWorkout: jest.fn(),
   useRestoreWorkoutSet: jest.fn(),
+  useSwapWorkoutExercise: jest.fn(),
   useUpdateWorkoutSet: jest.fn(),
   useWorkoutExercises: jest.fn(),
 }));
+
+// The picker has its own tests; here it is a stand-in that shows what it was given and
+// chooses "ge-9" the way its mode says: adding it, or handing it over for a swap.
+jest.mock("@/views/RoutineDetails/components/ExercisePickerSheet", () => {
+  const { Pressable, Text, View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({
+      title,
+      addedIds,
+      onAdd,
+      onPick,
+      onClose,
+    }: {
+      title: string;
+      addedIds: ReadonlySet<string>;
+      onAdd?: (id: string) => Promise<void>;
+      onPick?: (id: string) => void;
+      onClose: () => void;
+    }) => (
+      <View>
+        <Text>{title}</Text>
+        <Text>{`ya en el entrenamiento: ${[...addedIds].sort().join(",")}`}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="elegir ge-9"
+          onPress={() => {
+            if (onPick) {
+              onPick("ge-9");
+              onClose();
+            } else {
+              onAdd?.("ge-9").catch(() => {});
+            }
+          }}
+        />
+        <Pressable accessibilityRole="button" accessibilityLabel="cerrar selector" onPress={onClose} />
+      </View>
+    ),
+  };
+});
 
 jest.mock("@/components/ui/Skeleton", () => {
   const { View } = jest.requireActual("react-native");
@@ -92,16 +136,27 @@ type Setup = {
   exercises?: WorkoutExercise[];
   finish?: Outcome;
   remove?: Outcome;
+  swap?: Outcome;
+  /** What adding an exercise answers: its new id, or a failure. */
+  addExercise?: () => Promise<string>;
 };
 
 const bench = (sets = [makeSet({ id: "s1", completed: true }), makeSet({ id: "s2", position: 2, completed: true })]) =>
   makeWorkoutExercise({ id: "we-1", name: "press banca", sets });
 
-const setup = async ({ exercises = [bench()], finish = "success", remove = "success" }: Setup = {}) => {
+const setup = async ({
+  exercises = [bench()],
+  finish = "success",
+  remove = "success",
+  swap = "success",
+  addExercise = () => Promise.resolve("we-new"),
+}: Setup = {}) => {
   const mutations = {
     finish: mutation(finish),
     remove: mutation(remove),
     restore: mutation(),
+    swap: mutation(swap),
+    addExercise: { ...mutation(), mutateAsync: jest.fn(addExercise), isPending: false },
   };
   (useActiveWorkout as jest.Mock).mockReturnValue({ data: { id: "w1", routine_id: null } });
   (useRoutines as jest.Mock).mockReturnValue({ data: [] });
@@ -118,6 +173,8 @@ const setup = async ({ exercises = [bench()], finish = "success", remove = "succ
   (useRestoreWorkoutSet as jest.Mock).mockReturnValue(mutations.restore);
   (useFinishWorkout as jest.Mock).mockReturnValue(mutations.finish);
   (useDiscardWorkout as jest.Mock).mockReturnValue(mutation());
+  (useAddWorkoutExercise as jest.Mock).mockReturnValue(mutations.addExercise);
+  (useSwapWorkoutExercise as jest.Mock).mockReturnValue(mutations.swap);
   const view = await render(<WorkoutScreen />);
   return { ...mutations, view };
 };
@@ -289,6 +346,123 @@ describe("WorkoutScreen", () => {
 
       expect(screen.getByLabelText("Serie 1 hecha")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "Eliminar serie 1" })).toBeNull();
+    });
+  });
+
+  // Only this workout changes: the routine stays the same.
+  describe("adding an exercise", () => {
+    const row = makeWorkoutExercise({
+      id: "we-new",
+      gymbro_exercise_id: "ge-9",
+      position: 2,
+      name: "remo con barra",
+      sets: [makeSet({ id: "s-new", target_min_reps: null, target_max_reps: null })],
+    });
+    const showData = (data: WorkoutExercise[]) =>
+      (useWorkoutExercises as jest.Mock).mockReturnValue({
+        data,
+        isLoading: false,
+        isError: false,
+        refetch: jest.fn(),
+      });
+    const openAdd = () => fireEvent.press(screen.getByRole("button", { name: "Agregar ejercicio" }));
+
+    it("opens the picker to add, with this workout's exercises already marked", async () => {
+      await setup({
+        exercises: [bench(), makeWorkoutExercise({ id: "we-2", gymbro_exercise_id: "ge-2", position: 2 })],
+      });
+
+      expect(screen.queryByText("AGREGAR AL ENTRENAMIENTO")).toBeNull();
+      await openAdd();
+
+      expect(screen.getByText("AGREGAR AL ENTRENAMIENTO")).toBeTruthy();
+      expect(screen.getByText("ya en el entrenamiento: ge-1,ge-2")).toBeTruthy();
+    });
+
+    it("adds the chosen exercise and then shows it", async () => {
+      const { view, addExercise } = await setup();
+
+      await openAdd();
+      showData([bench(), row]);
+      await act(async () => {
+        fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+      });
+      await view.rerender(<WorkoutScreen />);
+
+      expect(addExercise.mutateAsync).toHaveBeenCalledTimes(1);
+      expect(addExercise.mutateAsync).toHaveBeenCalledWith("ge-9");
+      expect(screen.getByText("Remo con barra")).toBeTruthy();
+      expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
+      expect(mockShowToast).toHaveBeenCalledWith("Ejercicio agregado a este entrenamiento");
+    });
+
+    it("reports an add that failed and stays on the same exercise", async () => {
+      const { addExercise } = await setup({
+        addExercise: () => Promise.reject(new Error("offline")),
+      });
+
+      await openAdd();
+      await act(async () => {
+        fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+      });
+
+      expect(addExercise.mutateAsync).toHaveBeenCalledWith("ge-9");
+      expect(mockShowToast).toHaveBeenCalledWith("No se pudo agregar el ejercicio", { tone: "error" });
+      expect(screen.getByText("EJERCICIO 1 DE 1")).toBeTruthy();
+    });
+  });
+
+  describe("swapping an exercise", () => {
+    const openSwap = () =>
+      fireEvent.press(screen.getByRole("button", { name: "Cambiar ejercicio: Press banca" }));
+
+    it("opens the picker to choose a replacement for the exercise on screen", async () => {
+      await setup();
+
+      await openSwap();
+
+      expect(screen.getByText("CAMBIAR EJERCICIO")).toBeTruthy();
+      expect(screen.getByText("ya en el entrenamiento: ge-1")).toBeTruthy();
+    });
+
+    it("swaps the exercise on screen for the chosen one", async () => {
+      // The first exercise still has a set to do, so the workout opens on it.
+      const { swap } = await setup({
+        exercises: [
+          bench([makeSet({ id: "s1" })]),
+          makeWorkoutExercise({ id: "we-2", gymbro_exercise_id: "ge-2", position: 2 }),
+        ],
+      });
+
+      await openSwap();
+      await fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+
+      expect(swap.mutate).toHaveBeenCalledTimes(1);
+      expect(swap.mutate).toHaveBeenCalledWith(
+        { workoutExerciseId: "we-1", gymbroExerciseId: "ge-9" },
+        expect.anything()
+      );
+      expect(mockShowToast).toHaveBeenCalledWith("Ejercicio cambiado en este entrenamiento");
+      expect(screen.queryByText("CAMBIAR EJERCICIO")).toBeNull();
+    });
+
+    it("reports a swap that failed", async () => {
+      await setup({ swap: "error" });
+
+      await openSwap();
+      await fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+
+      expect(mockShowToast).toHaveBeenCalledWith("No se pudo cambiar el ejercicio", { tone: "error" });
+    });
+
+    it("closing the picker swaps nothing", async () => {
+      const { swap } = await setup();
+
+      await openSwap();
+      await fireEvent.press(screen.getByRole("button", { name: "cerrar selector" }));
+
+      expect(swap.mutate).not.toHaveBeenCalled();
+      expect(screen.queryByText("CAMBIAR EJERCICIO")).toBeNull();
     });
   });
 

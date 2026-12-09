@@ -4,7 +4,7 @@ Supabase (Postgres 17). El esquema vive en el repo, se levanta en tu equipo con 
 
 ## Cómo habla la app con la base
 
-- **Casi todo va por funciones RPC** (`supabase.rpc("get_routines", …)`): validan quién llama (`auth.uid()`) y devuelven solo lo permitido. La app usa 36: crear y mover rutinas, empezar y terminar entrenamientos, solicitudes de gymbros, progreso, catálogo, etc. Las que necesitan saltarse RLS (gymbros y perfiles o rutinas de otras personas, importar una rutina, empezar y terminar un entreno) son `SECURITY DEFINER`; las demás son `SECURITY INVOKER` y dejan que las políticas de RLS decidan, como `get_workout_exercises` y `get_progress_sessions`. La lista exacta está en `src/hooks/api/*/queries.ts`.
+- **Casi todo va por funciones RPC** (`supabase.rpc("get_routines", …)`): validan quién llama (`auth.uid()`) y devuelven solo lo permitido. La app usa 37: crear y mover rutinas, empezar y terminar entrenamientos, agregar un ejercicio a un entrenamiento en curso, solicitudes de gymbros, progreso, catálogo, etc. Las que necesitan saltarse RLS (gymbros y perfiles o rutinas de otras personas, importar una rutina, empezar y terminar un entreno) son `SECURITY DEFINER`; las demás son `SECURITY INVOKER` y dejan que las políticas de RLS decidan, como `get_workout_exercises`, `get_progress_sessions` y `add_workout_exercise`. La lista exacta está en `src/hooks/api/*/queries.ts`.
 - **Algunas tablas se leen y escriben directo**, protegidas por RLS: `custom_users` (tu perfil), `friendships` (cancelar una solicitud y contar las pendientes), `workouts` y `workout_sets` (entrenamiento en curso), más el bucket de Storage `avatars` y Supabase Auth.
 - **Nadie llama a las tablas del catálogo ni a las de entrenadores** desde la app.
 - Los tipos TypeScript de todo esto se generan en `src/types/database.ts` (ver [Tipos](#tipos-generados)).
@@ -19,7 +19,7 @@ auth.users ─1:1─ custom_users (perfil, privacidad, split activo)
                    │           └── routine_exercises      ejercicio del catálogo dentro de la rutina
                    │                 └── routine_exercise_sets   series planeadas (reps, peso, RIR)
                    └── workouts               sesiones reales (una cada vez que entrenas una rutina)
-                         └── workout_exercises    copia del ejercicio al empezar
+                         └── workout_exercises    copia del ejercicio al empezar (o agregado durante el entreno)
                                └── workout_sets   series reales (reps, peso, completada)
 ```
 
@@ -29,7 +29,7 @@ auth.users ─1:1─ custom_users (perfil, privacidad, split activo)
 | `friendships` | Solicitud entre dos personas y su estado (`pending`, `accepted`, `rejected`, `blocked`) | RPC `send_gymbro_request`, `respond_to_friendship`, `remove_gymbro` |
 | `splits` | Plan: nombre, privacidad, `archived_at` | RPC `create_split`, `rename_split`, `set_split_privacy`, `archive_split`… |
 | `routines`, `routine_exercises`, `routine_exercise_sets` | El plan en detalle | RPC `create_routine`, `add_routine_exercises`, `replace_routine_exercise_sets`, `reorder_routine_exercises`… |
-| `workouts`, `workout_exercises`, `workout_sets` | La sesión real | RPC `start_workout` y `finish_workout`; la app edita las series directo |
+| `workouts`, `workout_exercises`, `workout_sets` | La sesión real | RPC `start_workout`, `finish_workout` y `add_workout_exercise`; la app edita las series y cambia el ejercicio de una fila directo |
 | `gymbro_exercises` | **El catálogo que lee la app**: ejercicio, imagen, GIF, instrucciones | Nadie desde la app (se importa) |
 | `exercise_names`, `categories`, `equipment`, `muscle_groups`, `targets`, `exercise_secondary_muscles` | Tablas de apoyo del catálogo, en español e inglés | Nadie desde la app |
 | `exercises` | La fuente **privada** de importación del catálogo. Nadie la lee por la API; solo es el destino de una clave foránea | Importación |
@@ -42,6 +42,7 @@ Detalles que sorprenden:
 - `routines.privacy` existe pero hoy **no decide nada**: la visibilidad de una rutina la fija su split.
 - Quién ve un split: su dueño; o cualquiera que pueda ver el perfil del dueño **y** que el split sea `public` (o `gymbros` y sea su gymbro); o un gymbro al que un entrenador se lo asignó.
 - Un entrenamiento **terminado** casi no cambia: su dueño solo puede corregir el peso y las repeticiones de una serie, borrar una serie o borrar el entrenamiento entero (sus ejercicios y series se van en cascada). No se agregan series ni ejercicios, no se mueve una serie (ejercicio o posición), no cambia su marca de hecha y el entrenamiento no se reabre. Lo imponen los triggers `workout_sets_block_finished_changes`, `workout_exercises_block_finished_changes` y `workouts_validate_update`; la política de borrado de `workouts` deja al dueño borrar uno abierto o terminado. Lo vigila la prueba `edit_finished_workouts`.
+- Un entrenamiento **en curso** puede sumar o cambiar ejercicios solo para ese entreno; la rutina no cambia. `add_workout_exercise(workout, ejercicio, id)` lo agrega al final con `routine_exercise_id` nulo (sin reps planificadas) y una serie vacía; bloquea el entreno para que dos agregados no choquen de posición y, si ya existe una fila con ese `id` en el entreno, la devuelve sin agregar otra (para reenviar sin conexión). Cambiar un ejercicio es un `update` de `gymbro_exercise_id` en la misma fila: conserva posición, series y `routine_exercise_id`, así que las reps planificadas siguen en sus series. Solo el dueño y solo mientras está abierto (RLS y `workout_exercises_block_finished_changes`). Lo vigila la prueba `workout_exercise_add_swap`.
 
 ## Seguridad: tres capas
 

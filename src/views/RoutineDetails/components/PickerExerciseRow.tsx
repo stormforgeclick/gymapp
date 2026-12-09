@@ -32,6 +32,8 @@ interface PickerExerciseRowProps {
   expanded: boolean;
   /** The picker is choosing a replacement for an exercise, not adding one. */
   swapping?: boolean;
+  /** The label of the add action in its details; the routine's by default. */
+  addLabel?: string;
   /** The functions must keep their identity between renders, or the memo below is worth nothing. */
   onTap: (exerciseId: string) => void;
   onPeekStart: (exercise: PickerExercise) => void;
@@ -72,6 +74,7 @@ const PickerExerciseRow = ({
   rowError,
   expanded,
   swapping = false,
+  addLabel,
   onTap,
   onPeekStart,
   onPeekEnd,
@@ -152,6 +155,7 @@ const PickerExerciseRow = ({
           isAdded={isAdded}
           isAdding={isInFlight}
           swapping={swapping}
+          addLabel={addLabel}
           onAdd={handleTap}
         />
       )}

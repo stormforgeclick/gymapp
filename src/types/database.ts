@@ -529,6 +529,9 @@ isOneToOne: false
 "add_routine_exercises":
 { Args: { "p_gymbro_exercise_ids": (string)[],"p_routine_id": string }; Returns: string[]
                            },
+"add_workout_exercise":
+{ Args: { "p_gymbro_exercise_id": string,"p_id"?: string,"p_workout_id": string }; Returns: string
+                           },
 "apply_for_trainer":
 { Args: { "p_message"?: string }; Returns: {
               "applicant_id": string,
