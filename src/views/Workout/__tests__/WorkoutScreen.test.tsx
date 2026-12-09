@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
 
 import { useProgressSessions } from "@/hooks/api/progress";
@@ -74,14 +74,16 @@ jest.mock("@/components/ui/Skeleton", () => {
   return { __esModule: true, default: () => <View /> };
 });
 
-type Outcome = "success" | "error";
+type Outcome = "success" | "error" | "pending";
 type Callbacks = { onSuccess?: () => void; onError?: () => void };
 
 // A mutation whose `mutate` settles right away, the way it is told to.
 const mutation = (outcome: Outcome = "success") => ({
-  mutate: jest.fn((_vars: unknown, callbacks?: Callbacks) =>
-    outcome === "success" ? callbacks?.onSuccess?.() : callbacks?.onError?.()
-  ),
+  // "pending" never answers, like a server that has not replied yet.
+  mutate: jest.fn((_vars: unknown, callbacks?: Callbacks) => {
+    if (outcome === "success") callbacks?.onSuccess?.();
+    else if (outcome === "error") callbacks?.onError?.();
+  }),
   mutateAsync: jest.fn(() => Promise.resolve()),
   isPending: false,
 });
@@ -99,6 +101,7 @@ const setup = async ({ exercises = [bench()], finish = "success", remove = "succ
   const mutations = {
     finish: mutation(finish),
     remove: mutation(remove),
+    restore: mutation(),
   };
   (useActiveWorkout as jest.Mock).mockReturnValue({ data: { id: "w1", routine_id: null } });
   (useRoutines as jest.Mock).mockReturnValue({ data: [] });
@@ -112,12 +115,19 @@ const setup = async ({ exercises = [bench()], finish = "success", remove = "succ
   (useUpdateWorkoutSet as jest.Mock).mockReturnValue(mutation());
   (useAddWorkoutSet as jest.Mock).mockReturnValue(mutation());
   (useDeleteWorkoutSet as jest.Mock).mockReturnValue(mutations.remove);
-  (useRestoreWorkoutSet as jest.Mock).mockReturnValue(mutation());
+  (useRestoreWorkoutSet as jest.Mock).mockReturnValue(mutations.restore);
   (useFinishWorkout as jest.Mock).mockReturnValue(mutations.finish);
   (useDiscardWorkout as jest.Mock).mockReturnValue(mutation());
-  await render(<WorkoutScreen />);
-  return mutations;
+  const view = await render(<WorkoutScreen />);
+  return { ...mutations, view };
 };
+
+// Removing sets is a mode of the table: its trash button turns each row's
+// check into a delete button for that row.
+const startRemoving = () =>
+  fireEvent.press(screen.getByRole("button", { name: "Eliminar series" }));
+const removeButton = (n: number) =>
+  screen.getByRole("button", { name: `Eliminar serie ${n}` });
 
 describe("WorkoutScreen", () => {
   beforeEach(() => {
@@ -169,6 +179,117 @@ describe("WorkoutScreen", () => {
 
       expect(repsPlaceholder(2)).toBe("9");
     });
+
+    // Rows read from an older cache may lack the plan fields entirely.
+    it("gives a set with no plan fields at all the range of the set above", async () => {
+      await setup({
+        exercises: [
+          bench([
+            makeSet({ id: "s1", target_min_reps: 8, target_max_reps: 12 }),
+            makeSet({
+              id: "s2",
+              position: 2,
+              target_min_reps: undefined as unknown as null,
+              target_max_reps: undefined as unknown as null,
+            }),
+          ]),
+        ],
+      });
+
+      expect(repsPlaceholder(2)).toBe("8–12");
+    });
+  });
+
+  describe("removing a set", () => {
+    const three = () =>
+      bench([
+        makeSet({ id: "s1", position: 1, weight: 40, reps: 10, completed: true, target_min_reps: 8, target_max_reps: 12 }),
+        makeSet({ id: "s2", position: 2, weight: 45, reps: 8, completed: true, target_min_reps: 6, target_max_reps: 8 }),
+        makeSet({ id: "s3", position: 3, target_min_reps: 10, target_max_reps: 10 }),
+      ]);
+
+    it("removes exactly the set whose button was pressed", async () => {
+      const { remove } = await setup({ exercises: [three()] });
+
+      await startRemoving();
+      await fireEvent.press(removeButton(2));
+
+      expect(remove.mutate).toHaveBeenCalledTimes(1);
+      expect(remove.mutate).toHaveBeenCalledWith("s2", expect.anything());
+      expect(mockShowToast).toHaveBeenCalledWith("Serie 2 eliminada", {
+        action: { label: "Deshacer", onPress: expect.any(Function) },
+      });
+    });
+
+    // Positions are not renumbered, so each remaining set keeps its own plan.
+    it("keeps the other sets with their planned ranges", async () => {
+      const { view } = await setup({ exercises: [three()] });
+      const [s1, , s3] = three().sets;
+      (useWorkoutExercises as jest.Mock).mockReturnValue({
+        data: [bench([s1, s3])],
+        isLoading: false,
+        isError: false,
+        refetch: jest.fn(),
+      });
+
+      await view.rerender(<WorkoutScreen />);
+
+      expect(screen.getByLabelText("Repeticiones de la serie 1").props.placeholder).toBe("8–12");
+      expect(screen.getByLabelText("Repeticiones de la serie 2").props.placeholder).toBe("10");
+      expect(screen.queryByLabelText("Repeticiones de la serie 3")).toBeNull();
+    });
+
+    it("undo brings the same set back, with what it had", async () => {
+      const { restore } = await setup({ exercises: [three()] });
+
+      await startRemoving();
+      await fireEvent.press(removeButton(2));
+      const [, options] = mockShowToast.mock.calls[0];
+      await act(async () => options.action.onPress());
+
+      expect(restore.mutateAsync).toHaveBeenCalledWith({
+        workoutExerciseId: "we-1",
+        set: three().sets[1],
+      });
+    });
+
+    it("cannot remove the only set of an exercise", async () => {
+      const { remove } = await setup({ exercises: [bench([makeSet({ id: "s1" })])] });
+
+      expect(screen.getByRole("button", { name: "Eliminar series" })).toBeDisabled();
+      await startRemoving();
+
+      expect(screen.queryByRole("button", { name: "Eliminar serie 1" })).toBeNull();
+      expect(remove.mutate).not.toHaveBeenCalled();
+    });
+
+    it("disables the last remaining set while removing", async () => {
+      const { view, remove } = await setup();
+      await startRemoving();
+      (useWorkoutExercises as jest.Mock).mockReturnValue({
+        data: [bench([makeSet({ id: "s1" })])],
+        isLoading: false,
+        isError: false,
+        refetch: jest.fn(),
+      });
+
+      await view.rerender(<WorkoutScreen />);
+      await fireEvent.press(removeButton(1));
+
+      expect(removeButton(1)).toBeDisabled();
+      expect(remove.mutate).not.toHaveBeenCalled();
+    });
+
+    it("leaves the mode with Listo, bringing the done checks back", async () => {
+      await setup();
+      await startRemoving();
+
+      expect(screen.queryByLabelText("Serie 1 hecha")).toBeNull();
+      await fireEvent.press(screen.getByRole("button", { name: "Listo" }));
+
+      expect(screen.getByLabelText("Serie 1 hecha")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Eliminar serie 1" })).toBeNull();
+    });
   });
 
   describe("haptics", () => {
@@ -197,19 +318,33 @@ describe("WorkoutScreen", () => {
     it("gives a light tap when a set is removed", async () => {
       const { remove } = await setup();
 
-      await fireEvent.press(screen.getByRole("button", { name: "Eliminar la última serie" }));
+      await startRemoving();
+      await fireEvent.press(removeButton(2));
 
       expect(remove.mutate).toHaveBeenCalledWith("s2", expect.anything());
       expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
       expect(Haptics.impactAsync).toHaveBeenCalledWith("light");
     });
 
-    it("gives no tap when the set could not be removed", async () => {
+    // The set leaves the table at once, so the tap does not wait for the network.
+    it("taps right away, before the server answers", async () => {
+      const { remove } = await setup({ remove: "pending" });
+
+      await startRemoving();
+      await fireEvent.press(removeButton(1));
+
+      expect(remove.mutate).toHaveBeenCalledWith("s1", expect.anything());
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+      expect(mockShowToast).not.toHaveBeenCalled();
+    });
+
+    it("still reports a delete that failed", async () => {
       await setup({ remove: "error" });
 
-      await fireEvent.press(screen.getByRole("button", { name: "Eliminar la última serie" }));
+      await startRemoving();
+      await fireEvent.press(removeButton(2));
 
-      expect(Haptics.impactAsync).not.toHaveBeenCalled();
+      expect(mockShowToast).toHaveBeenCalledWith("No se pudo guardar el cambio", { tone: "error" });
     });
   });
 });

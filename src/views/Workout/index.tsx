@@ -213,19 +213,23 @@ const WorkoutScreen = () => {
     );
   };
 
+  // Any set can go; the others keep their positions, and so their planned reps.
   // The set is deleted for real, so "Undo" saves it again. Only the latest delete
   // can be undone: the next toast replaces this one.
-  const handleRemoveLastSet = () => {
+  const handleRemoveSet = (setId: string) => {
     if (!exercise || exercise.sets.length <= 1) return;
-    const removed = exercise.sets[exercise.sets.length - 1];
+    const at = exercise.sets.findIndex((set) => set.id === setId);
+    if (at === -1) return;
+    const removed = exercise.sets[at];
     const workoutExerciseId = exercise.id;
     // The number the set had on screen, which is its place in the list.
-    const number = exercise.sets.length;
+    const number = at + 1;
 
+    // The row leaves at once, so the tap does not wait for the network.
+    tapLight();
     deleteSet.mutate(removed.id, {
       // Offered once the delete is saved, so undoing cannot race with it.
       onSuccess: () => {
-        tapLight();
         toast.show(t("workout.toast.setRemoved", { n: number }), {
           action: {
             label: t("workout.toast.undo"),
@@ -408,7 +412,7 @@ const WorkoutScreen = () => {
             lastSets={lastSets}
             onUpdateSet={handleUpdateSet}
             onAddSet={handleAddSet}
-            onRemoveLastSet={handleRemoveLastSet}
+            onRemoveSet={handleRemoveSet}
           />
         </ScrollView>
 
