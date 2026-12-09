@@ -3,6 +3,8 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as Crypto from "expo-crypto";
 import type { ReactNode } from "react";
 
+import { DiscardedWorkoutError } from "@/lib/errors";
+import { reportError, setErrorReporter } from "@/lib/report";
 import { supabase } from "@/lib/supabase";
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import {
@@ -14,6 +16,7 @@ import {
   useUpdateWorkoutSet,
   useWorkoutSync,
 } from "..";
+import { registerWorkoutOffline, STUCK_AFTER_FAILURES } from "../offline";
 import type { WorkoutExercise } from "../queries";
 
 jest.mock("@/lib/supabase", () => ({
@@ -36,6 +39,10 @@ let gate: Promise<void>;
 let insertErrors: object[];
 /** Answers of the database for the next updates, in order; then they work. */
 let updateErrors: object[];
+/** Answers of the database for the next deletes, in order; then they work. */
+let deleteErrors: object[];
+/** Whether a delete finds the row (a delete of nothing is not an error for the database). */
+let deleteFindsRow: boolean;
 
 const answer = <T,>(value: T) => gate.then(() => value);
 
@@ -69,8 +76,14 @@ const stubDatabase = () => {
     delete: () => ({
       eq: (_column: string, id: string) => {
         calls.push(["delete", table, id]);
-        return Object.assign(answer({ error: null }), {
-          select: () => answer({ data: [{ id }], error: null }),
+        const error = deleteErrors.shift();
+        return Object.assign(answer({ error: error ?? null }), {
+          select: () =>
+            answer(
+              error
+                ? { data: null, error }
+                : { data: deleteFindsRow ? [{ id }] : [], error: null }
+            ),
         });
       },
     }),
@@ -124,6 +137,8 @@ describe("a workout without connection", () => {
     gate = Promise.resolve();
     insertErrors = [];
     updateErrors = [];
+    deleteErrors = [];
+    deleteFindsRow = true;
     getSession.mockReset();
     getSession.mockResolvedValue(signedIn);
     from.mockReset();
@@ -294,18 +309,51 @@ describe("a workout without connection", () => {
     expect(calls[1]).toEqual(["rpc", "finish_workout", { p_workout_id: "w1" }]);
   });
 
-  it("drops the changes still waiting when the workout is discarded", async () => {
-    const { result } = await setup();
-    await goOffline();
-    await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
-    await act(async () => result.current.remove.mutate("s2"));
+  describe("discarding the workout", () => {
+    const networkDown = { code: "", message: "TypeError: Network request failed" };
+    const wait = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
 
-    await act(async () => result.current.discard.mutate("w1"));
-    await goOnline();
+    // The app thinks it is online, but the delete does not get through: nothing typed is lost.
+    it("keeps the changes still waiting when the discard fails, and sends them later", async () => {
+      updateErrors = [networkDown];
+      const onError = jest.fn();
+      const { result } = await setup();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+      await act(async () => result.current.update.mutate({ setId: "s2", patch: { reps: 8 } }));
+      // The first try failed; it is tried again in a moment.
+      await waitFor(() => expect(calls).toHaveLength(1));
+      deleteErrors = [networkDown];
 
-    await waitFor(() => expect(calls).toHaveLength(1));
-    expect(calls).toEqual([["delete", "workouts", "w1"]]);
-    await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await act(async () => result.current.discard.mutate("w1", { onError }));
+
+      await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+      expect(result.current.sync.pending).toBe(2);
+      expect(sets().map((set) => set.reps)).toEqual([9, 8]);
+      await waitFor(
+        () => expect(calls).toContainEqual(["update", "workout_sets", "s2", { reps: 8 }]),
+        { timeout: 4000 }
+      );
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      expect(calls).toContainEqual(["update", "workout_sets", "s1", { reps: 9 }]);
+    });
+
+    it("drops the changes still waiting once the discard is saved, and sends none after it", async () => {
+      updateErrors = [networkDown];
+      const { result } = await setup();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+      await act(async () => result.current.remove.mutate("s2"));
+      await waitFor(() => expect(calls).toHaveLength(1));
+
+      await act(() => result.current.discard.mutateAsync("w1"));
+
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      // Past the moment the failed change would have been tried again.
+      await wait(1500);
+      expect(calls).toEqual([
+        ["update", "workout_sets", "s1", { reps: 9 }],
+        ["delete", "workouts", "w1"],
+      ]);
+    });
   });
 
   describe("refused changes", () => {
@@ -518,7 +566,7 @@ describe("a workout without connection", () => {
       await act(async () => result.current.remove.mutate("s2"));
 
       await waitFor(() =>
-        expect(result.current.sync).toEqual({ isOnline: false, pending: 2, uploading: false })
+        expect(result.current.sync).toEqual({ isOnline: false, pending: 2, uploading: false, stuck: false })
       );
     });
 
@@ -533,11 +581,11 @@ describe("a workout without connection", () => {
       await goOnline();
 
       await waitFor(() =>
-        expect(result.current.sync).toEqual({ isOnline: true, pending: 1, uploading: true })
+        expect(result.current.sync).toEqual({ isOnline: true, pending: 1, uploading: true, stuck: false })
       );
       await act(async () => release());
       await waitFor(() =>
-        expect(result.current.sync).toEqual({ isOnline: true, pending: 0, uploading: false })
+        expect(result.current.sync).toEqual({ isOnline: true, pending: 0, uploading: false, stuck: false })
       );
     });
 
@@ -549,7 +597,224 @@ describe("a workout without connection", () => {
       await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
 
       await waitFor(() => expect(result.current.sync.pending).toBe(1));
-      expect(result.current.sync).toEqual({ isOnline: true, pending: 1, uploading: false });
+      expect(result.current.sync).toEqual({ isOnline: true, pending: 1, uploading: false, stuck: false });
+    });
+  });
+
+  // A server that keeps failing: the change is held (safer than dropping it), the
+  // person is told why Finish waits, and whoever runs the app hears of it once.
+  describe("a change that keeps failing", () => {
+    const serverDown = { message: "<html>503 Service Unavailable</html>", code: "", status: 503 };
+    const reporter = jest.fn();
+
+    beforeEach(() => {
+      reporter.mockReset();
+      setErrorReporter(reporter);
+      // The client of the outer setup keeps a timer per cached query; clear it before replacing it.
+      client.clear();
+      // Tried again at once, so the test does not wait for the backoff.
+      client = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retryDelay: 10 } },
+      });
+      registerWorkoutOffline(client, { gcTime: Infinity });
+      client.setQueryData(keyEs, [exercise()]);
+    });
+    afterEach(() => setErrorReporter(null));
+
+    it("is reported once, after failing five times in a row, without the values typed", async () => {
+      expect(STUCK_AFTER_FAILURES).toBe(5);
+      updateErrors = Array(7).fill(serverDown);
+      const { result } = await setup();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+      // The calls first: the pending count may not have seen the change yet.
+      await waitFor(() => expect(calls).toHaveLength(8));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      expect(reporter).toHaveBeenCalledTimes(1);
+      const [error, context] = reporter.mock.calls[0];
+      expect(error).toBeInstanceOf(Error);
+      expect(error.message).toBe("A workout change keeps failing");
+      expect(error.cause).toBeUndefined();
+      expect(context).toEqual({
+        source: "sync",
+        key: ["workout", "updateSet"],
+        failureCount: 5,
+        status: 503,
+      });
+    });
+
+    it("is not reported when it is saved before failing five times", async () => {
+      updateErrors = Array(4).fill(serverDown);
+      const { result } = await setup();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+      await waitFor(() => expect(calls).toHaveLength(5));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      expect(reporter).not.toHaveBeenCalled();
+    });
+
+    // Waiting for a session is not the server failing: those tries do not count.
+    describe("while signed out", () => {
+      const signedOutFor = (times: number) => {
+        for (let i = 0; i < times; i++) {
+          getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+        }
+      };
+
+      it("is not reported when one server failure follows the tries made signed out", async () => {
+        signedOutFor(7);
+        updateErrors = [serverDown];
+        const { result } = await setup();
+
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+        await waitFor(() => expect(calls).toHaveLength(2));
+        await waitFor(() => expect(result.current.sync.pending).toBe(0));
+        expect(getSession).toHaveBeenCalledTimes(9);
+        expect(reporter).not.toHaveBeenCalled();
+      });
+
+      it("is reported once five server failures follow the tries made signed out", async () => {
+        signedOutFor(7);
+        updateErrors = Array(5).fill(serverDown);
+        const { result } = await setup();
+
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+        await waitFor(() => expect(calls).toHaveLength(6));
+        await waitFor(() => expect(result.current.sync.pending).toBe(0));
+        expect(reporter).toHaveBeenCalledTimes(1);
+        expect(reporter.mock.calls[0][1]).toEqual({
+          source: "sync",
+          key: ["workout", "updateSet"],
+          failureCount: 5,
+          status: 503,
+        });
+      });
+
+      // "No cierres sesión" means nothing to someone who is already signed out.
+      it("is not shown on screen when the only failures are the tries made signed out", async () => {
+        getSession.mockResolvedValue({ data: { session: null }, error: null });
+        const { result } = await setup();
+
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+        await waitFor(() => expect(getSession.mock.calls.length).toBeGreaterThan(STUCK_AFTER_FAILURES + 1));
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+        expect(result.current.sync.pending).toBe(1);
+        expect(result.current.sync.stuck).toBe(false);
+        getSession.mockResolvedValue(signedIn);
+        await waitFor(() => expect(calls).toHaveLength(1));
+        await waitFor(() => expect(result.current.sync.pending).toBe(0));
+        expect(reporter).not.toHaveBeenCalled();
+      });
+    });
+
+    it("is neither reported nor shown while it simply waits offline", async () => {
+      const { result } = await setup();
+      await goOffline();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+
+      expect(result.current.sync).toEqual({ isOnline: false, pending: 1, uploading: false, stuck: false });
+      expect(reporter).not.toHaveBeenCalled();
+    });
+
+    it("is shown on screen while it keeps failing, and no longer once it is saved", async () => {
+      updateErrors = Array(1000).fill(serverDown);
+      const { result } = await setup();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+      await waitFor(() => expect(result.current.sync.stuck).toBe(true));
+      expect(result.current.sync.uploading).toBe(true);
+      updateErrors = [];
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      expect(result.current.sync.stuck).toBe(false);
+      expect(reporter).toHaveBeenCalledTimes(1);
+    });
+
+    // A change dropped with its discarded workout stops on purpose; any other error is reported.
+    it("does not report a change dropped with its discarded workout", () => {
+      reportError(new DiscardedWorkoutError(), { source: "mutation" });
+      expect(reporter).not.toHaveBeenCalled();
+
+      reportError(new Error("x"), { source: "mutation" });
+      expect(reporter).toHaveBeenCalledTimes(1);
+    });
+
+    describe("discarding while a change is tried again", () => {
+      const networkDown = { code: "", message: "TypeError: Network request failed" };
+      const updatesOf = (setId: string) =>
+        calls.filter(([kind, , id]) => kind === "update" && id === setId);
+
+      it("keeps the change when the discard is refused, and then saves it", async () => {
+        updateErrors = Array(3).fill(networkDown);
+        deleteErrors = [{ code: "42501", message: "permission denied for table workouts" }];
+        const { result } = await setup();
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+        await waitFor(() => expect(updatesOf("s1").length).toBeGreaterThan(0));
+
+        await act(() =>
+          expect(result.current.discard.mutateAsync("w1")).rejects.toMatchObject({ code: "42501" })
+        );
+
+        await waitFor(() => expect(updatesOf("s1")).toHaveLength(4));
+        await waitFor(() => expect(result.current.sync.pending).toBe(0));
+        expect(sets()[0].reps).toBe(9);
+      });
+
+      it("keeps the changes when the discard deleted nothing, and sends a later one", async () => {
+        deleteFindsRow = false;
+        const { result } = await setup();
+
+        await act(() =>
+          expect(result.current.discard.mutateAsync("w1")).rejects.toThrow("Workout w1 was not deleted")
+        );
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+        await waitFor(() => expect(updatesOf("s1")).toHaveLength(1));
+        await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      });
+
+      it("stops the change of the discarded workout only, on that client only", async () => {
+        updateErrors = [networkDown];
+        const { result } = await setup();
+        const release = hold();
+        await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+        await act(async () => result.current.discard.mutate("w1"));
+
+        await act(async () => release());
+        await waitFor(() => expect(calls).toContainEqual(["delete", "workouts", "w1"]));
+        await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+
+        expect(updatesOf("s1")).toHaveLength(1);
+        expect(reporter).not.toHaveBeenCalled();
+
+        // Another workout on the same client.
+        client.setQueryData(["workoutExercises", "w2", "es"], [exercise()]);
+        const other = await renderHook(() => useUpdateWorkoutSet("w2"), { wrapper });
+        await act(async () => other.result.current.mutate({ setId: "x1", patch: { reps: 5 } }));
+        await waitFor(() => expect(updatesOf("x1")).toHaveLength(1));
+
+        // The same workout on another client (another account's session, a test).
+        const fresh = new QueryClient({
+          defaultOptions: { queries: { retry: false }, mutations: { retryDelay: 10 } },
+        });
+        registerWorkoutOffline(fresh, { gcTime: Infinity });
+        fresh.setQueryData(keyEs, [exercise()]);
+        const again = await renderHook(() => useUpdateWorkoutSet("w1"), {
+          wrapper: ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={fresh}>{children}</QueryClientProvider>
+          ),
+        });
+        await act(async () => again.result.current.mutate({ setId: "s1", patch: { reps: 7 } }));
+        await waitFor(() => expect(calls).toContainEqual(["update", "workout_sets", "s1", { reps: 7 }]));
+        await act(async () => fresh.clear());
+      });
     });
   });
 });

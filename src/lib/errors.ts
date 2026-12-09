@@ -53,6 +53,17 @@ export class SignedOutError extends Error {
 }
 
 /**
+ * A change of a workout that was discarded: it is not sent, since the workout is
+ * gone. Expected, so it is not reported.
+ */
+export class DiscardedWorkoutError extends Error {
+  constructor() {
+    super("The workout was discarded");
+    this.name = "DiscardedWorkoutError";
+  }
+}
+
+/**
  * Keeps the HTTP status of a database answer on its error (supabase-js answers it
  * apart), so a server that failed for a moment can be told from a refusal.
  */

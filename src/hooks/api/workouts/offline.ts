@@ -1,11 +1,13 @@
-import type {
-  DehydrateOptions,
-  Mutation,
-  MutationOptions,
-  QueryClient,
+import {
+  type DehydrateOptions,
+  type Mutation,
+  type MutationOptions,
+  onlineManager,
+  type QueryClient,
 } from "@tanstack/react-query";
 
-import { isTransientError, SignedOutError } from "@/lib/errors";
+import { DiscardedWorkoutError, isTransientError, SignedOutError } from "@/lib/errors";
+import { type ErrorContext, reportError } from "@/lib/report";
 import { supabase } from "@/lib/supabase";
 import { appendSet, applySetPatch, removeSet, restoredPosition } from "./cache";
 import {
@@ -118,10 +120,21 @@ const refreshWhenDone = (qc: QueryClient, workoutId: string) =>
  */
 const retry = (_failureCount: number, error: unknown) => isTransientError(error);
 
-/** A change of the workout is sent only with a session; without one it waits (see `retry`). */
+/** The workouts discarded on each client, whose changes are no longer sent. */
+const discardedWorkouts = new WeakMap<QueryClient, Set<string>>();
+
+/**
+ * A change of the workout is sent only with a session; without one it waits (see
+ * `retry`). A change of a discarded workout is not sent: one that was being tried
+ * again when the workout was discarded stops there (see `dropWorkoutMutations`).
+ */
 const withSession =
-  <TVariables, TData>(send: (variables: TVariables) => Promise<TData>) =>
+  <TVariables extends { workoutId: string }, TData>(
+    qc: QueryClient,
+    send: (variables: TVariables) => Promise<TData>
+  ) =>
   async (variables: TVariables) => {
+    if (discardedWorkouts.get(qc)?.has(variables.workoutId)) throw new DiscardedWorkoutError();
     const { data, error } = await supabase.auth.getSession();
     if (error || !data.session) throw new SignedOutError();
     return send(variables);
@@ -191,7 +204,7 @@ function putBackEdit(qc: QueryClient, workoutId: string, context: EditContext | 
 export const workoutMutations = {
   updateSet: (qc: QueryClient): MutationOptions<void, Error, UpdateSetVariables, EditContext> => ({
     mutationKey: workoutMutationKeys.updateSet,
-    mutationFn: withSession(({ setId, patch }: UpdateSetVariables) => updateWorkoutSet(setId, patch)),
+    mutationFn: withSession(qc, ({ setId, patch }: UpdateSetVariables) => updateWorkoutSet(setId, patch)),
     onMutate: async ({ workoutId, setId, patch }) => {
       const found = findSet(qc, workoutId, setId);
       const values = found
@@ -210,7 +223,7 @@ export const workoutMutations = {
   /** The new set is on the table at once, with the id it will be saved with. */
   addSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, AddSetVariables> => ({
     mutationKey: workoutMutationKeys.addSet,
-    mutationFn: withSession(({ id, workoutExerciseId, position, weight, reps }: AddSetVariables) =>
+    mutationFn: withSession(qc, ({ id, workoutExerciseId, position, weight, reps }: AddSetVariables) =>
       addWorkoutSet({ id, workoutExerciseId, position, weight, reps })
     ),
     onMutate: ({ workoutId, workoutExerciseId, id, position, weight, reps }) =>
@@ -237,7 +250,7 @@ export const workoutMutations = {
 
   deleteSet: (qc: QueryClient): MutationOptions<void, Error, DeleteSetVariables, DeleteContext> => ({
     mutationKey: workoutMutationKeys.deleteSet,
-    mutationFn: withSession(({ setId }: DeleteSetVariables) => deleteWorkoutSet(setId)),
+    mutationFn: withSession(qc, ({ setId }: DeleteSetVariables) => deleteWorkoutSet(setId)),
     onMutate: async ({ workoutId, setId }) => {
       const removed = findSet(qc, workoutId, setId);
       await showChange(qc, workoutId, (data) => removeSet(data, setId));
@@ -268,7 +281,7 @@ export const workoutMutations = {
    */
   restoreSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, RestoreSetVariables> => ({
     mutationKey: workoutMutationKeys.restoreSet,
-    mutationFn: withSession(({ workoutId, workoutExerciseId, id, set }: RestoreSetVariables) => {
+    mutationFn: withSession(qc, ({ workoutId, workoutExerciseId, id, set }: RestoreSetVariables) => {
       // Read now, not when it was deleted: the person may have added a set since.
       const remaining =
         cachedExercises(qc, workoutId)
@@ -309,7 +322,7 @@ export const workoutMutations = {
    */
   addExercise: (qc: QueryClient): MutationOptions<string, Error, AddExerciseVariables> => ({
     mutationKey: workoutMutationKeys.addExercise,
-    mutationFn: withSession(({ workoutId, gymbroExerciseId, id }: AddExerciseVariables) =>
+    mutationFn: withSession(qc, ({ workoutId, gymbroExerciseId, id }: AddExerciseVariables) =>
       addWorkoutExercise(workoutId, gymbroExerciseId, id)
     ),
     onSuccess: (_id, { workoutId }) => qc.invalidateQueries(exercisesOf(workoutId)),
@@ -322,13 +335,73 @@ export const workoutMutations = {
    */
   swapExercise: (qc: QueryClient): MutationOptions<void, Error, SwapExerciseVariables> => ({
     mutationKey: workoutMutationKeys.swapExercise,
-    mutationFn: withSession(({ workoutExerciseId, gymbroExerciseId }: SwapExerciseVariables) =>
+    mutationFn: withSession(qc, ({ workoutExerciseId, gymbroExerciseId }: SwapExerciseVariables) =>
       swapWorkoutExercise(workoutExerciseId, gymbroExerciseId)
     ),
     onSuccess: (_data, { workoutId }) => qc.invalidateQueries(exercisesOf(workoutId)),
     retry,
   }),
 };
+
+/**
+ * After this many failures in a row a change is stuck: it is still tried again
+ * (holding it is safer than dropping it), but the screen says so
+ * (`useWorkoutSync`) and it is reported once.
+ */
+export const STUCK_AFTER_FAILURES = 5;
+
+/** What can be told of a failure without what was typed: its code and HTTP status. */
+function failureDetails(error: unknown): Pick<ErrorContext, "code" | "status"> {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  return {
+    ...(typeof code === "string" && code !== "" ? { code } : {}),
+    ...(typeof status === "number" ? { status } : {}),
+  };
+}
+
+/** The failures in a row of each change that count toward stuck (see `watchWorkoutFailures`). */
+const consecutiveFailures = new WeakMap<Mutation, number>();
+const watchedClients = new WeakSet<QueryClient>();
+
+/** Whether a change failed `STUCK_AFTER_FAILURES` times in a row while online and signed in. */
+export const isStuckWorkoutChange = (mutation: Mutation) =>
+  (consecutiveFailures.get(mutation) ?? 0) >= STUCK_AFTER_FAILURES;
+
+/**
+ * Counts the failures in a row of each workout change, and reports once a change
+ * that reaches `STUCK_AFTER_FAILURES`. Only failures of the server or the network
+ * while online count: a try made signed out (`SignedOutError`) is waiting for a
+ * session, not a problem of the server, so it starts the count again; a failure
+ * while offline is left out (offline the change is paused). Only the key, the
+ * count and the code or status are sent, never the values of the sets. Watching
+ * a client twice does nothing.
+ */
+export function watchWorkoutFailures(qc: QueryClient) {
+  if (watchedClients.has(qc)) return;
+  watchedClients.add(qc);
+  const reported = new WeakSet<Mutation>();
+  qc.getMutationCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "failed") return;
+    const { mutation } = event;
+    const { error } = event.action;
+    if (!isWorkoutMutation(mutation)) return;
+    if (error instanceof SignedOutError) {
+      consecutiveFailures.set(mutation, 0);
+      return;
+    }
+    if (!onlineManager.isOnline()) return;
+    const count = (consecutiveFailures.get(mutation) ?? 0) + 1;
+    consecutiveFailures.set(mutation, count);
+    if (count < STUCK_AFTER_FAILURES || reported.has(mutation)) return;
+    reported.add(mutation);
+    reportError(new Error("A workout change keeps failing"), {
+      source: "sync",
+      key: mutation.options.mutationKey,
+      failureCount: count,
+      ...failureDetails(error),
+    });
+  });
+}
 
 /**
  * Registers the workout changes on the client by key, so one saved on the phone
@@ -344,6 +417,7 @@ export function registerWorkoutOffline(qc: QueryClient, { gcTime }: { gcTime: nu
   qc.setMutationDefaults(workoutMutationKeys.swapExercise, workoutMutations.swapExercise(qc));
   qc.setQueryDefaults(["activeWorkout"], { gcTime });
   qc.setQueryDefaults(["workoutExercises"], { gcTime });
+  watchWorkoutFailures(qc);
 }
 
 /**
@@ -379,8 +453,15 @@ export const resumeWorkoutMutations = (qc: QueryClient) =>
       .map((mutation) => mutation.continue().catch(() => undefined))
   );
 
-/** Forgets the changes of a workout that is being discarded, so none is sent after it. */
+/**
+ * Forgets the changes of a workout once it is discarded, so none is sent after
+ * it. A change being tried again at that moment is out of the cache but still
+ * runs; it stops before sending (see `withSession`).
+ */
 export function dropWorkoutMutations(qc: QueryClient, workoutId: string) {
+  const discarded = discardedWorkouts.get(qc) ?? new Set<string>();
+  discarded.add(workoutId);
+  discardedWorkouts.set(qc, discarded);
   const cache = qc.getMutationCache();
   cache.findAll({ predicate: isPendingWorkoutChange(workoutId) }).forEach((mutation) => cache.remove(mutation));
 }

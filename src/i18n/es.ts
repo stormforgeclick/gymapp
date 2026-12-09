@@ -466,6 +466,8 @@ export const es = {
         other: "Sin conexión · {count} cambios por subir",
       },
       uploading: "Subiendo cambios…",
+      // A change keeps failing while online: it is still tried, and Finish waits for it.
+      stuck: "No podemos subir tus cambios. Seguimos intentando; no cierres sesión.",
     },
     toast: {
       discarded: "Entrenamiento descartado",

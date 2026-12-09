@@ -460,6 +460,8 @@ export const en: Translations = {
         other: "Offline · {count} changes to upload",
       },
       uploading: "Uploading changes…",
+      // A change keeps failing while online: it is still tried, and Finish waits for it.
+      stuck: "We can't upload your changes. We keep trying; don't log out.",
     },
     toast: {
       discarded: "Workout discarded",

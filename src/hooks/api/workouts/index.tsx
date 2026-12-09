@@ -18,7 +18,9 @@ import { applySetPatch, removeSet } from "./cache";
 import {
   dropWorkoutMutations,
   isPendingWorkoutChange,
+  isStuckWorkoutChange,
   isWorkoutChange,
+  watchWorkoutFailures,
   workoutMutations,
   workoutScope,
 } from "./offline";
@@ -116,13 +118,19 @@ export const useFinishWorkout = (workoutId?: string) => {
   });
 };
 
-/** Deletes an open workout; its changes still waiting are dropped first, so none is sent after it. */
+/**
+ * Deletes an open workout. Its changes still waiting are dropped only once the
+ * delete is saved, so none is sent after it; if the delete fails they stay and
+ * are sent, and the workout stays as it was.
+ */
 export const useDiscardWorkout = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (workoutId: string) => discardWorkout(workoutId),
-    onMutate: (workoutId) => dropWorkoutMutations(qc, workoutId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["activeWorkout"] }),
+    onSuccess: (_data, workoutId) => {
+      dropWorkoutMutations(qc, workoutId);
+      return qc.invalidateQueries({ queryKey: ["activeWorkout"] });
+    },
   });
 };
 
@@ -237,14 +245,23 @@ export const useSwapWorkoutExercise = (workoutId: string) => {
 /**
  * The connection and the changes of this workout not yet saved. `uploading` is
  * true while sending what waited offline (or what is being tried again), not for
- * each change saved right away.
+ * each change saved right away. `stuck` is true while online and a change has
+ * failed `STUCK_AFTER_FAILURES` times in a row on the server or the network
+ * (tries made signed out do not count): it is still tried again, and finishing
+ * waits behind it.
  */
 export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
   const qc = useQueryClient();
+  // Counts the failures toward stuck; `registerWorkoutOffline` already does on the app's client.
+  useState(() => watchWorkoutFailures(qc));
   const isOnline = useIsOnline();
   const failures = useMutationState<number>({
     filters: { predicate: isPendingWorkoutChange(workoutId) },
     select: (mutation) => mutation.state.failureCount,
+  });
+  const stuckChanges = useMutationState<boolean>({
+    filters: { predicate: isPendingWorkoutChange(workoutId) },
+    select: isStuckWorkoutChange,
   });
   const pending = failures.length;
   // Whether changes piled up offline; it lasts until all of them are saved.
@@ -299,6 +316,7 @@ export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
     isOnline,
     pending,
     uploading: isOnline && pending > 0 && (backlog || failures.some((count) => count > 0)),
+    stuck: isOnline && stuckChanges.some(Boolean),
   };
 };
 

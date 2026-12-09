@@ -12,6 +12,8 @@ interface SyncStatusProps {
   pending: number;
   /** Sending what waited offline. */
   uploading: boolean;
+  /** A change keeps failing while online; it is still tried again. */
+  stuck?: boolean;
 }
 
 const styles = {
@@ -26,10 +28,11 @@ const styles = {
 
 /**
  * A quiet line under the progress bar: offline (and how many changes wait to
- * be uploaded) or uploading them. Nothing when everything is saved. It never
- * blocks: the workout goes on offline.
+ * be uploaded), uploading them, or that a change keeps failing (which is why
+ * finishing waits). Nothing when everything is saved. It never blocks: the
+ * workout goes on offline.
  */
-const SyncStatus = ({ isOnline, pending, uploading }: SyncStatusProps) => {
+const SyncStatus = ({ isOnline, pending, uploading, stuck = false }: SyncStatusProps) => {
   const { t } = useT();
   const theme = useTheme();
 
@@ -39,6 +42,8 @@ const SyncStatus = ({ isOnline, pending, uploading }: SyncStatusProps) => {
       pending > 0
         ? t("workout.sync.offlinePending", { count: pending })
         : t("workout.sync.offline");
+  } else if (stuck) {
+    text = t("workout.sync.stuck");
   } else if (uploading) {
     text = t("workout.sync.uploading");
   }
@@ -47,7 +52,7 @@ const SyncStatus = ({ isOnline, pending, uploading }: SyncStatusProps) => {
   return (
     <View style={styles.row} accessibilityLiveRegion="polite">
       <MaterialCommunityIcons
-        name={isOnline ? "cloud-upload-outline" : "cloud-off-outline"}
+        name={!isOnline ? "cloud-off-outline" : stuck ? "cloud-alert" : "cloud-upload-outline"}
         size={14}
         color={theme.textSecondary}
       />

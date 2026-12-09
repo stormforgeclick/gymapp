@@ -142,7 +142,7 @@ type Setup = {
   /** What adding an exercise answers: its new id, or a failure. */
   addExercise?: () => Promise<string>;
   /** The connection and the changes of this workout still to upload. */
-  sync?: { isOnline: boolean; pending: number; uploading: boolean };
+  sync?: { isOnline: boolean; pending: number; uploading: boolean; stuck?: boolean };
 };
 
 const bench = (sets = [makeSet({ id: "s1", completed: true }), makeSet({ id: "s2", position: 2, completed: true })]) =>
@@ -515,6 +515,16 @@ describe("WorkoutScreen", () => {
         "No pudimos subir algunos cambios. Recargamos el entrenamiento.",
         { tone: "error" }
       );
+    });
+
+    // A change keeps failing: it is held, and the person learns why Finish waits.
+    it("says when changes keep failing to upload, instead of uploading", async () => {
+      await setup({ sync: { isOnline: true, pending: 2, uploading: true, stuck: true } });
+
+      expect(
+        screen.getByText("No podemos subir tus cambios. Seguimos intentando; no cierres sesión.")
+      ).toBeTruthy();
+      expect(screen.queryByText("Subiendo cambios…")).toBeNull();
     });
 
     it("says nothing while online with everything saved", async () => {
