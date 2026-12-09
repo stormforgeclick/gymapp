@@ -1,5 +1,11 @@
 import { supabase } from "@/lib/supabase";
-import { HISTORY_PAGE_SIZE, addWorkoutSet, getWorkout, getWorkoutHistory } from "../queries";
+import {
+  HISTORY_PAGE_SIZE,
+  addWorkoutSet,
+  discardWorkout,
+  getWorkout,
+  getWorkoutHistory,
+} from "../queries";
 
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
 
@@ -217,5 +223,45 @@ describe("getWorkoutHistory", () => {
     stubHistory({ data: null, error: new Error("boom") });
 
     await expect(getWorkoutHistory(null)).rejects.toThrow("boom");
+  });
+});
+
+/** Stands in for `from("workouts").delete().eq("id", ...).select("id")`. */
+const stubDelete = (result: { data: unknown; error: unknown }) => {
+  const select = jest.fn().mockResolvedValue(result);
+  const eq = jest.fn(() => ({ select }));
+  const del = jest.fn(() => ({ eq }));
+  from.mockReturnValue({ delete: del });
+  return { del, eq, select };
+};
+
+describe("discardWorkout", () => {
+  beforeEach(() => from.mockReset());
+
+  it("deletes the workout with that id and asks which rows went", async () => {
+    const { del, eq, select } = stubDelete({ data: [{ id: "w-1" }], error: null });
+
+    await expect(discardWorkout("w-1")).resolves.toBeUndefined();
+
+    expect(from).toHaveBeenCalledWith("workouts");
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(eq).toHaveBeenCalledWith("id", "w-1");
+    expect(select).toHaveBeenCalledWith("id");
+  });
+
+  // A database that doesn't let the user delete it (for example one without the
+  // policy for finished workouts) deletes nothing and reports no error. Saying it
+  // was deleted would leave it counting in Progress.
+  it("fails when nothing was deleted", async () => {
+    stubDelete({ data: [], error: null });
+
+    await expect(discardWorkout("w-1")).rejects.toThrow("Workout w-1 was not deleted");
+  });
+
+  it("fails with the database error", async () => {
+    const error = new Error("network down");
+    stubDelete({ data: null, error });
+
+    await expect(discardWorkout("w-1")).rejects.toBe(error);
   });
 });

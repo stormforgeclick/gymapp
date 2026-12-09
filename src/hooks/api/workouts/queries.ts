@@ -132,12 +132,22 @@ export async function finishWorkout(workoutId: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Deletes a workout, open or finished, with its exercises and sets. A database
+ * that doesn't let the user delete it deletes nothing without an error (row
+ * level security), so the deleted rows are read back and an empty answer fails:
+ * the app must never say it is gone while it still counts in Progress.
+ */
 export async function discardWorkout(workoutId: string): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("workouts")
     .delete()
-    .eq("id", workoutId);
+    .eq("id", workoutId)
+    .select("id");
   if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(`Workout ${workoutId} was not deleted`);
+  }
 }
 
 export async function updateWorkoutSet(

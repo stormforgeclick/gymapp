@@ -18,13 +18,19 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-/** Stands in for `from(table).update(...).eq(...)` and `from(table).delete().eq(...)`. */
+/**
+ * Stands in for `from(table).update(...).eq(...)` and `from(table).delete().eq(...)`.
+ * A workout's delete also reads back the deleted rows with `.select("id")`: one row
+ * when it worked.
+ */
 const stubTable = (answer: Promise<{ error: Error | null }>) => {
-  const eq = jest.fn(() => answer);
+  const deleted = answer.then(({ error }) => ({ data: error ? null : [{ id: "w1" }], error }));
+  const select = jest.fn(() => deleted);
+  const eq = jest.fn(() => Object.assign(answer, { select }));
   const update = jest.fn(() => ({ eq }));
   const remove = jest.fn(() => ({ eq }));
   from.mockReturnValue({ update, delete: remove });
-  return { eq, update, remove };
+  return { eq, update, remove, select };
 };
 
 const key = ["workoutExercises", "w1", "es"];
@@ -169,7 +175,7 @@ describe("finished workout edits", () => {
 
     it("takes the workout out of the history at once and deletes it", async () => {
       const answer = deferred();
-      const { remove, eq } = stubTable(answer.promise);
+      const { remove, eq, select } = stubTable(answer.promise);
       const { result } = await renderHook(() => useDeleteFinishedWorkout(), { wrapper });
 
       await act(async () => {
@@ -180,6 +186,7 @@ describe("finished workout edits", () => {
       expect(from).toHaveBeenCalledWith("workouts");
       expect(remove).toHaveBeenCalled();
       expect(eq).toHaveBeenCalledWith("id", "w1");
+      expect(select).toHaveBeenCalledWith("id");
 
       await act(async () => answer.resolve({ error: null }));
       await waitFor(() => expect(result.current.isSuccess).toBe(true));
