@@ -2,7 +2,7 @@ import { errorKind } from "./errors";
 
 export type ErrorContext = {
   /** Where the error was caught. */
-  source: "query" | "mutation" | "boundary";
+  source: "query" | "mutation" | "boundary" | "storage";
   /** The query key, for errors from queries. */
   key?: readonly unknown[];
 };

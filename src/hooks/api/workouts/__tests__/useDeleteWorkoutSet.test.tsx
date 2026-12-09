@@ -7,7 +7,13 @@ import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import { useDeleteWorkoutSet } from "..";
 import type { WorkoutExercise } from "../queries";
 
-jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
+// Changes to a workout are sent only with a session.
+jest.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: jest.fn(),
+    auth: { getSession: () => Promise.resolve({ data: { session: {} }, error: null }) },
+  },
+}));
 
 const from = supabase.from as unknown as jest.Mock;
 
@@ -40,7 +46,7 @@ describe("useDeleteWorkoutSet", () => {
   const setup = () => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(key, [exercise()]);
-    return renderHook(() => useDeleteWorkoutSet("w1", "es"), { wrapper });
+    return renderHook(() => useDeleteWorkoutSet("w1"), { wrapper });
   };
 
   beforeEach(() => from.mockReset());

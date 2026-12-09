@@ -5,7 +5,15 @@ import type { ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAddWorkoutExercise } from "..";
 
-jest.mock("@/lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
+// Changes to a workout are sent only with a session.
+jest.mock("@/lib/supabase", () => ({
+  supabase: {
+    rpc: jest.fn(),
+    auth: { getSession: () => Promise.resolve({ data: { session: {} }, error: null }) },
+  },
+}));
+// The row's id is made on the phone, so sending it twice adds it once.
+jest.mock("expo-crypto", () => ({ randomUUID: () => "we-new" }));
 
 const rpc = supabase.rpc as unknown as jest.Mock;
 
@@ -17,7 +25,7 @@ describe("useAddWorkoutExercise", () => {
   const isStale = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated;
   const key = ["workoutExercises", "w1", "es"];
 
-  const setup = () => renderHook(() => useAddWorkoutExercise("w1", "es"), { wrapper });
+  const setup = () => renderHook(() => useAddWorkoutExercise("w1"), { wrapper });
 
   beforeEach(() => {
     rpc.mockReset();
@@ -40,6 +48,7 @@ describe("useAddWorkoutExercise", () => {
     expect(rpc).toHaveBeenCalledWith("add_workout_exercise", {
       p_workout_id: "w1",
       p_gymbro_exercise_id: "ge-9",
+      p_id: "we-new",
     });
     expect(id).toBe("we-new");
   });

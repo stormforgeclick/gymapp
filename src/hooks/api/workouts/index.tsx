@@ -1,15 +1,28 @@
 import {
   type InfiniteData,
+  type MutateOptions,
   type QueryClient,
+  type UseMutationResult,
   useInfiniteQuery,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { appendSet, applySetPatch, removeSet, restoredPosition } from "./cache";
+import { useEffect, useRef, useState } from "react";
+
+import { useIsOnline } from "@/hooks/useIsOnline";
+import type { Language } from "@/i18n";
+import { newId } from "@/lib/id";
+import { applySetPatch, removeSet } from "./cache";
 import {
-  addWorkoutExercise,
-  addWorkoutSet,
+  dropWorkoutMutations,
+  isPendingWorkoutChange,
+  isWorkoutChange,
+  workoutMutations,
+  workoutScope,
+} from "./offline";
+import {
   deleteWorkoutSet,
   discardWorkout,
   finishWorkout,
@@ -20,14 +33,12 @@ import {
   getWorkoutHistory,
   HISTORY_PAGE_SIZE,
   startWorkout,
-  swapWorkoutExercise,
   updateWorkoutSet,
   type WorkoutExercise,
   type WorkoutRow,
   type WorkoutSet,
   type WorkoutSetPatch,
 } from "./queries";
-import type { Language } from "@/i18n";
 
 const workoutKey = (workoutId: string, language: Language) =>
   ["workoutExercises", workoutId, language] as const;
@@ -84,10 +95,15 @@ export const useStartWorkout = () => {
   });
 };
 
-export const useFinishWorkout = () => {
+/**
+ * Finishes a workout. Given the workout, it waits behind that workout's changes
+ * not yet saved (same scope), so it never finishes before what was logged is in.
+ */
+export const useFinishWorkout = (workoutId?: string) => {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (workoutId: string) => finishWorkout(workoutId),
+    mutationFn: (id: string) => finishWorkout(id),
+    scope: workoutId ? workoutScope(workoutId) : undefined,
     onSuccess: () =>
       Promise.all([
         qc.invalidateQueries({ queryKey: ["activeWorkout"] }),
@@ -100,104 +116,175 @@ export const useFinishWorkout = () => {
   });
 };
 
+/** Deletes an open workout; its changes still waiting are dropped first, so none is sent after it. */
 export const useDiscardWorkout = () => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (workoutId: string) => discardWorkout(workoutId),
+    onMutate: (workoutId) => dropWorkoutMutations(qc, workoutId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["activeWorkout"] }),
   });
 };
 
 /**
- * Edits to a set are applied to the cache first so the table feels instant;
- * if the save fails the previous data is restored.
+ * The mutation of a change to the open workout. The hooks keep the screen's
+ * calls short: they add the workout (and the ids made on the phone) to what the
+ * screen passes, since a change sent after a restart only has its variables.
  */
-export const useUpdateWorkoutSet = (workoutId: string, language: Language) => {
-  const qc = useQueryClient();
-  const key = workoutKey(workoutId, language);
+function withVariables<TData, TVariables, TContext, TInput>(
+  mutation: UseMutationResult<TData, Error, TVariables, TContext>,
+  toVariables: (input: TInput) => TVariables
+) {
+  return {
+    ...mutation,
+    mutate: (input: TInput, options?: MutateOptions<TData, Error, TVariables, TContext>) =>
+      mutation.mutate(toVariables(input), options),
+    mutateAsync: (input: TInput, options?: MutateOptions<TData, Error, TVariables, TContext>) =>
+      mutation.mutateAsync(toVariables(input), options),
+  };
+}
 
-  return useMutation({
-    mutationFn: ({ setId, patch }: { setId: string; patch: WorkoutSetPatch }) =>
-      updateWorkoutSet(setId, patch),
-    onMutate: async ({ setId, patch }) => {
-      await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<WorkoutExercise[]>(key);
-      qc.setQueryData<WorkoutExercise[]>(
-        key,
-        (data) => data && applySetPatch(data, setId, patch)
-      );
-      return { previous };
-    },
-    onError: (_error, _vars, context) => {
-      if (context?.previous) qc.setQueryData(key, context.previous);
-    },
+/**
+ * Edits to a set are applied to the cache first so the table feels instant;
+ * if the save fails the previous data is restored. Offline the edit waits and
+ * is sent once there is a connection.
+ */
+export const useUpdateWorkoutSet = (workoutId: string) => {
+  const qc = useQueryClient();
+  const mutation = useMutation({
+    ...workoutMutations.updateSet(qc),
+    scope: workoutScope(workoutId),
   });
+  return withVariables(mutation, (input: { setId: string; patch: WorkoutSetPatch }) => ({
+    workoutId,
+    ...input,
+  }));
 };
 
-export const useAddWorkoutSet = (workoutId: string, language: Language) => {
+/** The new set shows at once, with an id made on the phone that later edits use. */
+export const useAddWorkoutSet = (workoutId: string) => {
   const qc = useQueryClient();
-  const key = workoutKey(workoutId, language);
-
-  return useMutation({
-    mutationFn: addWorkoutSet,
-    onSuccess: (created: WorkoutSet, { workoutExerciseId }) => {
-      qc.setQueryData<WorkoutExercise[]>(
-        key,
-        (data) => data && appendSet(data, workoutExerciseId, created)
-      );
-    },
+  const mutation = useMutation({
+    ...workoutMutations.addSet(qc),
+    scope: workoutScope(workoutId),
   });
+  return withVariables(
+    mutation,
+    (input: { workoutExerciseId: string; position: number; weight: number | null; reps: number | null }) => ({
+      workoutId,
+      id: newId(),
+      ...input,
+    })
+  );
 };
 
 /**
- * Brings back a set that was just deleted, with the weight, reps and done mark
- * it had. It is saved again (the delete is real), so it can fail, for example
- * when the workout was finished in the meantime.
+ * Brings back a set that was just deleted (see `workoutMutations.restoreSet`).
+ * It returns with a new id, made on the phone.
  */
-export const useRestoreWorkoutSet = (workoutId: string, language: Language) => {
+export const useRestoreWorkoutSet = (workoutId: string) => {
   const qc = useQueryClient();
-  const key = workoutKey(workoutId, language);
-
-  return useMutation({
-    mutationFn: ({
-      workoutExerciseId,
-      set,
-    }: {
-      workoutExerciseId: string;
-      set: WorkoutSet;
-    }) => {
-      // Read now, not when it was deleted: the person may have added a set since.
-      const remaining =
-        qc
-          .getQueryData<WorkoutExercise[]>(key)
-          ?.find((exercise) => exercise.id === workoutExerciseId)?.sets ?? [];
-
-      return addWorkoutSet({
-        workoutExerciseId,
-        position: restoredPosition(remaining, set),
-        weight: set.weight,
-        reps: set.reps,
-        completed: set.completed,
-      });
-    },
-    onSuccess: (created, { workoutExerciseId, set }) => {
-      // The planned reps belong to a position, so they only come back with the set
-      // when it landed on the position it had.
-      const restored =
-        created.position === set.position
-          ? {
-              ...created,
-              target_min_reps: set.target_min_reps,
-              target_max_reps: set.target_max_reps,
-            }
-          : created;
-
-      qc.setQueryData<WorkoutExercise[]>(
-        key,
-        (data) => data && appendSet(data, workoutExerciseId, restored)
-      );
-    },
+  const mutation = useMutation({
+    ...workoutMutations.restoreSet(qc),
+    scope: workoutScope(workoutId),
   });
+  return withVariables(mutation, (input: { workoutExerciseId: string; set: WorkoutSet }) => ({
+    workoutId,
+    id: newId(),
+    ...input,
+  }));
+};
+
+export const useDeleteWorkoutSet = (workoutId: string) => {
+  const qc = useQueryClient();
+  const mutation = useMutation({
+    ...workoutMutations.deleteSet(qc),
+    scope: workoutScope(workoutId),
+  });
+  return withVariables(mutation, (setId: string) => ({ workoutId, setId }));
+};
+
+/**
+ * Adds an exercise to this workout only (the routine stays the same) and
+ * answers its id, made on the phone so sending it twice adds it once.
+ */
+export const useAddWorkoutExercise = (workoutId: string) => {
+  const qc = useQueryClient();
+  const mutation = useMutation({
+    ...workoutMutations.addExercise(qc),
+    scope: workoutScope(workoutId),
+  });
+  return withVariables(mutation, (gymbroExerciseId: string) => ({
+    workoutId,
+    gymbroExerciseId,
+    id: newId(),
+  }));
+};
+
+/** Swaps the exercise of one row of this workout only (see `workoutMutations.swapExercise`). */
+export const useSwapWorkoutExercise = (workoutId: string) => {
+  const qc = useQueryClient();
+  const mutation = useMutation({
+    ...workoutMutations.swapExercise(qc),
+    scope: workoutScope(workoutId),
+  });
+  return withVariables(
+    mutation,
+    (input: { workoutExerciseId: string; gymbroExerciseId: string }) => ({ workoutId, ...input })
+  );
+};
+
+/**
+ * The connection and the changes of this workout not yet saved. `uploading` is
+ * true while sending what waited offline (or what is being tried again), not for
+ * each change saved right away.
+ */
+export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
+  const qc = useQueryClient();
+  const isOnline = useIsOnline();
+  const failures = useMutationState<number>({
+    filters: { predicate: isPendingWorkoutChange(workoutId) },
+    select: (mutation) => mutation.state.failureCount,
+  });
+  const pending = failures.length;
+  // Whether changes piled up offline; it lasts until all of them are saved.
+  const [backlog, setBacklog] = useState(false);
+  if (!isOnline && pending > 0 && !backlog) setBacklog(true);
+  if (pending === 0 && backlog) setBacklog(false);
+
+  // A change refused by the database, even one sent after a restart that no
+  // screen started, is told once its queue is done and the workout is read again.
+  const refused = useRef(false);
+  const [refusals, setRefusals] = useState(0);
+  const onRefusedRef = useRef(onRefused);
+  useEffect(() => {
+    onRefusedRef.current = onRefused;
+  });
+  useEffect(
+    () =>
+      qc.getMutationCache().subscribe((event) => {
+        if (
+          event.type === "updated" &&
+          event.action.type === "error" &&
+          isWorkoutChange(workoutId)(event.mutation)
+        ) {
+          refused.current = true;
+          setRefusals((count) => count + 1);
+        }
+      }),
+    [qc, workoutId]
+  );
+  useEffect(() => {
+    if (pending > 0 || !refused.current) return;
+    refused.current = false;
+    onRefusedRef.current?.();
+  }, [pending, refusals]);
+
+  return {
+    isOnline,
+    pending,
+    uploading: isOnline && pending > 0 && (backlog || failures.some((count) => count > 0)),
+  };
 };
 
 /**
@@ -302,57 +389,3 @@ export const useDeleteFinishedWorkout = () => {
   });
 };
 
-/**
- * Adds an exercise to this workout only (the routine stays the same) and
- * answers its id. It resolves once the workout's exercises are read again, so
- * the new one is already in the cache for the screen to show.
- */
-export const useAddWorkoutExercise = (workoutId: string, language: Language) => {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: (gymbroExerciseId: string) =>
-      addWorkoutExercise(workoutId, gymbroExerciseId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: workoutKey(workoutId, language) }),
-  });
-};
-
-/**
- * Swaps the exercise of one row of this workout only. The row keeps its sets
- * and their planned reps; the exercises are read again once it is saved.
- */
-export const useSwapWorkoutExercise = (workoutId: string, language: Language) => {
-  const qc = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({
-      workoutExerciseId,
-      gymbroExerciseId,
-    }: {
-      workoutExerciseId: string;
-      gymbroExerciseId: string;
-    }) => swapWorkoutExercise(workoutExerciseId, gymbroExerciseId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: workoutKey(workoutId, language) }),
-  });
-};
-
-export const useDeleteWorkoutSet = (workoutId: string, language: Language) => {
-  const qc = useQueryClient();
-  const key = workoutKey(workoutId, language);
-
-  return useMutation({
-    mutationFn: (setId: string) => deleteWorkoutSet(setId),
-    onMutate: async (setId) => {
-      await qc.cancelQueries({ queryKey: key });
-      const previous = qc.getQueryData<WorkoutExercise[]>(key);
-      qc.setQueryData<WorkoutExercise[]>(
-        key,
-        (data) => data && removeSet(data, setId)
-      );
-      return { previous };
-    },
-    onError: (_error, _setId, context) => {
-      if (context?.previous) qc.setQueryData(key, context.previous);
-    },
-  });
-};
