@@ -131,11 +131,13 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
     updateMut.isPending ||
     deleteMut.isPending ||
     moveMut.isPending;
+  // The database's own text is English and technical, so the sheet says what failed.
   const errorMsg =
-    createMut.error?.message ??
-    updateMut.error?.message ??
-    deleteMut.error?.message ??
-    null;
+    createMut.error || updateMut.error
+      ? t("routines.sheet.saveError")
+      : deleteMut.error
+        ? t("routines.sheet.deleteError")
+        : null;
 
   useEffect(() => {
     bottomSheetModalRef.current?.present();

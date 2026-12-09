@@ -224,7 +224,7 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
     <ScreenContainer edges={["top", "bottom"]} testID="screen-workout-detail">
       <ScreenHeader
         title={title}
-        overline={routineName ?? (row && finishedAt ? t("history.freeWorkout") : undefined)}
+        overline={routineName ?? (row && finishedAt ? t("history.deletedRoutine") : undefined)}
         onBack={() => router.back()}
         size="headline"
         right={

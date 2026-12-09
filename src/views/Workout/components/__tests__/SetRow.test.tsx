@@ -1,4 +1,5 @@
 import { render, screen, userEvent } from "@testing-library/react-native";
+import * as Haptics from "expo-haptics";
 
 import { makeSet } from "@/test-utils/factories";
 import SetRow from "../SetRow";
@@ -14,6 +15,16 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
+// The vibration motor is native; the test only checks that a tap is felt.
+jest.mock("expo-haptics", () => ({
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  performAndroidHapticsAsync: jest.fn(() => Promise.resolve()),
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success" },
+  AndroidHaptics: { Confirm: "confirm", Virtual_Key: "virtual-key" },
+}));
+
 const setup = (props: Partial<React.ComponentProps<typeof SetRow>> = {}) =>
   render(
     <SetRow
@@ -27,6 +38,48 @@ const setup = (props: Partial<React.ComponentProps<typeof SetRow>> = {}) =>
   );
 
 describe("SetRow", () => {
+  beforeEach(() => (Haptics.impactAsync as jest.Mock).mockClear());
+
+  describe("marking a set done", () => {
+    const doneLabel = "Serie 1 hecha";
+
+    it("gives a light tap when the set becomes done", async () => {
+      const onChange = jest.fn();
+      await setup({ set: makeSet({ completed: false }), onChange });
+
+      await userEvent.setup().press(screen.getByLabelText(doneLabel));
+
+      expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ completed: true }));
+      expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+      expect(Haptics.impactAsync).toHaveBeenCalledWith("light");
+    });
+
+    // The hint now shows the whole range; "did what I planned" still saves the minimum.
+    it("saves the planned minimum when the reps were left empty", async () => {
+      const onChange = jest.fn();
+      await setup({
+        set: makeSet({ completed: false, reps: null }),
+        placeholderReps: 8,
+        placeholderMaxReps: 12,
+        onChange,
+      });
+
+      await userEvent.setup().press(screen.getByLabelText(doneLabel));
+
+      expect(onChange).toHaveBeenCalledWith({ completed: true, reps: 8 });
+    });
+
+    it("stays still when a done set is unchecked", async () => {
+      const onChange = jest.fn();
+      await setup({ set: makeSet({ completed: true }), onChange });
+
+      await userEvent.setup().press(screen.getByLabelText(doneLabel));
+
+      expect(onChange).toHaveBeenCalledWith({ completed: false });
+      expect(Haptics.impactAsync).not.toHaveBeenCalled();
+    });
+  });
+
   it("shows the set number as plain text, not as a button", async () => {
     await setup({ number: 3 });
 

@@ -32,6 +32,7 @@ import { suggestRoutine } from "@/lib/suggestRoutine";
 import { weekDays, weekStreak, weeklyCounts, weeklyGoal } from "@/lib/weeks";
 import ExercisePickerSheet from "./components/ExercisePickerSheet";
 import ExerciseProgressCard from "./components/ExerciseProgressCard";
+import HistoryLink from "./components/HistoryLink";
 import ProgressSkeleton from "./components/ProgressSkeleton";
 import RecentRecords from "./components/RecentRecords";
 import WeekCard from "./components/WeekCard";
@@ -179,6 +180,8 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
             )
           )}
         </WeekCard>
+
+        <HistoryLink onPress={() => router.push("/history")} />
 
         <ExerciseProgressCard
           name={exerciseName}

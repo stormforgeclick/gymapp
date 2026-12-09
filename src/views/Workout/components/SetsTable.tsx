@@ -27,6 +27,9 @@ interface SetsTableProps {
   onRemoveLastSet: () => void;
 }
 
+/** The planned reps a row hints at. */
+type Plan = { min: number | null; max: number | null };
+
 const makeStyles = (c: ThemeColors) => ({
   card: {
     backgroundColor: c.surface,
@@ -84,12 +87,16 @@ const SetsTable = ({
   const { t } = useT();
 
   // Sets added during the workout have no planned reps, so they inherit the
-  // hint from the set above.
-  const placeholders: (number | null)[] = [];
-  let fallbackReps: number | null = null;
+  // hint from the set above: its planned range, or else the reps it did.
+  const placeholders: Plan[] = [];
+  let fallback: Plan = { min: null, max: null };
   for (const set of exercise.sets) {
-    fallbackReps = set.target_min_reps ?? set.reps ?? fallbackReps;
-    placeholders.push(fallbackReps);
+    if (set.target_min_reps !== null) {
+      fallback = { min: set.target_min_reps, max: set.target_max_reps };
+    } else if (set.reps !== null) {
+      fallback = { min: set.reps, max: null };
+    }
+    placeholders.push(fallback);
   }
   const previous = pairWithLastTime(exercise.sets, lastSets);
 
@@ -116,7 +123,8 @@ const SetsTable = ({
           key={set.id}
           set={set}
           number={index + 1}
-          placeholderReps={placeholders[index]}
+          placeholderReps={placeholders[index].min}
+          placeholderMaxReps={placeholders[index].max}
           previous={previous[index]}
           onChange={(patch) => onUpdateSet(set.id, patch)}
         />
