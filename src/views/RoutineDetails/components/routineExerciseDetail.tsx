@@ -12,6 +12,7 @@ import { useT } from "@/i18n";
 import { capitalize } from "@/lib/text";
 import DragHandle from "./DragHandle";
 import SetEditor from "./SetEditor";
+import SetsReadList from "./SetsReadList";
 
 interface IProps {
   routineExercise: RoutineExercise;
@@ -71,6 +72,9 @@ const makeStyles = (c: ThemeColors) => ({
   texts: {
     flex: 1,
     gap: Spacing.half,
+  },
+  plan: {
+    marginTop: Spacing.one,
   },
   body: {
     gap: Spacing.tight,
@@ -153,6 +157,12 @@ const RoutineExerciseDetailComponent = ({
         <ThemedText type="caption" tone="secondary">
           {subtitle}
         </ThemedText>
+        {/* The plan at a glance; while editing, the editor shows the sets instead. */}
+        {!editing && sets.length > 0 && (
+          <View style={styles.plan}>
+            <SetsReadList sets={sets} compact />
+          </View>
+        )}
       </View>
     </>
   );

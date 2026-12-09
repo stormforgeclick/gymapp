@@ -171,6 +171,15 @@ describe("ProgressScreen", () => {
     expect(mockPush).toHaveBeenCalledWith("/history");
   });
 
+  it("opens the history from its own labelled row", async () => {
+    await setup();
+
+    expect(screen.getByText("Historial")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Historial" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/history");
+  });
+
   describe("without data", () => {
     it("shows placeholders while the data loads", async () => {
       await setup({ loading: true });
@@ -300,6 +309,38 @@ describe("ProgressScreen", () => {
       expect(screen.getByText("Entrena esto otra vez para ver tu tendencia")).toBeTruthy();
       expect(screen.getByText("80 kg")).toBeTruthy();
       expect(screen.queryByText(/en 3 meses/)).toBeNull();
+    });
+
+    describe("the chart's axis", () => {
+      // The chart draws once it knows its width, which a real screen reports after layout.
+      const measureChart = () =>
+        fireEvent(screen.getByRole("image", { name: /Press banca/ }), "layout", {
+          nativeEvent: { layout: { width: 320, height: 200, x: 0, y: 0 } },
+        });
+      // The chart's labels are SVG text, which carries its words in a prop, not as children.
+      const chartLabels = () =>
+        screen.container
+          .queryAll((node) => node.type === "RNSVGTSpan")
+          .map((node) => node.props.content);
+
+      // Bench volume runs from 560 to 650 kg, so the axis goes 550, 600, 650.
+      it("writes volume the way the readout does", async () => {
+        await setup();
+        await fireEvent.press(screen.getByRole("radio", { name: "Volumen" }));
+        await measureChart();
+
+        expect(screen.getByText("560 kg")).toBeTruthy();
+        expect(chartLabels()).toEqual(expect.arrayContaining(["550 kg", "600 kg", "650 kg"]));
+      });
+
+      // Max weight runs from 60 to 70 kg.
+      it("keeps weights as plain numbers of kilograms", async () => {
+        await setup();
+        await fireEvent.press(screen.getByRole("radio", { name: "Peso máx." }));
+        await measureChart();
+
+        expect(chartLabels()).toEqual(expect.arrayContaining(["60", "65", "70"]));
+      });
     });
 
     it("measures a bodyweight exercise by its repetitions", async () => {

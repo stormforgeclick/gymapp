@@ -38,6 +38,15 @@ export const en: Translations = {
     password: "Password",
     showPassword: "Show password",
     hidePassword: "Hide password",
+    errors: {
+      invalidCredentials: "The email or password is incorrect",
+      emailNotConfirmed: "Confirm your email before logging in. Check your inbox.",
+      userExists: "An account with this email already exists",
+      weakPassword: "The password is too weak or too common. Try a longer one that is hard to guess.",
+      rateLimit: "Too many attempts. Wait a moment and try again.",
+      network: "No connection. Check your internet and try again.",
+      generic: "Something went wrong. Please try again.",
+    },
     login: {
       title: "WELCOME BACK",
       subtitle: "Log in to keep tracking your progress",
@@ -99,6 +108,8 @@ export const en: Translations = {
         "Are you sure you want to delete this routine? This can't be undone.",
       deleteConfirmActive:
         "You have a workout in progress with this routine. It will be discarded too. This can't be undone.",
+      saveError: "We couldn't save the routine. Please try again.",
+      deleteError: "We couldn't delete the routine. Please try again.",
     },
     toast: {
       created: "Routine created",
@@ -472,7 +483,8 @@ export const en: Translations = {
   history: {
     title: "History",
     open: "View workout history",
-    freeWorkout: "Free workout",
+    link: "All your finished workouts",
+    deletedRoutine: "Deleted routine",
     sets: { one: "{count} set", other: "{count} sets" },
     rowStats: "{duration} · {sets} · {volume}",
     rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",

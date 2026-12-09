@@ -199,6 +199,14 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.getByText("Empuje")).toBeTruthy();
   });
 
+  // Deleting a routine empties the workout's link to it; the history row says the same.
+  it("says the routine was deleted when the workout no longer has one", async () => {
+    await setup({ workout: { ...finishedWorkout, routine_id: null } });
+
+    expect(screen.getByText("Rutina eliminada")).toBeTruthy();
+    expect(screen.queryByText("Entreno libre")).toBeNull();
+  });
+
   it("goes back to the history", async () => {
     await setup();
 

@@ -8,7 +8,6 @@ import { IconSize, Opacity, Radius, Spacing, type ThemeColors } from "@/constant
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { formatWeight } from "@/lib/numbers";
 import {
   metricSeries,
   rangeDelta,
@@ -19,6 +18,7 @@ import {
 import { capitalize } from "@/lib/text";
 import {
   deltaDirection,
+  formatAxisValue,
   formatDelta,
   formatMetric,
   formatSet,
@@ -201,7 +201,7 @@ const ExerciseProgressCard = ({
             points={series.map((item) => ({ date: item.date, value: item.value }))}
             selectedIndex={selectedIndex}
             onSelect={(index) => onSelectWorkout(series[index].point.workoutId)}
-            formatValue={(value) => formatWeight(value, dateLocale)}
+            formatValue={(value) => formatAxisValue(metric, value, dateLocale)}
             formatDate={(date) => formatShortDate(date, dateLocale)}
             accessibilityLabel={chartLabel}
           />

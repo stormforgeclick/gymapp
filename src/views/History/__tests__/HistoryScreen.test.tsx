@@ -21,6 +21,9 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
+// The light theme, where the routine colors are painted darker to stand out.
+jest.mock("@/hooks/use-color-scheme", () => ({ useColorScheme: () => "light" }));
+
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush, back: mockBack }) }));
@@ -158,18 +161,29 @@ describe("HistoryScreen", () => {
     ]);
   });
 
-  it("names a workout without a routine as a free one, with nothing done counting zero", async () => {
+  // Every workout starts from a routine; deleting the routine empties the link (ON DELETE
+  // SET NULL), so a workout without one had its routine deleted. It used to say "Entreno libre".
+  it("says the routine was deleted when the workout has none, with nothing done counting zero", async () => {
     await setup();
 
     expect(
-      screen.getByRole("button", { name: "Miércoles, 18 nov, Entreno libre: 30 min, 0 series, 0 kg" })
+      screen.getByRole("button", { name: "Miércoles, 18 nov, Rutina eliminada: 30 min, 0 series, 0 kg" })
     ).toBeTruthy();
+    expect(screen.queryByText("Entreno libre")).toBeNull();
   });
 
-  it("names a workout whose routine no longer exists as a free one", async () => {
+  it("says the routine was deleted when it no longer exists", async () => {
     await setup();
 
-    expect(screen.getByRole("button", { name: /^Lunes, 16 nov, Entreno libre: 60 min/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Lunes, 16 nov, Rutina eliminada: 60 min/ })).toBeTruthy();
+    expect(screen.getAllByText("Rutina eliminada")).toHaveLength(2);
+  });
+
+  it("paints the routine color in its light-theme tone", async () => {
+    await setup();
+
+    // Empuje is stored as #C8FF00, which the light theme paints as #6B8B00.
+    expect(screen.getAllByTestId("history-row-bar")[0]).toHaveStyle({ backgroundColor: "#6B8B00" });
   });
 
   it("says the year of a workout from another year", async () => {

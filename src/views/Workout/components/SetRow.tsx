@@ -15,6 +15,7 @@ import type { WorkoutSet, WorkoutSetPatch } from "@/hooks/api/workouts/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { tapLight } from "@/lib/haptics";
 import { parseNumber } from "@/lib/numbers";
 import { formatLastTime, type LastTimeSet } from "../utils/lastTime";
 
@@ -22,14 +23,22 @@ interface SetRowProps {
   set: WorkoutSet;
   /** Display number (1-based), independent of the stored position. */
   number: number;
-  /** Planned reps shown as a hint while the field is empty. */
+  /** Planned reps: the hint while the field is empty, and what "done" saves when it is. */
   placeholderReps: number | null;
+  /** Top of the planned range, shown with the minimum as "8–12" when it is higher. */
+  placeholderMaxReps?: number | null;
   /** What this set did last time, or null when there is nothing to show. */
   previous: LastTimeSet | null;
   onChange: (patch: WorkoutSetPatch) => void;
 }
 
 const format = (value: number | null) => (value === null ? "" : String(value));
+
+/** "8–12" for a range, "10" for a fixed count, "0" without a plan. */
+const repsHint = (min: number | null, max: number | null | undefined) => {
+  if (min === null) return "0";
+  return max != null && max > min ? `${min}–${max}` : String(min);
+};
 
 export const COLUMN_NUMBER_WIDTH = 40;
 export const COLUMN_CHECK_WIDTH = 44;
@@ -94,6 +103,7 @@ const SetRow = ({
   set,
   number,
   placeholderReps,
+  placeholderMaxReps = null,
   previous,
   onChange,
 }: SetRowProps) => {
@@ -156,6 +166,7 @@ const SetRow = ({
     }
 
     onChange(patch);
+    tapLight();
   };
 
   return (
@@ -213,7 +224,7 @@ const SetRow = ({
         onBlur={commitReps}
         keyboardType="number-pad"
         selectTextOnFocus
-        placeholder={placeholderReps !== null ? String(placeholderReps) : "0"}
+        placeholder={repsHint(placeholderReps, placeholderMaxReps)}
         placeholderTextColor={theme.textTertiary}
         accessibilityLabel={t("workout.repsA11y", { n: number })}
       />

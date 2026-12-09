@@ -19,6 +19,14 @@ export function formatMetric(metric: Metric, value: number, locale: string, t: T
   }
 }
 
+/**
+ * A value of the chosen metric on the chart's y axis, which has little room: volume keeps
+ * its unit as the readout writes it ("12,5 t"), weights and repetitions are plain numbers.
+ */
+export function formatAxisValue(metric: Metric, value: number, locale: string): string {
+  return metric === "volume" ? formatVolume(value, locale) : formatWeight(value, locale);
+}
+
 /** "24 nov" / "Nov 24": the day and a short month, in the order the language writes them. */
 export function formatShortDate(date: Date, locale: string): string {
   return date.toLocaleDateString(locale, { day: "numeric", month: "short" });

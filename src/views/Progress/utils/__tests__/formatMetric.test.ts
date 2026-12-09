@@ -3,6 +3,7 @@ import { es } from "@/i18n/es";
 import { translate } from "@/i18n/translate";
 import {
   deltaDirection,
+  formatAxisValue,
   formatDelta,
   formatMetric,
   formatSet,
@@ -35,6 +36,25 @@ describe("formatMetric", () => {
     expect(formatMetric("maxReps", 1, "es-ES", tEs)).toBe("1 rep");
     expect(formatMetric("maxReps", 10, "es-ES", tEs)).toBe("10 reps");
     expect(formatMetric("totalReps", 24, "en-US", tEn)).toBe("24 reps");
+  });
+});
+
+// The chart's y axis has little room, so it leaves out "kg" and "reps" but keeps tonnes.
+describe("formatAxisValue", () => {
+  it("writes volume the way the readout does, in kilograms or tonnes", () => {
+    expect(formatAxisValue("volume", 12500, "es-ES")).toBe("12,5 t");
+    expect(formatAxisValue("volume", 850, "es-ES")).toBe("850 kg");
+    expect(formatAxisValue("volume", 12500, "en-US")).toBe("12.5 t");
+  });
+
+  it("writes strength and weight as the number of kilograms", () => {
+    expect(formatAxisValue("e1rm", 92.5, "es-ES")).toBe("92,5");
+    expect(formatAxisValue("maxWeight", 100, "en-US")).toBe("100");
+  });
+
+  it("writes repetitions as a plain count", () => {
+    expect(formatAxisValue("maxReps", 10, "es-ES")).toBe("10");
+    expect(formatAxisValue("totalReps", 8.5, "es-ES")).toBe("8,5");
   });
 });
 

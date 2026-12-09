@@ -2,8 +2,15 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Pressable, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { IconSize, Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
-import { useTheme } from "@/hooks/use-theme";
+import {
+  IconSize,
+  Opacity,
+  Radius,
+  RoutineColors,
+  Spacing,
+  type ThemeColors,
+} from "@/constants/theme";
+import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { formatVolume } from "@/lib/numbers";
@@ -34,7 +41,10 @@ const makeStyles = (c: ThemeColors) => ({
 interface HistoryRowProps {
   /** Already formatted: "Viernes, 20 nov". */
   date: string;
-  /** Null when the workout has no routine any more. */
+  /**
+   * Null when the workout has no routine any more. Every workout starts from a routine and
+   * deleting it empties the link, so that is a deleted routine, not a free workout.
+   */
   routine: { name: string; color: string } | null;
   durationMinutes: number;
   totals: WorkoutTotals;
@@ -47,7 +57,9 @@ const HistoryRow = ({ date, routine, durationMinutes, totals, onPress }: History
   const styles = useThemedStyles(makeStyles);
   const { t, dateLocale } = useT();
 
-  const name = routine?.name ?? t("history.freeWorkout");
+  const name = routine?.name ?? t("history.deletedRoutine");
+  // Painted in the tone of the current theme, so the bright colors show on a light page.
+  const routineColor = useRoutineColor(routine?.color ?? RoutineColors.routineOne);
   const parts = {
     duration: t("summary.minutes", { minutes: durationMinutes }),
     sets: t("history.sets", { count: totals.sets }),
@@ -61,7 +73,10 @@ const HistoryRow = ({ date, routine, durationMinutes, totals, onPress }: History
       accessibilityLabel={t("history.rowA11y", { date, routine: name, ...parts })}
       style={({ pressed }) => [styles.row, pressed && { opacity: Opacity.pressed }]}
     >
-      <View style={[styles.bar, { backgroundColor: routine?.color ?? theme.border }]} />
+      <View
+        testID="history-row-bar"
+        style={[styles.bar, { backgroundColor: routine ? routineColor : theme.border }]}
+      />
       <View style={styles.texts}>
         <ThemedText type="bodyStrong" numberOfLines={1}>
           {date}

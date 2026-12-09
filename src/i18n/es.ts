@@ -41,6 +41,15 @@ export const es = {
     password: "Contraseña",
     showPassword: "Mostrar contraseña",
     hidePassword: "Ocultar contraseña",
+    errors: {
+      invalidCredentials: "El correo o la contraseña no son correctos",
+      emailNotConfirmed: "Confirma tu correo antes de iniciar sesión. Revisa tu bandeja de entrada.",
+      userExists: "Ya existe una cuenta con este correo",
+      weakPassword: "La contraseña es muy débil o muy común. Prueba con una más larga y difícil de adivinar.",
+      rateLimit: "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+      network: "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+      generic: "Algo salió mal. Inténtalo de nuevo.",
+    },
     login: {
       title: "BIENVENIDO DE VUELTA",
       subtitle: "Inicia sesión para continuar tu progreso",
@@ -102,6 +111,8 @@ export const es = {
         "¿Estás seguro de que quieres eliminar esta rutina? Esta acción no se puede deshacer.",
       deleteConfirmActive:
         "Tienes un entrenamiento en curso con esta rutina. También se descartará. Esta acción no se puede deshacer.",
+      saveError: "No pudimos guardar la rutina. Inténtalo de nuevo.",
+      deleteError: "No pudimos eliminar la rutina. Inténtalo de nuevo.",
     },
     toast: {
       created: "Rutina creada",
@@ -478,7 +489,8 @@ export const es = {
   history: {
     title: "Historial",
     open: "Ver historial de entrenos",
-    freeWorkout: "Entreno libre",
+    link: "Todos tus entrenamientos terminados",
+    deletedRoutine: "Rutina eliminada",
     sets: { one: "{count} serie", other: "{count} series" },
     rowStats: "{duration} · {sets} · {volume}",
     rowA11y: "{date}, {routine}: {duration}, {sets}, {volume}",

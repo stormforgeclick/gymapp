@@ -95,10 +95,23 @@ describe("RoutineExerciseDetailComponent", () => {
       expect(screen.getByText("1 serie")).toBeTruthy();
     });
 
-    it("leaves the weights and repetitions for the editor", async () => {
-      await setup();
+    // The plan is readable without opening the card (it used to be left for the editor).
+    it("shows the planned sets with their repetitions and weight", async () => {
+      await setup({
+        routineExercise: exercise({
+          sets: [set(1, 10, 35), { ...set(2, 8, null), max_reps: 12 }],
+        }),
+      });
 
-      expect(screen.queryByText(/kg/)).toBeNull();
+      expect(screen.getByText("10 reps")).toBeTruthy();
+      expect(screen.getByText("35 kg")).toBeTruthy();
+      expect(screen.getByText("8-12 reps")).toBeTruthy();
+      expect(screen.getAllByText(/kg/)).toHaveLength(1);
+    });
+
+    it("shows no sets when the exercise has none", async () => {
+      await setup({ routineExercise: exercise({ sets: [] }) });
+
       expect(screen.queryByText(/reps/)).toBeNull();
     });
 
@@ -221,6 +234,12 @@ describe("RoutineExerciseDetailComponent", () => {
 
       expect(screen.getByText(CARD)).toBeTruthy();
       expect(screen.getByText("Espalda alta · 3 series")).toBeTruthy();
+    });
+
+    it("leaves the sets to the editor instead of listing them twice", async () => {
+      await setup({ editing: true });
+
+      expect(screen.queryByText("10 reps")).toBeNull();
     });
 
     it("has the delete button here and not on the card", async () => {

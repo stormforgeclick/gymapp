@@ -12,6 +12,7 @@ import { useRegister } from "@/hooks/api/auth";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { authErrorKey } from "@/lib/authErrors";
 
 import {
   validateAll,
@@ -202,7 +203,7 @@ export function RegisterView() {
                 accessibilityLiveRegion="polite"
                 accessibilityRole="alert"
               >
-                {error.message}
+                {t(authErrorKey(error))}
               </ThemedText>
             )}
 

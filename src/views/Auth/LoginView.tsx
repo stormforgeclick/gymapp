@@ -12,6 +12,7 @@ import { useLogin } from "@/hooks/api/auth";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { authErrorKey } from "@/lib/authErrors";
 
 const makeStyles = (c: ThemeColors) => ({
   flex: {
@@ -132,7 +133,7 @@ export function LoginView() {
               secureEntry
               autoComplete="current-password"
               textContentType="password"
-              error={error?.message}
+              error={error ? t(authErrorKey(error)) : undefined}
             />
           </View>
 

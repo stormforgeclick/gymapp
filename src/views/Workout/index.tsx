@@ -42,6 +42,7 @@ import type {
 import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { success, tapLight } from "@/lib/haptics";
 import { capitalize } from "@/lib/text";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
@@ -223,7 +224,8 @@ const WorkoutScreen = () => {
 
     deleteSet.mutate(removed.id, {
       // Offered once the delete is saved, so undoing cannot race with it.
-      onSuccess: () =>
+      onSuccess: () => {
+        tapLight();
         toast.show(t("workout.toast.setRemoved", { n: number }), {
           action: {
             label: t("workout.toast.undo"),
@@ -233,7 +235,8 @@ const WorkoutScreen = () => {
                 .catch(() => toast.show(t("workout.toast.undoError"), { tone: "error" }));
             },
           },
-        }),
+        });
+      },
       onError: showSaveError,
     });
   };
@@ -241,8 +244,10 @@ const WorkoutScreen = () => {
   const finish = () =>
     finishWorkout.mutate(workoutId, {
       // The summary takes the workout's place, so going back cannot reopen it.
-      onSuccess: () =>
-        router.replace({ pathname: "/workout-summary/[id]", params: { id: workoutId } }),
+      onSuccess: () => {
+        success();
+        router.replace({ pathname: "/workout-summary/[id]", params: { id: workoutId } });
+      },
       onError: showSaveError,
     });
 
