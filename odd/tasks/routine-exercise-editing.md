@@ -15,7 +15,7 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
   - One save per exercise runs at a time; the latest draft wins.
 - **S3. Faster set editing.** The user picked: "Editar series más rápido" — "\"Aplicar a todas\" (ej. 4×10 a 60 kg en un paso) y sumar o quitar series con un toque."
   - A set counter with − and + adds a set (a copy of the last one) or removes the last one in one tap.
-  - "Aplicar a todas" copies the first set's reps and weight to every set.
+  - ~~"Aplicar a todas" copies the first set's reps and weight to every set.~~ Removed by L7: the user found it unclear.
 - **S4. Swap an exercise.** The user picked: "Cambiar ejercicio manteniendo series y lugar" — "Botón \"Cambiar\" en la tarjeta: elegís otro ejercicio y conserva la posición y las series."
   - The open card has a "Cambiar" button. It opens the exercise picker; choosing one replaces the exercise in place, keeping its position and its sets.
   - The exercises already in the routine cannot be chosen.
@@ -57,3 +57,4 @@ Branch `feat/routine-exercise-editing`, from `main` c363fa9. One commit per work
   - Reopening the screen within the 5 s window shows the exercise again until the delete commits.
   - Killing the app while the undo toast is up keeps the exercise (no delete).
   - Deleting an open card drops a draft that was typed but not yet saved.
+- **L7** (user, 2026-12-09): "Ok, el boton de aplicar a todas no me gusta, no se entiende bien hay que quitarlo". The "Aplicar a todas" button and its texts are removed; the set counter stays.

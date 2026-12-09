@@ -173,8 +173,6 @@ export const en: Translations = {
     removeLastSet: "Remove the last set",
     counterLabel: "Sets",
     count: { one: "{count} set", other: "{count} sets" },
-    applyToAll: "Apply to all",
-    applyToAllHint: "Copies set 1's reps and weight to every set",
     done: "Done",
     saving: "Saving…",
     autosaveHint: "Changes save automatically",

@@ -173,24 +173,6 @@ const SetEditor = ({
     removeRow(draft.length - 1);
   };
 
-  /** Copies set 1's reps and weight to every set, keeping each row's id; a wrong set 1 changes nothing. */
-  const applyFirstToAll = () => {
-    const first = draft[0];
-    const parsed = parseDraftSets([first]);
-    if ("error" in parsed) {
-      setValidationError(t(ERROR_KEYS[parsed.error]));
-      return;
-    }
-    const next = draft.map((row) => ({
-      ...row,
-      minReps: first.minReps,
-      maxReps: first.maxReps,
-      weight: first.weight,
-    }));
-    setDraft(next);
-    commit(next);
-  };
-
   const removeRow = (i: number) => {
     const next = draft.filter((_, idx) => idx !== i);
     setDraft(next);
@@ -310,17 +292,6 @@ const SetEditor = ({
           accessibilityLabel={t("sets.addSet")}
         />
       </View>
-
-      {draft.length >= 2 ? (
-        <Button
-          label={t("sets.applyToAll")}
-          variant="outline"
-          size="sm"
-          leftIcon="content-copy"
-          onPress={applyFirstToAll}
-          accessibilityHint={t("sets.applyToAllHint")}
-        />
-      ) : null}
 
       <ThemedText type="caption" tone="secondary" accessibilityLiveRegion="polite">
         {isSaving ? t("sets.saving") : t("sets.autosaveHint")}

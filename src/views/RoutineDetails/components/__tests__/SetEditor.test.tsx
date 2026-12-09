@@ -288,70 +288,11 @@ describe("SetEditor", () => {
     });
   });
 
-  describe("apply to all", () => {
-    const applyAll = () => screen.getByRole("button", { name: "Aplicar a todas" });
+  // Removed on request: the user found "Aplicar a todas" unclear.
+  it("has no Aplicar a todas button, even with several sets", async () => {
+    await setup([set(1, 8, 12), set(2, 6, 8), set(3, 5, 5)]);
 
-    it("is hidden with a single set", async () => {
-      await setup([set(1, 8, 12)]);
-
-      expect(screen.queryByRole("button", { name: "Aplicar a todas" })).toBeNull();
-    });
-
-    it("copies set 1 to every set, keeping their ids, and saves once", async () => {
-      const { onSave } = await setup([set(1, 8, 12, 60), set(2, 6, 6, 50), set(3, 5, 5, null)]);
-
-      await fireEvent.press(applyAll());
-
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onSave).toHaveBeenCalledWith([
-        { id: "set-1", min_reps: 8, max_reps: 12, weight: 60 },
-        { id: "set-2", min_reps: 8, max_reps: 12, weight: 60 },
-        { id: "set-3", min_reps: 8, max_reps: 12, weight: 60 },
-      ]);
-      expect(screen.getByLabelText("Serie 3, repeticiones mínimas")).toHaveDisplayValue("8");
-      expect(screen.getByLabelText("Serie 3, repeticiones máximas, vacío para un número fijo")).toHaveDisplayValue("12");
-      expect(screen.getByLabelText("Serie 3, peso en kilogramos")).toHaveDisplayValue("60");
-    });
-
-    it("changes nothing and says why when set 1 is wrong", async () => {
-      const { onSave } = await setup([set(1, 8, 12), set(2, 6, 6, 50)]);
-      await fireEvent.changeText(screen.getByLabelText(MAX_1), "6");
-
-      await fireEvent.press(applyAll());
-
-      expect(onSave).not.toHaveBeenCalled();
-      expect(
-        screen.getByText("El máximo de repeticiones no puede ser menor que el mínimo")
-      ).toBeTruthy();
-      expect(screen.getByLabelText("Serie 2, repeticiones mínimas")).toHaveDisplayValue("6");
-      expect(
-        screen.getByLabelText("Serie 2, repeticiones máximas, vacío para un número fijo")
-      ).toHaveDisplayValue("");
-      expect(screen.getByLabelText("Serie 2, peso en kilogramos")).toHaveDisplayValue("50");
-    });
-
-    it("sets up 4×10 at 60 kg in one step", async () => {
-      const { onSave } = await setup([set(1, 8, 12, 40)]);
-
-      await fireEvent.press(screen.getByRole("button", { name: "Agregar serie" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Agregar serie" }));
-      await fireEvent.press(screen.getByRole("button", { name: "Agregar serie" }));
-      expect(screen.getByLabelText("4 series")).toBeTruthy();
-      await fireEvent.changeText(screen.getByLabelText("Serie 1, repeticiones mínimas"), "10");
-      await fireEvent.changeText(screen.getByLabelText(MAX_1), "");
-      await fireEvent.changeText(screen.getByLabelText("Serie 1, peso en kilogramos"), "60");
-      onSave.mockClear();
-
-      await fireEvent.press(screen.getByRole("button", { name: "Aplicar a todas" }));
-
-      const tenAt60 = { min_reps: 10, max_reps: 10, weight: 60 };
-      expect(onSave).toHaveBeenCalledTimes(1);
-      expect(onSave).toHaveBeenCalledWith([
-        { id: "set-1", ...tenAt60 },
-        { id: undefined, ...tenAt60 },
-        { id: undefined, ...tenAt60 },
-        { id: undefined, ...tenAt60 },
-      ]);
-    });
+    expect(screen.queryByRole("button", { name: "Aplicar a todas" })).toBeNull();
+    expect(screen.queryByText("Aplicar a todas")).toBeNull();
   });
 });
