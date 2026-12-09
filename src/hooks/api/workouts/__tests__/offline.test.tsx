@@ -445,6 +445,22 @@ describe("a workout without connection", () => {
       await waitFor(() => expect(onRefused).toHaveBeenCalledTimes(1));
     });
 
+    // It did not wait: the screen already told the person with its own message.
+    it("tells the screen nothing when a change made online is refused at once", async () => {
+      updateErrors = [finished];
+      const onError = jest.fn();
+      const { result } = await setup();
+
+      await act(async () =>
+        result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }, { onError })
+      );
+
+      await waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await act(async () => {});
+      expect(onRefused).not.toHaveBeenCalled();
+    });
+
     it("tells the screen nothing when every change is saved", async () => {
       const { result } = await setup();
       await goOffline();

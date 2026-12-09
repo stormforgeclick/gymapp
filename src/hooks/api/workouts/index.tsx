@@ -252,28 +252,43 @@ export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
   if (!isOnline && pending > 0 && !backlog) setBacklog(true);
   if (pending === 0 && backlog) setBacklog(false);
 
-  // A change refused by the database, even one sent after a restart that no
-  // screen started, is told once its queue is done and the workout is read again.
+  // A change that waited (paused, tried again, or restored after a restart) and
+  // then was refused is told once its queue is done and the workout is read again.
+  // One made online and refused at once only gets the screen's own message.
   const refused = useRef(false);
+  const waited = useRef(new Set<number>());
   const [refusals, setRefusals] = useState(0);
   const onRefusedRef = useRef(onRefused);
   useEffect(() => {
     onRefusedRef.current = onRefused;
   });
-  useEffect(
-    () =>
-      qc.getMutationCache().subscribe((event) => {
-        if (
-          event.type === "updated" &&
-          event.action.type === "error" &&
-          isWorkoutChange(workoutId)(event.mutation)
-        ) {
+  useEffect(() => {
+    const cache = qc.getMutationCache();
+    const ids = waited.current;
+    // Already waiting when the screen opens: queued before, or restored from the phone.
+    cache
+      .findAll({ predicate: isPendingWorkoutChange(workoutId) })
+      .forEach((mutation) => ids.add(mutation.mutationId));
+    return cache.subscribe((event) => {
+      if (event.type !== "added" && event.type !== "updated") return;
+      const { mutation } = event;
+      if (!isWorkoutChange(workoutId)(mutation)) return;
+      if (event.type === "updated" && event.action.type === "error") {
+        if (ids.delete(mutation.mutationId)) {
           refused.current = true;
           setRefusals((count) => count + 1);
         }
-      }),
-    [qc, workoutId]
-  );
+      } else if (
+        mutation.state.isPaused ||
+        mutation.state.failureCount > 0 ||
+        (event.type === "added" && mutation.state.status === "pending")
+      ) {
+        ids.add(mutation.mutationId);
+      } else if (mutation.state.status === "success") {
+        ids.delete(mutation.mutationId);
+      }
+    });
+  }, [qc, workoutId]);
   useEffect(() => {
     if (pending > 0 || !refused.current) return;
     refused.current = false;
