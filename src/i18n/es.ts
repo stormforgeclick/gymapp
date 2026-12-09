@@ -177,8 +177,6 @@ export const es = {
     removeLastSet: "Quitar la última serie",
     counterLabel: "Series",
     count: { one: "{count} serie", other: "{count} series" },
-    applyToAll: "Aplicar a todas",
-    applyToAllHint: "Copia las repeticiones y el peso de la serie 1 a todas las series",
     done: "Listo",
     saving: "Guardando…",
     autosaveHint: "Los cambios se guardan solos",
