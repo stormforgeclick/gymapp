@@ -34,6 +34,8 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 - **S10. Rest timer: out of scope.** The user: "Podemos skipear este, un colaborador lo esta trabajando".
   - Rest-end alert answer, kept for the collaborator: "Vibración con la app abierta (Recomendado)".
 
+- **S11. Offline follow-ups from the #48 review.** The user picked: "Sí, los tres en un PR nuevo (Recomendado)" — "Wifi sin internet cuenta como sin conexión; descartar no borra los pendientes hasta que el servidor confirme; aviso y reporte a Sentry si un error no se va."
+
 ## Tasks
 
 | ID | Specs | Route | Branch | Commit |
@@ -46,6 +48,7 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 | T6 | S6 | worker, two independent verifications (risk items 1, 4, 5) | feat/workout-offline (PR 3, stacked on PR 2) | see L9 |
 | T7 | S7 | worker | feat/workout-offline-and-edits | 1e7019c |
 | T8 | S8 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
+| T10 | S11 | worker | fix/offline-review-follow-ups (stacked on #48) | |
 | T9 | S9 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
 
 ## Log
@@ -95,3 +98,4 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
     - A permanently failing 5xx keeps the queue and finish waiting.
     - A dropped change can still retry after a discard; it fails on missing rows.
     - Explicit logout drops pending changes without a warning.
+- **L10** (user, 2026-12-09): applied migration 20261210100000 to production ("Sí, aplicala ahora (Recomendado)"); `migration list` shows it on Remote. Follow-ups: "Sí, los tres en un PR nuevo (Recomendado)".
