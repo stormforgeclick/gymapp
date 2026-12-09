@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 import { appendSet, applySetPatch, removeSet, restoredPosition } from "./cache";
 import {
+  addWorkoutExercise,
   addWorkoutSet,
   deleteWorkoutSet,
   discardWorkout,
@@ -19,6 +20,7 @@ import {
   getWorkoutHistory,
   HISTORY_PAGE_SIZE,
   startWorkout,
+  swapWorkoutExercise,
   updateWorkoutSet,
   type WorkoutExercise,
   type WorkoutRow,
@@ -297,6 +299,40 @@ export const useDeleteFinishedWorkout = () => {
         // The home screen ranks routines by when they were last done.
         qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
       ]),
+  });
+};
+
+/**
+ * Adds an exercise to this workout only (the routine stays the same) and
+ * answers its id. It resolves once the workout's exercises are read again, so
+ * the new one is already in the cache for the screen to show.
+ */
+export const useAddWorkoutExercise = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: (gymbroExerciseId: string) =>
+      addWorkoutExercise(workoutId, gymbroExerciseId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: workoutKey(workoutId, language) }),
+  });
+};
+
+/**
+ * Swaps the exercise of one row of this workout only. The row keeps its sets
+ * and their planned reps; the exercises are read again once it is saved.
+ */
+export const useSwapWorkoutExercise = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      workoutExerciseId,
+      gymbroExerciseId,
+    }: {
+      workoutExerciseId: string;
+      gymbroExerciseId: string;
+    }) => swapWorkoutExercise(workoutExerciseId, gymbroExerciseId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: workoutKey(workoutId, language) }),
   });
 };
 

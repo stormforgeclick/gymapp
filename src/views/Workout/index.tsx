@@ -27,11 +27,13 @@ import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import {
   useActiveWorkout,
+  useAddWorkoutExercise,
   useAddWorkoutSet,
   useDeleteWorkoutSet,
   useDiscardWorkout,
   useFinishWorkout,
   useRestoreWorkoutSet,
+  useSwapWorkoutExercise,
   useUpdateWorkoutSet,
   useWorkoutExercises,
 } from "@/hooks/api/workouts";
@@ -46,6 +48,7 @@ import { success, tapLight } from "@/lib/haptics";
 import { capitalize } from "@/lib/text";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
+import ExercisePickerSheet from "@/views/RoutineDetails/components/ExercisePickerSheet";
 import ExerciseTabs from "./components/ExerciseTabs";
 import ProgressBar from "./components/ProgressBar";
 import SetsTable from "./components/SetsTable";
@@ -103,7 +106,13 @@ const makeStyles = (c: ThemeColors) => ({
     alignItems: "center" as const,
     justifyContent: "center" as const,
   },
+  exerciseHeading: {
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+    gap: Spacing.two,
+  },
   exerciseTitles: {
+    flex: 1,
     gap: Spacing.one,
   },
   skeletonTabs: {
@@ -155,6 +164,15 @@ const WorkoutScreen = () => {
   const restoreSet = useRestoreWorkoutSet(workoutId, language);
   const finishWorkout = useFinishWorkout();
   const discardWorkout = useDiscardWorkout();
+  const addExercise = useAddWorkoutExercise(workoutId, language);
+  const swapExercise = useSwapWorkoutExercise(workoutId, language);
+
+  // The exercise picker: closed, adding to this workout, or choosing a swap for one of its rows.
+  const [picker, setPicker] = useState<
+    { mode: "add" } | { mode: "swap"; workoutExerciseId: string } | null
+  >(null);
+  // An exercise just added, to show once it is in the list.
+  const [pendingSelectId, setPendingSelectId] = useState<string | null>(null);
 
   const exercises = useMemo(() => exerciseData ?? [], [exerciseData]);
   // null until the data arrives, so the workout opens where it was left off.
@@ -164,6 +182,20 @@ const WorkoutScreen = () => {
   if (selectedIndex === null && exerciseData) {
     setSelectedIndex(getResumeIndex(exerciseData));
   }
+
+  if (pendingSelectId && exerciseData) {
+    const added = exerciseData.findIndex((item) => item.id === pendingSelectId);
+    if (added !== -1) {
+      setPendingSelectId(null);
+      setSelectedIndex(added);
+    }
+  }
+
+  // What this workout already has can't be added again or swapped in.
+  const workoutExerciseIds = useMemo(
+    () => new Set(exercises.map((item) => item.gymbro_exercise_id)),
+    [exercises]
+  );
 
   const routine = routines?.find(
     (r) => r.id === (activeWorkout?.id === workoutId ? activeWorkout.routine_id : null)
@@ -213,19 +245,23 @@ const WorkoutScreen = () => {
     );
   };
 
+  // Any set can go; the others keep their positions, and so their planned reps.
   // The set is deleted for real, so "Undo" saves it again. Only the latest delete
   // can be undone: the next toast replaces this one.
-  const handleRemoveLastSet = () => {
+  const handleRemoveSet = (setId: string) => {
     if (!exercise || exercise.sets.length <= 1) return;
-    const removed = exercise.sets[exercise.sets.length - 1];
+    const at = exercise.sets.findIndex((set) => set.id === setId);
+    if (at === -1) return;
+    const removed = exercise.sets[at];
     const workoutExerciseId = exercise.id;
     // The number the set had on screen, which is its place in the list.
-    const number = exercise.sets.length;
+    const number = at + 1;
 
+    // The row leaves at once, so the tap does not wait for the network.
+    tapLight();
     deleteSet.mutate(removed.id, {
       // Offered once the delete is saved, so undoing cannot race with it.
       onSuccess: () => {
-        tapLight();
         toast.show(t("workout.toast.setRemoved", { n: number }), {
           action: {
             label: t("workout.toast.undo"),
@@ -239,6 +275,32 @@ const WorkoutScreen = () => {
       },
       onError: showSaveError,
     });
+  };
+
+  // Only this workout changes; the routine stays the same. A failure is also shown in
+  // the picker's row, which stays open so it can be tried again.
+  const handleAddExercise = async (gymbroExerciseId: string) => {
+    try {
+      const id = await addExercise.mutateAsync(gymbroExerciseId);
+      setPendingSelectId(id);
+      toast.show(t("workout.toast.exerciseAdded"));
+    } catch (error) {
+      toast.show(t("workout.toast.addExerciseError"), { tone: "error" });
+      throw error;
+    }
+  };
+
+  // Same row, another exercise: its sets, what was logged and the planned reps stay.
+  const handlePickSwap = (gymbroExerciseId: string) => {
+    if (picker?.mode !== "swap") return;
+    swapExercise.mutate(
+      { workoutExerciseId: picker.workoutExerciseId, gymbroExerciseId },
+      {
+        onSuccess: () => toast.show(t("workout.toast.exerciseSwapped")),
+        onError: () =>
+          toast.show(t("workout.toast.swapExerciseError"), { tone: "error" }),
+      }
+    );
   };
 
   const finish = () =>
@@ -385,22 +447,31 @@ const WorkoutScreen = () => {
             )}
           </View>
 
-          <View style={styles.exerciseTitles}>
-            <ThemedText type="overline" tone="secondary" tabular>
-              {t("workout.exerciseCounter", {
-                n: index + 1,
-                total: exercises.length,
+          <View style={styles.exerciseHeading}>
+            <View style={styles.exerciseTitles}>
+              <ThemedText type="overline" tone="secondary" tabular>
+                {t("workout.exerciseCounter", {
+                  n: index + 1,
+                  total: exercises.length,
+                })}
+              </ThemedText>
+              <ThemedText type="display" numberOfLines={2} accessibilityRole="header">
+                {capitalize(exercise.name)}
+              </ThemedText>
+              <ThemedText type="label" tone="secondary">
+                {[exercise.muscle_group, exercise.equipment]
+                  .filter(Boolean)
+                  .map((part) => capitalize(part as string))
+                  .join(" · ")}
+              </ThemedText>
+            </View>
+            <IconButton
+              icon="swap-horizontal"
+              onPress={() => setPicker({ mode: "swap", workoutExerciseId: exercise.id })}
+              accessibilityLabel={t("workout.exercises.swapA11y", {
+                name: capitalize(exercise.name),
               })}
-            </ThemedText>
-            <ThemedText type="display" numberOfLines={2} accessibilityRole="header">
-              {capitalize(exercise.name)}
-            </ThemedText>
-            <ThemedText type="label" tone="secondary">
-              {[exercise.muscle_group, exercise.equipment]
-                .filter(Boolean)
-                .map((part) => capitalize(part as string))
-                .join(" · ")}
-            </ThemedText>
+            />
           </View>
 
           <SetsTable
@@ -408,7 +479,15 @@ const WorkoutScreen = () => {
             lastSets={lastSets}
             onUpdateSet={handleUpdateSet}
             onAddSet={handleAddSet}
-            onRemoveLastSet={handleRemoveLastSet}
+            onRemoveSet={handleRemoveSet}
+          />
+
+          <Button
+            label={t("workout.exercises.add")}
+            variant="outline"
+            dashed
+            leftIcon="plus"
+            onPress={() => setPicker({ mode: "add" })}
           />
         </ScrollView>
 
@@ -456,6 +535,20 @@ const WorkoutScreen = () => {
       <ProgressBar done={done} total={total} color={color} />
 
       {renderBody()}
+
+      {picker && (
+        <ExercisePickerSheet
+          title={t(
+            picker.mode === "swap" ? "workout.exercises.swapTitle" : "workout.exercises.addTitle"
+          )}
+          addedIds={workoutExerciseIds}
+          onClose={() => setPicker(null)}
+          onAdd={handleAddExercise}
+          closeOnAdd
+          addLabel={t("workout.exercises.addToWorkout")}
+          onPick={picker.mode === "swap" ? handlePickSwap : undefined}
+        />
+      )}
     </ScreenContainer>
   );
 };

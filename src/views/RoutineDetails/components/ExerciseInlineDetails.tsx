@@ -20,6 +20,8 @@ interface ExerciseInlineDetailsProps {
   isAdding: boolean;
   /** The action picks this exercise as a replacement instead of adding it. */
   swapping?: boolean;
+  /** The label of the add action; "Agregar a la rutina" by default. */
+  addLabel?: string;
   onAdd: () => void;
 }
 
@@ -64,6 +66,7 @@ const ExerciseInlineDetails = ({
   isAdded,
   isAdding,
   swapping = false,
+  addLabel,
   onAdd,
 }: ExerciseInlineDetailsProps) => {
   const styles = useThemedStyles(makeStyles);
@@ -107,7 +110,7 @@ const ExerciseInlineDetails = ({
             ? t("routineDetails.picker.alreadyAdded")
             : swapping
               ? t("routineDetails.picker.swapWithThis")
-              : t("routineDetails.picker.addToRoutine")
+              : (addLabel ?? t("routineDetails.picker.addToRoutine"))
         }
         leftIcon={isAdded ? "check" : swapping ? "swap-horizontal" : "plus"}
         onPress={onAdd}

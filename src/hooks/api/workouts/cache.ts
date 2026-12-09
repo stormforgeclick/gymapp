@@ -40,13 +40,21 @@ export const restoredPosition = (remaining: WorkoutSet[], deleted: WorkoutSet) =
     ? Math.max(...remaining.map((set) => set.position)) + 1
     : deleted.position;
 
+/**
+ * Adds a set in position order: a new set (max + 1) lands at the end, and an
+ * undone delete returns to its row between the sets around it.
+ */
 export const appendSet = (
   exercises: WorkoutExercise[],
   workoutExerciseId: string,
   created: WorkoutSet
 ): WorkoutExercise[] =>
-  exercises.map((exercise) =>
-    exercise.id === workoutExerciseId
-      ? { ...exercise, sets: [...exercise.sets, created] }
-      : exercise
-  );
+  exercises.map((exercise) => {
+    if (exercise.id !== workoutExerciseId) return exercise;
+    const at = exercise.sets.findIndex((set) => set.position > created.position);
+    const sets =
+      at === -1
+        ? [...exercise.sets, created]
+        : [...exercise.sets.slice(0, at), created, ...exercise.sets.slice(at)];
+    return { ...exercise, sets };
+  });

@@ -184,6 +184,49 @@ export async function addWorkoutSet(input: {
   return { ...data, target_min_reps: null, target_max_reps: null } as WorkoutSet;
 }
 
+/**
+ * Adds an exercise to an open workout, after its last one, with one empty set.
+ * Only this workout changes: the routine stays the same, and the exercise has no
+ * planned reps. Answers the new workout exercise's id. Sending an `id` makes it
+ * safe to send again: the same id is not added twice.
+ */
+export async function addWorkoutExercise(
+  workoutId: string,
+  gymbroExerciseId: string,
+  id?: string
+): Promise<string> {
+  const { data, error } = await supabase.rpc("add_workout_exercise", {
+    p_workout_id: workoutId,
+    p_gymbro_exercise_id: gymbroExerciseId,
+    ...(id ? { p_id: id } : {}),
+  });
+  if (error) throw error;
+  if (!data) throw new Error("add_workout_exercise returned no id");
+  return data;
+}
+
+/**
+ * Swaps the exercise of one row of an open workout, for this workout only. The
+ * row keeps its position, its sets with what was logged, and its routine
+ * exercise, so the planned reps stay. A row the user can't change is skipped
+ * without an error (row level security), so the changed rows are read back and
+ * an empty answer fails; a finished workout is refused by the database.
+ */
+export async function swapWorkoutExercise(
+  workoutExerciseId: string,
+  gymbroExerciseId: string
+): Promise<void> {
+  const { data, error } = await supabase
+    .from("workout_exercises")
+    .update({ gymbro_exercise_id: gymbroExerciseId })
+    .eq("id", workoutExerciseId)
+    .select("id");
+  if (error) throw error;
+  if (!data || data.length === 0) {
+    throw new Error(`Workout exercise ${workoutExerciseId} was not swapped`);
+  }
+}
+
 export async function deleteWorkoutSet(setId: string): Promise<void> {
   const { error } = await supabase
     .from("workout_sets")

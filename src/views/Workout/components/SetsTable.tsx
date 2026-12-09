@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -24,7 +25,7 @@ interface SetsTableProps {
   lastSets: LastTimeSet[] | null;
   onUpdateSet: (setId: string, patch: WorkoutSetPatch) => void;
   onAddSet: () => void;
-  onRemoveLastSet: () => void;
+  onRemoveSet: (setId: string) => void;
 }
 
 /** The planned reps a row hints at. */
@@ -80,20 +81,29 @@ const SetsTable = ({
   lastSets,
   onUpdateSet,
   onAddSet,
-  onRemoveLastSet,
+  onRemoveSet,
 }: SetsTableProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
+
+  // Removing is a mode, so a delete button fits each row without narrowing the
+  // inputs: it takes the place of the done check. Kept per exercise, so it ends
+  // when another exercise is opened.
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const removing = removingId === exercise.id;
+  // An exercise keeps at least one set.
+  const canRemove = exercise.sets.length > 1;
 
   // Sets added during the workout have no planned reps, so they inherit the
   // hint from the set above: its planned range, or else the reps it did.
   const placeholders: Plan[] = [];
   let fallback: Plan = { min: null, max: null };
   for (const set of exercise.sets) {
-    if (set.target_min_reps !== null) {
-      fallback = { min: set.target_min_reps, max: set.target_max_reps };
-    } else if (set.reps !== null) {
+    // `!=` on purpose: a missing field (undefined) inherits too, as a null one.
+    if (set.target_min_reps != null) {
+      fallback = { min: set.target_min_reps, max: set.target_max_reps ?? null };
+    } else if (set.reps != null) {
       fallback = { min: set.reps, max: null };
     }
     placeholders.push(fallback);
@@ -127,6 +137,8 @@ const SetsTable = ({
           placeholderMaxReps={placeholders[index].max}
           previous={previous[index]}
           onChange={(patch) => onUpdateSet(set.id, patch)}
+          onRemove={removing ? () => canRemove && onRemoveSet(set.id) : undefined}
+          removeDisabled={!canRemove}
         />
       ))}
 
@@ -140,13 +152,21 @@ const SetsTable = ({
           fullWidth={false}
           onPress={onAddSet}
         />
-        <IconButton
-          icon="trash-can-outline"
-          iconColor={theme.danger}
-          onPress={onRemoveLastSet}
-          disabled={exercise.sets.length <= 1}
-          accessibilityLabel={t("workout.removeLastSet")}
-        />
+        {removing ? (
+          <IconButton
+            icon="check"
+            onPress={() => setRemovingId(null)}
+            accessibilityLabel={t("workout.removeSetsDone")}
+          />
+        ) : (
+          <IconButton
+            icon="trash-can-outline"
+            iconColor={theme.danger}
+            onPress={() => setRemovingId(exercise.id)}
+            disabled={!canRemove}
+            accessibilityLabel={t("workout.removeSets")}
+          />
+        )}
       </View>
     </View>
   );

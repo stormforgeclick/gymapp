@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
+import IconButton from "@/components/ui/IconButton";
 import {
   IconSize,
   Opacity,
@@ -30,6 +31,10 @@ interface SetRowProps {
   /** What this set did last time, or null when there is nothing to show. */
   previous: LastTimeSet | null;
   onChange: (patch: WorkoutSetPatch) => void;
+  /** When given, the row is in removing mode: a delete button takes the check's place. */
+  onRemove?: () => void;
+  /** Keeps the delete button off, e.g. for the only set of an exercise. */
+  removeDisabled?: boolean;
 }
 
 const format = (value: number | null) => (value === null ? "" : String(value));
@@ -106,6 +111,8 @@ const SetRow = ({
   placeholderMaxReps = null,
   previous,
   onChange,
+  onRemove,
+  removeDisabled = false,
 }: SetRowProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -229,26 +236,36 @@ const SetRow = ({
         accessibilityLabel={t("workout.repsA11y", { n: number })}
       />
 
-      <Pressable
-        onPress={toggleDone}
-        style={({ pressed }) => [
-          styles.checkHitArea,
-          pressed && { opacity: Opacity.pressed },
-        ]}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: set.completed }}
-        accessibilityLabel={t("workout.doneA11y", { n: number })}
-      >
-        <View style={[styles.check, set.completed && styles.checkDone]}>
-          {set.completed && (
-            <MaterialCommunityIcons
-              name="check"
-              size={IconSize.md}
-              color={theme.onPrimary}
-            />
-          )}
-        </View>
-      </Pressable>
+      {onRemove ? (
+        <IconButton
+          icon="trash-can-outline"
+          iconColor={theme.danger}
+          onPress={onRemove}
+          disabled={removeDisabled}
+          accessibilityLabel={t("workout.removeSetA11y", { n: number })}
+        />
+      ) : (
+        <Pressable
+          onPress={toggleDone}
+          style={({ pressed }) => [
+            styles.checkHitArea,
+            pressed && { opacity: Opacity.pressed },
+          ]}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: set.completed }}
+          accessibilityLabel={t("workout.doneA11y", { n: number })}
+        >
+          <View style={[styles.check, set.completed && styles.checkDone]}>
+            {set.completed && (
+              <MaterialCommunityIcons
+                name="check"
+                size={IconSize.md}
+                color={theme.onPrimary}
+              />
+            )}
+          </View>
+        </Pressable>
+      )}
     </View>
   );
 };

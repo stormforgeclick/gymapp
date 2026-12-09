@@ -417,7 +417,9 @@ export const es = {
     exerciseCounter: "EJERCICIO {n} DE {total}",
     gifA11y: "Demostración de {name}",
     addSet: "Agregar serie",
-    removeLastSet: "Eliminar la última serie",
+    removeSets: "Eliminar series",
+    removeSetsDone: "Listo",
+    removeSetA11y: "Eliminar serie {n}",
     loadError: "No pudimos cargar el entrenamiento",
     empty: "Este entrenamiento no tiene ejercicios",
     start: "Iniciar entrenamiento",
@@ -445,6 +447,14 @@ export const es = {
       other: "Te quedan {count} series sin completar.",
     },
     keepTraining: "Seguir entrenando",
+    // Adding or swapping an exercise changes only this workout; the routine stays the same.
+    exercises: {
+      add: "Agregar ejercicio",
+      addTitle: "AGREGAR AL ENTRENAMIENTO",
+      addToWorkout: "Agregar al entrenamiento",
+      swapTitle: "CAMBIAR EJERCICIO",
+      swapA11y: "Cambiar ejercicio: {name}",
+    },
     finishAnyway: "Terminar de todos modos",
     toast: {
       discarded: "Entrenamiento descartado",
@@ -452,6 +462,10 @@ export const es = {
       setRemoved: "Serie {n} eliminada",
       undo: "Deshacer",
       undoError: "No se pudo deshacer",
+      exerciseAdded: "Ejercicio agregado a este entrenamiento",
+      addExerciseError: "No se pudo agregar el ejercicio",
+      exerciseSwapped: "Ejercicio cambiado en este entrenamiento",
+      swapExerciseError: "No se pudo cambiar el ejercicio",
     },
   },
 

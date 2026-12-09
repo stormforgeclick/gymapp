@@ -411,7 +411,9 @@ export const en: Translations = {
     exerciseCounter: "EXERCISE {n} OF {total}",
     gifA11y: "{name} demonstration",
     addSet: "Add set",
-    removeLastSet: "Remove last set",
+    removeSets: "Remove sets",
+    removeSetsDone: "Done",
+    removeSetA11y: "Remove set {n}",
     loadError: "We couldn't load the workout",
     empty: "This workout has no exercises",
     start: "Start workout",
@@ -439,6 +441,14 @@ export const en: Translations = {
       other: "You have {count} sets left to complete.",
     },
     keepTraining: "Keep training",
+    // Adding or swapping an exercise changes only this workout; the routine stays the same.
+    exercises: {
+      add: "Add exercise",
+      addTitle: "ADD TO WORKOUT",
+      addToWorkout: "Add to workout",
+      swapTitle: "SWAP EXERCISE",
+      swapA11y: "Swap exercise: {name}",
+    },
     finishAnyway: "Finish anyway",
     toast: {
       discarded: "Workout discarded",
@@ -446,6 +456,10 @@ export const en: Translations = {
       setRemoved: "Set {n} removed",
       undo: "Undo",
       undoError: "Couldn't undo",
+      exerciseAdded: "Exercise added to this workout",
+      addExerciseError: "Couldn't add the exercise",
+      exerciseSwapped: "Exercise swapped in this workout",
+      swapExerciseError: "Couldn't swap the exercise",
     },
   },
 

@@ -43,10 +43,10 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 | T3 | S3 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
 | T4 | S4 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
 | T5 | S5 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
-| T6 | S6 | to plan after exploration | feat/workout-offline-and-edits | |
-| T7 | S7 | to plan after exploration | feat/workout-offline-and-edits | |
-| T8 | S8 | to plan after exploration | feat/workout-offline-and-edits | |
-| T9 | S9 | to plan after exploration | feat/workout-offline-and-edits | |
+| T6 | S6 | worker | feat/workout-offline (PR 3, stacked on PR 2) | |
+| T7 | S7 | worker | feat/workout-offline-and-edits | 1e7019c |
+| T8 | S8 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
+| T9 | S9 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
 
 ## Log
 
@@ -72,3 +72,10 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
   - Follow-up applied: the weak-password text no longer promises that 8 characters are enough.
 - **L6** (exploration for S6–S9): order S7 → S8 → S9 → S6, so each workout hook is reworked once, by the offline change.
   - S9 decision (agent, reversible): a swapped exercise keeps its `routine_exercise_id`, so the planned reps of that slot stay on the sets.
+- **L7** (evidence, 2026-12-09):
+  - T7 is a delete mode instead of a trash on every row, because a 44pt trash per row leaves the weight input too narrow on 360pt phones. It matches the history detail's Editar/Listo pattern.
+  - T8/T9: new RPC `add_workout_exercise` (migration 20261210100000).
+  - Checks: Jest 70 suites, 837 tests; `tsc` and lint clean; test:db 16/16.
+  - Independent verification: S8 and S9 met, no blockers.
+  - The user declined the native review for this candidate.
+- **L8** (delivery): T7–T9 ship as PR 2 now, about 1,500 lines, mostly tests. T6 (offline) goes in PR 3, stacked on PR 2, so each stays reviewable.

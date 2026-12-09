@@ -90,6 +90,20 @@ describe("appendSet", () => {
     expect(result[0].sets.map((set) => set.id)).toEqual(["s1", "s2", "new"]);
   });
 
+  // An undone delete of a middle set returns to its place in the list, not the end.
+  it("puts a set back between the sets around its position", () => {
+    const gap = [
+      makeWorkoutExercise({
+        id: "we-1",
+        sets: [makeSet({ id: "s1", position: 1 }), makeSet({ id: "s3", position: 3 })],
+      }),
+    ];
+
+    const result = appendSet(gap, "we-1", makeSet({ id: "back", position: 2 }));
+
+    expect(result[0].sets.map((set) => set.id)).toEqual(["s1", "back", "s3"]);
+  });
+
   it("does not touch the other exercises", () => {
     const result = appendSet(exercises(), "we-1", makeSet({ id: "new" }));
 

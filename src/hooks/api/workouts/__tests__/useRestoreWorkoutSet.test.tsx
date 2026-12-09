@@ -98,6 +98,19 @@ describe("useRestoreWorkoutSet", () => {
     });
   });
 
+  // A middle set comes back to its row, so its number and plan are the ones it had.
+  it("shows a middle set back in its own row", async () => {
+    stubInsert();
+    const { result } = await setup(exerciseWith(1, 3));
+
+    await act(() =>
+      result.current.mutateAsync({ workoutExerciseId: "we-1", set: { ...deleted, position: 2 } })
+    );
+
+    expect(cached().map((set) => set.position)).toEqual([1, 2, 3]);
+    expect(cached()[1]).toMatchObject({ id: "restored-id", target_min_reps: 6, target_max_reps: 8 });
+  });
+
   it("puts the set after the last one when another set took its position", async () => {
     const insert = stubInsert();
     const { result } = await setup(exerciseWith(1, 2, 3));
