@@ -1,10 +1,16 @@
-import { errorKind } from "./errors";
+import { DiscardedWorkoutError, errorKind } from "./errors";
 
 export type ErrorContext = {
-  /** Where the error was caught. */
-  source: "query" | "mutation" | "boundary" | "storage";
-  /** The query key, for errors from queries. */
+  /** Where the error was caught; "sync" is a workout change that keeps failing. */
+  source: "query" | "mutation" | "boundary" | "storage" | "sync";
+  /** The query or mutation key. */
   key?: readonly unknown[];
+  /** How many times in a row it failed, for a change that keeps failing. */
+  failureCount?: number;
+  /** The error code of the last failure (a Postgres or PostgREST code). */
+  code?: string;
+  /** The HTTP status of the last failure. */
+  status?: number;
 };
 
 export type ErrorReporter = (error: Error, context: ErrorContext) => void;
@@ -40,6 +46,8 @@ function toError(value: unknown): Error {
  */
 export function reportError(error: unknown, context: ErrorContext) {
   if (!reporter || errorKind(error) !== "unknown") return;
+  // A change dropped with its discarded workout is expected.
+  if (error instanceof DiscardedWorkoutError) return;
 
   try {
     reporter(toError(error), context);

@@ -563,7 +563,12 @@ const WorkoutScreen = () => {
       </View>
 
       <ProgressBar done={done} total={total} color={color} />
-      <SyncStatus isOnline={sync.isOnline} pending={sync.pending} uploading={sync.uploading} />
+      <SyncStatus
+        isOnline={sync.isOnline}
+        pending={sync.pending}
+        uploading={sync.uploading}
+        stuck={sync.stuck}
+      />
 
       {renderBody()}
 

@@ -48,7 +48,7 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 | T6 | S6 | worker, two independent verifications (risk items 1, 4, 5) | feat/workout-offline (PR 3, stacked on PR 2) | see L9 |
 | T7 | S7 | worker | feat/workout-offline-and-edits | 1e7019c |
 | T8 | S8 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
-| T10 | S11 | worker | fix/offline-review-follow-ups (stacked on #48) | |
+| T10 | S11 | worker + inline | fix/offline-review-follow-ups (stacked on #48) | see L11 |
 | T9 | S9 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
 
 ## Log
@@ -99,3 +99,16 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
     - A dropped change can still retry after a discard; it fails on missing rows.
     - Explicit logout drops pending changes without a warning.
 - **L10** (user, 2026-12-09): applied migration 20261210100000 to production ("Sí, aplicala ahora (Recomendado)"); `migration list` shows it on Remote. Follow-ups: "Sí, los tres en un PR nuevo (Recomendado)".
+- **L11** (T10 evidence, 2026-12-09):
+  - Worker: S11 in all three parts.
+    - Wi-Fi without internet (`isInternetReachable === false`) counts as offline.
+    - Discard drops the pending changes only after the delete is saved; `DiscardedWorkoutError` stops a retry of a discarded workout.
+    - After 5 consecutive failures online, one `reportError` (key, failureCount, code/status only) and the "No podemos subir tus cambios…" notice.
+  - Independent verify: S11 met, no blockers. Fixed after it:
+    - Two flaky tests (they waited for `pending` 0 before the call count).
+    - Signed-out tries counted toward stuck (now `SignedOutError` resets the count).
+    - The notice showed for someone already signed out.
+    - The verifier's probes P2/P2b/P3/P6 were added as tests.
+  - The worker was interrupted (a 429 and a Gentle Shell gpui crash); finished inline.
+  - RED (signed-out reset removed): 3 failures in "while signed out".
+  - GREEN: offline.test 10/10 runs; jest 76 suites / 951 tests; tsc and lint clean.
