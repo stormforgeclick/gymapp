@@ -14,6 +14,7 @@ import {
   useSwapWorkoutExercise,
   useUpdateWorkoutSet,
   useWorkoutExercises,
+  useWorkoutSync,
 } from "@/hooks/api/workouts";
 import type { WorkoutExercise } from "@/hooks/api/workouts/queries";
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
@@ -71,6 +72,7 @@ jest.mock("@/hooks/api/workouts", () => ({
   useSwapWorkoutExercise: jest.fn(),
   useUpdateWorkoutSet: jest.fn(),
   useWorkoutExercises: jest.fn(),
+  useWorkoutSync: jest.fn(),
 }));
 
 // The picker has its own tests; here it is a stand-in that shows what it was given and
@@ -139,6 +141,8 @@ type Setup = {
   swap?: Outcome;
   /** What adding an exercise answers: its new id, or a failure. */
   addExercise?: () => Promise<string>;
+  /** The connection and the changes of this workout still to upload. */
+  sync?: { isOnline: boolean; pending: number; uploading: boolean; stuck?: boolean };
 };
 
 const bench = (sets = [makeSet({ id: "s1", completed: true }), makeSet({ id: "s2", position: 2, completed: true })]) =>
@@ -150,14 +154,17 @@ const setup = async ({
   remove = "success",
   swap = "success",
   addExercise = () => Promise.resolve("we-new"),
+  sync = { isOnline: true, pending: 0, uploading: false },
 }: Setup = {}) => {
   const mutations = {
     finish: mutation(finish),
     remove: mutation(remove),
     restore: mutation(),
     swap: mutation(swap),
+    discard: mutation(),
     addExercise: { ...mutation(), mutateAsync: jest.fn(addExercise), isPending: false },
   };
+  (useWorkoutSync as jest.Mock).mockReturnValue(sync);
   (useActiveWorkout as jest.Mock).mockReturnValue({ data: { id: "w1", routine_id: null } });
   (useRoutines as jest.Mock).mockReturnValue({ data: [] });
   (useProgressSessions as jest.Mock).mockReturnValue({ data: [] });
@@ -172,7 +179,7 @@ const setup = async ({
   (useDeleteWorkoutSet as jest.Mock).mockReturnValue(mutations.remove);
   (useRestoreWorkoutSet as jest.Mock).mockReturnValue(mutations.restore);
   (useFinishWorkout as jest.Mock).mockReturnValue(mutations.finish);
-  (useDiscardWorkout as jest.Mock).mockReturnValue(mutation());
+  (useDiscardWorkout as jest.Mock).mockReturnValue(mutations.discard);
   (useAddWorkoutExercise as jest.Mock).mockReturnValue(mutations.addExercise);
   (useSwapWorkoutExercise as jest.Mock).mockReturnValue(mutations.swap);
   const view = await render(<WorkoutScreen />);
@@ -463,6 +470,137 @@ describe("WorkoutScreen", () => {
 
       expect(swap.mutate).not.toHaveBeenCalled();
       expect(screen.queryByText("CAMBIAR EJERCICIO")).toBeNull();
+    });
+  });
+
+  // What is logged stays on the phone and is sent once there is a connection.
+  describe("without connection", () => {
+    const offline = (pending = 0) => ({ isOnline: false, pending, uploading: false });
+    const pressFinish = () =>
+      fireEvent.press(screen.getAllByRole("button", { name: "Terminar" })[0]);
+
+    it("says how many changes are waiting to be uploaded", async () => {
+      await setup({ sync: offline(3) });
+
+      expect(screen.getByText("Sin conexión · 3 cambios por subir")).toBeTruthy();
+    });
+
+    it("says one change in singular", async () => {
+      await setup({ sync: offline(1) });
+
+      expect(screen.getByText("Sin conexión · 1 cambio por subir")).toBeTruthy();
+    });
+
+    it("says the sets are kept on the phone when nothing is waiting", async () => {
+      await setup({ sync: offline() });
+
+      expect(screen.getByText("Sin conexión · tus series se guardan en el teléfono")).toBeTruthy();
+    });
+
+    it("says it is uploading once the connection is back", async () => {
+      await setup({ sync: { isOnline: true, pending: 2, uploading: true } });
+
+      expect(screen.getByText("Subiendo cambios…")).toBeTruthy();
+    });
+
+    // Even a change sent after a restart, which no screen started, is reported here.
+    it("says when queued changes were refused and the workout is read again", async () => {
+      await setup({ sync: { isOnline: true, pending: 0, uploading: false } });
+      const [workoutId, onRefused] = (useWorkoutSync as jest.Mock).mock.calls[0];
+
+      await act(async () => onRefused());
+
+      expect(workoutId).toBe("w1");
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "No pudimos subir algunos cambios. Recargamos el entrenamiento.",
+        { tone: "error" }
+      );
+    });
+
+    // A change keeps failing: it is held, and the person learns why Finish waits.
+    it("says when changes keep failing to upload, instead of uploading", async () => {
+      await setup({ sync: { isOnline: true, pending: 2, uploading: true, stuck: true } });
+
+      expect(
+        screen.getByText("No podemos subir tus cambios. Seguimos intentando; no cierres sesión.")
+      ).toBeTruthy();
+      expect(screen.queryByText("Subiendo cambios…")).toBeNull();
+    });
+
+    it("says nothing while online with everything saved", async () => {
+      await setup();
+
+      expect(screen.queryByText(/Sin conexión|Subiendo cambios/)).toBeNull();
+    });
+
+    it("does not finish offline, and says the sets are kept", async () => {
+      const { finish } = await setup({ sync: offline(2) });
+
+      await pressFinish();
+
+      expect(finish.mutate).not.toHaveBeenCalled();
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Necesitas conexión para terminar; tus series quedan guardadas"
+      );
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+
+    // The finish waits behind the changes still being uploaded (see useFinishWorkout).
+    it("finishes online while changes are still uploading", async () => {
+      const { finish } = await setup({ sync: { isOnline: true, pending: 2, uploading: true } });
+
+      await pressFinish();
+
+      expect(finish.mutate).toHaveBeenCalledWith("w1", expect.anything());
+    });
+
+    it("does not discard offline", async () => {
+      const { discard } = await setup({ sync: offline(1) });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Salir del entrenamiento" }));
+      const leave = mockShowDialog.mock.calls[0][0];
+      await act(async () =>
+        leave.actions.find((a: { label: string }) => a.label === "Descartar entrenamiento").onPress()
+      );
+      const confirm = mockShowDialog.mock.calls[1][0];
+      await act(async () =>
+        confirm.actions.find((a: { variant?: string }) => a.variant === "destructive").onPress()
+      );
+
+      expect(discard.mutate).not.toHaveBeenCalled();
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Necesitas conexión para descartar el entrenamiento"
+      );
+    });
+
+    it("queues an exercise added offline and says when it will be added", async () => {
+      const { addExercise } = await setup({ sync: offline() });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Agregar ejercicio" }));
+      await act(async () => {
+        fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+      });
+
+      expect(addExercise.mutateAsync).not.toHaveBeenCalled();
+      expect(addExercise.mutate).toHaveBeenCalledWith("ge-9", expect.anything());
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Sin conexión: el ejercicio se agregará cuando vuelvas a tener conexión"
+      );
+      expect(mockShowToast).not.toHaveBeenCalledWith("No se pudo agregar el ejercicio", {
+        tone: "error",
+      });
+    });
+
+    it("queues a swap made offline and says when it will be made", async () => {
+      const { swap } = await setup({ sync: offline(), swap: "pending" });
+
+      await fireEvent.press(screen.getByRole("button", { name: "Cambiar ejercicio: Press banca" }));
+      await fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+
+      expect(swap.mutate).toHaveBeenCalledTimes(1);
+      expect(mockShowToast).toHaveBeenCalledWith(
+        "Sin conexión: el ejercicio se cambiará cuando vuelvas a tener conexión"
+      );
     });
   });
 

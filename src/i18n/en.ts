@@ -450,6 +450,19 @@ export const en: Translations = {
       swapA11y: "Swap exercise: {name}",
     },
     finishAnyway: "Finish anyway",
+    // Without connection what is logged stays on the phone and is sent later.
+    finishOffline: "You need a connection to finish; your sets are saved",
+    discardOffline: "You need a connection to discard the workout",
+    sync: {
+      offline: "Offline · your sets are saved on this phone",
+      offlinePending: {
+        one: "Offline · {count} change to upload",
+        other: "Offline · {count} changes to upload",
+      },
+      uploading: "Uploading changes…",
+      // A change keeps failing while online: it is still tried, and Finish waits for it.
+      stuck: "We can't upload your changes. We keep trying; don't log out.",
+    },
     toast: {
       discarded: "Workout discarded",
       saveError: "Couldn't save the change",
@@ -460,6 +473,9 @@ export const en: Translations = {
       addExerciseError: "Couldn't add the exercise",
       exerciseSwapped: "Exercise swapped in this workout",
       swapExerciseError: "Couldn't swap the exercise",
+      addExerciseQueued: "Offline: the exercise will be added once you're back online",
+      syncRefused: "Some changes couldn't be uploaded. We reloaded the workout.",
+      swapExerciseQueued: "Offline: the exercise will be swapped once you're back online",
     },
   },
 

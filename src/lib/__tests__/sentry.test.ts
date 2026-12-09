@@ -51,6 +51,23 @@ describe("initSentry", () => {
     });
   });
 
+  it("sends what is known of a workout change that keeps failing, as extra data", () => {
+    initSentry({ dsn: DSN, dev: false });
+    const error = new Error("A workout change keeps failing");
+
+    reportError(error, {
+      source: "sync",
+      key: ["workout", "updateSet"],
+      failureCount: 5,
+      status: 503,
+    });
+
+    expect(Sentry.captureException).toHaveBeenCalledWith(error, {
+      tags: { source: "sync" },
+      extra: { key: ["workout", "updateSet"], failureCount: 5, status: 503 },
+    });
+  });
+
   describe("with the DSN in the environment", () => {
     const original = process.env.EXPO_PUBLIC_SENTRY_DSN;
 

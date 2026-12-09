@@ -1,3 +1,4 @@
+import { beginSignOut, cancelSignOut } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 
 export type LoginCredentials = {
@@ -43,8 +44,12 @@ export async function register({
   return data;
 }
 
+/** The person signs out: what the app keeps on the phone goes with the session (see `AuthProvider`). */
 export async function logout() {
+  beginSignOut();
   const { error } = await supabase.auth.signOut();
+  // A sign-out that did not happen must not turn a later end of the session into one.
+  cancelSignOut();
   if (error) throw error;
 }
 

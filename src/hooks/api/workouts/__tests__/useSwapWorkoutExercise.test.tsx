@@ -5,7 +5,13 @@ import type { ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { useSwapWorkoutExercise } from "..";
 
-jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
+// Changes to a workout are sent only with a session.
+jest.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: jest.fn(),
+    auth: { getSession: () => Promise.resolve({ data: { session: {} }, error: null }) },
+  },
+}));
 
 const from = supabase.from as unknown as jest.Mock;
 
@@ -27,7 +33,7 @@ describe("useSwapWorkoutExercise", () => {
   const key = ["workoutExercises", "w1", "es"];
   const vars = { workoutExerciseId: "we-1", gymbroExerciseId: "ge-9" };
 
-  const setup = () => renderHook(() => useSwapWorkoutExercise("w1", "es"), { wrapper });
+  const setup = () => renderHook(() => useSwapWorkoutExercise("w1"), { wrapper });
 
   beforeEach(() => {
     from.mockReset();

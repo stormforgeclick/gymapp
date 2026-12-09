@@ -7,11 +7,19 @@ import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import { useRestoreWorkoutSet } from "..";
 import type { WorkoutExercise } from "../queries";
 
-jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
+// Changes to a workout are sent only with a session.
+jest.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: jest.fn(),
+    auth: { getSession: () => Promise.resolve({ data: { session: {} }, error: null }) },
+  },
+}));
+// The set comes back with an id made on the phone, so sending it twice saves it once.
+jest.mock("expo-crypto", () => ({ randomUUID: () => "restored-id" }));
 
 const from = supabase.from as unknown as jest.Mock;
 
-type Payload = { position: number; weight: number | null; reps: number | null; completed: boolean };
+type Payload = { id: string; position: number; weight: number | null; reps: number | null; completed: boolean };
 
 /** Stands in for `from("workout_sets").insert(...).select(...).single()`, answering with the row it was given. */
 const stubInsert = (error: Error | null = null) => {
@@ -21,7 +29,7 @@ const stubInsert = (error: Error | null = null) => {
         Promise.resolve(
           error
             ? { data: null, error }
-            : { data: { id: "restored-id", ...payload }, error: null }
+            : { data: payload, error: null }
         ),
     }),
   }));
@@ -59,7 +67,7 @@ describe("useRestoreWorkoutSet", () => {
   const setup = (exercise: WorkoutExercise) => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     client.setQueryData(key, [exercise]);
-    return renderHook(() => useRestoreWorkoutSet("w1", "es"), { wrapper });
+    return renderHook(() => useRestoreWorkoutSet("w1"), { wrapper });
   };
 
   beforeEach(() => from.mockReset());
@@ -73,6 +81,7 @@ describe("useRestoreWorkoutSet", () => {
 
     expect(from).toHaveBeenCalledWith("workout_sets");
     expect(insert).toHaveBeenCalledWith({
+      id: "restored-id",
       workout_exercise_id: "we-1",
       position: 3,
       weight: 50,

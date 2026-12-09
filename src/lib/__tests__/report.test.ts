@@ -1,3 +1,4 @@
+import { DiscardedWorkoutError } from "../errors";
 import { devConsoleReporter, reportError, setErrorReporter } from "../report";
 
 describe("reportError", () => {
@@ -23,6 +24,16 @@ describe("reportError", () => {
     setErrorReporter(reporter);
 
     reportError({ message }, { source: "mutation" });
+
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  // A change dropped with its discarded workout stops on purpose.
+  it("does not report a change of a discarded workout", () => {
+    const reporter = jest.fn();
+    setErrorReporter(reporter);
+
+    reportError(new DiscardedWorkoutError(), { source: "mutation" });
 
     expect(reporter).not.toHaveBeenCalled();
   });

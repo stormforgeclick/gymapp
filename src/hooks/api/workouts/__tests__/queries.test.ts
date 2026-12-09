@@ -5,6 +5,7 @@ import {
   discardWorkout,
   getWorkout,
   getWorkoutHistory,
+  updateWorkoutSet,
 } from "../queries";
 
 jest.mock("@/lib/supabase", () => ({ supabase: { from: jest.fn() } }));
@@ -21,6 +22,46 @@ const stubInsert = (result: { data: unknown; error: unknown }) => {
 };
 
 const created = { id: "new", position: 3, weight: 50, reps: 8, completed: false };
+
+describe("updateWorkoutSet", () => {
+  /** Stands in for `from("workout_sets").update(...).eq("id", ...).select("id")`. */
+  const stubUpdate = (result: { data: unknown; error: unknown; status?: number }) => {
+    const select = jest.fn().mockResolvedValue(result);
+    const eq = jest.fn(() => ({ select }));
+    const update = jest.fn(() => ({ eq }));
+    from.mockReturnValue({ update });
+    return { update, eq, select };
+  };
+
+  beforeEach(() => from.mockReset());
+
+  it("changes the set with that id and asks which row changed", async () => {
+    const { update, eq, select } = stubUpdate({ data: [{ id: "s1" }], error: null });
+
+    await updateWorkoutSet("s1", { reps: 9 });
+
+    expect(from).toHaveBeenCalledWith("workout_sets");
+    expect(update).toHaveBeenCalledWith({ reps: 9 });
+    expect(eq).toHaveBeenCalledWith("id", "s1");
+    expect(select).toHaveBeenCalledWith("id");
+  });
+
+  // Row level security hides a set of another account: nothing changes and no error comes back.
+  it("fails when no row was changed", async () => {
+    stubUpdate({ data: [], error: null });
+
+    await expect(updateWorkoutSet("s1", { reps: 9 })).rejects.toThrow(
+      "Workout set s1 was not updated"
+    );
+  });
+
+  it("fails with the database error and its HTTP status", async () => {
+    const error = { code: "P0001", message: "Finished workout sets cannot be modified" };
+    stubUpdate({ data: null, error, status: 400 });
+
+    await expect(updateWorkoutSet("s1", { reps: 9 })).rejects.toEqual({ ...error, status: 400 });
+  });
+});
 
 describe("addWorkoutSet", () => {
   beforeEach(() => from.mockReset());
@@ -92,6 +133,54 @@ describe("addWorkoutSet", () => {
     await expect(
       addWorkoutSet({ workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 })
     ).rejects.toThrow("boom");
+  });
+
+  // An id made on the phone lets later changes point at the set before it is saved.
+  it("sends the id it is given", async () => {
+    const insert = stubInsert({ data: { ...created, id: "set-uuid" }, error: null });
+
+    await addWorkoutSet({ id: "set-uuid", workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 });
+
+    expect(insert).toHaveBeenCalledWith({
+      id: "set-uuid",
+      workout_exercise_id: "we-1",
+      position: 3,
+      weight: 50,
+      reps: 8,
+      completed: false,
+    });
+  });
+
+  // Sent again after a lost answer: the first try saved it.
+  it("answers the set when the database already has that id", async () => {
+    stubInsert({
+      data: null,
+      error: { code: "23505", message: 'duplicate key value violates unique constraint "workout_sets_pkey"' },
+    });
+
+    await expect(
+      addWorkoutSet({ id: "set-uuid", workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 })
+    ).resolves.toEqual({
+      id: "set-uuid",
+      position: 3,
+      weight: 50,
+      reps: 8,
+      completed: false,
+      target_min_reps: null,
+      target_max_reps: null,
+    });
+  });
+
+  it("still fails when another set has that position", async () => {
+    const error = {
+      code: "23505",
+      message: 'duplicate key value violates unique constraint "workout_sets_workout_exercise_id_position_key"',
+    };
+    stubInsert({ data: null, error });
+
+    await expect(
+      addWorkoutSet({ id: "set-uuid", workoutExerciseId: "we-1", position: 3, weight: 50, reps: 8 })
+    ).rejects.toBe(error);
   });
 });
 

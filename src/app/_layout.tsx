@@ -23,16 +23,16 @@ import { useColorScheme } from "react-native";
 
 import ErrorFallback from "@/components/ui/ErrorFallback";
 import { Colors } from "@/constants/theme";
-import { queryClient } from "@/lib/queryClient";
+import { setupOnlineManager } from "@/lib/online";
 import { devConsoleReporter, setErrorReporter } from "@/lib/report";
 import { initSentry } from "@/lib/sentry";
 import { AccentProvider } from "@/providers/AccentProvider";
 import { AuthProvider } from "@/providers/AuthProvider";
 import { DialogProvider } from "@/providers/DialogProvider";
 import { PreferencesProvider, usePreferences } from "@/providers/PreferencesProvider";
+import { QueryProvider } from "@/providers/QueryProvider";
 import { ToastProvider } from "@/providers/ToastProvider";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
-import { QueryClientProvider } from "@tanstack/react-query";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -41,6 +41,8 @@ SplashScreen.preventAutoHideAsync();
 // Development prints errors to the console; a build with a Sentry DSN sends them there.
 if (__DEV__) setErrorReporter(devConsoleReporter);
 initSentry();
+// Offline, React Query waits for the connection instead of failing.
+setupOnlineManager();
 
 const navigationThemes = {
   dark: {
@@ -112,7 +114,7 @@ function AppShell() {
       >
         <StatusBar style="auto" />
 
-        <QueryClientProvider client={queryClient}>
+        <QueryProvider>
           <AuthProvider>
             <AccentProvider>
               <GestureHandlerRootView style={{ flex: 1 }}>
@@ -142,7 +144,7 @@ function AppShell() {
               </GestureHandlerRootView>
             </AccentProvider>
           </AuthProvider>
-        </QueryClientProvider>
+        </QueryProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

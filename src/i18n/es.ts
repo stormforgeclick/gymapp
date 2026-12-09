@@ -456,6 +456,19 @@ export const es = {
       swapA11y: "Cambiar ejercicio: {name}",
     },
     finishAnyway: "Terminar de todos modos",
+    // Without connection what is logged stays on the phone and is sent later.
+    finishOffline: "Necesitas conexión para terminar; tus series quedan guardadas",
+    discardOffline: "Necesitas conexión para descartar el entrenamiento",
+    sync: {
+      offline: "Sin conexión · tus series se guardan en el teléfono",
+      offlinePending: {
+        one: "Sin conexión · {count} cambio por subir",
+        other: "Sin conexión · {count} cambios por subir",
+      },
+      uploading: "Subiendo cambios…",
+      // A change keeps failing while online: it is still tried, and Finish waits for it.
+      stuck: "No podemos subir tus cambios. Seguimos intentando; no cierres sesión.",
+    },
     toast: {
       discarded: "Entrenamiento descartado",
       saveError: "No se pudo guardar el cambio",
@@ -466,6 +479,11 @@ export const es = {
       addExerciseError: "No se pudo agregar el ejercicio",
       exerciseSwapped: "Ejercicio cambiado en este entrenamiento",
       swapExerciseError: "No se pudo cambiar el ejercicio",
+      addExerciseQueued:
+        "Sin conexión: el ejercicio se agregará cuando vuelvas a tener conexión",
+      syncRefused: "No pudimos subir algunos cambios. Recargamos el entrenamiento.",
+      swapExerciseQueued:
+        "Sin conexión: el ejercicio se cambiará cuando vuelvas a tener conexión",
     },
   },
 

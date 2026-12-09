@@ -1,3 +1,4 @@
+import { isDuplicateKey, withStatus } from "@/lib/errors";
 import { supabase } from "@/lib/supabase";
 import type { Language } from "@/i18n";
 
@@ -150,18 +151,34 @@ export async function discardWorkout(workoutId: string): Promise<void> {
   }
 }
 
+/**
+ * Changes a set. A set the user can't see (deleted, or of another account) is
+ * skipped without an error (row level security), so the changed rows are read
+ * back and an empty answer fails: the change was not saved. Errors keep their
+ * HTTP status, to tell a server that failed for a moment from a refusal.
+ */
 export async function updateWorkoutSet(
   setId: string,
   patch: WorkoutSetPatch
 ): Promise<void> {
-  const { error } = await supabase
+  const { data, error, status } = await supabase
     .from("workout_sets")
     .update(patch)
-    .eq("id", setId);
-  if (error) throw error;
+    .eq("id", setId)
+    .select("id");
+  if (error) throw withStatus(error, status);
+  if (!data || data.length === 0) {
+    throw new Error(`Workout set ${setId} was not updated`);
+  }
 }
 
+/**
+ * Saves a new set. With an `id` (made on the phone) it is safe to send again: if
+ * the database already has a set with that id, the first try saved it, so the
+ * set is answered as saved instead of failing.
+ */
 export async function addWorkoutSet(input: {
+  id?: string;
   workoutExerciseId: string;
   position: number;
   weight: number | null;
@@ -169,9 +186,10 @@ export async function addWorkoutSet(input: {
   /** Only set when bringing back a set that was already done; new sets start pending. */
   completed?: boolean;
 }): Promise<WorkoutSet> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("workout_sets")
     .insert({
+      ...(input.id ? { id: input.id } : {}),
       workout_exercise_id: input.workoutExerciseId,
       position: input.position,
       weight: input.weight,
@@ -180,7 +198,20 @@ export async function addWorkoutSet(input: {
     })
     .select("id, position, weight, reps, completed")
     .single();
-  if (error) throw error;
+  if (error) {
+    if (input.id && isDuplicateKey(error, "workout_sets_pkey")) {
+      return {
+        id: input.id,
+        position: input.position,
+        weight: input.weight,
+        reps: input.reps,
+        completed: input.completed ?? false,
+        target_min_reps: null,
+        target_max_reps: null,
+      };
+    }
+    throw withStatus(error, status);
+  }
   return { ...data, target_min_reps: null, target_max_reps: null } as WorkoutSet;
 }
 
@@ -195,12 +226,12 @@ export async function addWorkoutExercise(
   gymbroExerciseId: string,
   id?: string
 ): Promise<string> {
-  const { data, error } = await supabase.rpc("add_workout_exercise", {
+  const { data, error, status } = await supabase.rpc("add_workout_exercise", {
     p_workout_id: workoutId,
     p_gymbro_exercise_id: gymbroExerciseId,
     ...(id ? { p_id: id } : {}),
   });
-  if (error) throw error;
+  if (error) throw withStatus(error, status);
   if (!data) throw new Error("add_workout_exercise returned no id");
   return data;
 }
@@ -216,21 +247,22 @@ export async function swapWorkoutExercise(
   workoutExerciseId: string,
   gymbroExerciseId: string
 ): Promise<void> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("workout_exercises")
     .update({ gymbro_exercise_id: gymbroExerciseId })
     .eq("id", workoutExerciseId)
     .select("id");
-  if (error) throw error;
+  if (error) throw withStatus(error, status);
   if (!data || data.length === 0) {
     throw new Error(`Workout exercise ${workoutExerciseId} was not swapped`);
   }
 }
 
+/** Deletes a set. Deleting one that is already gone is no error, so sending it twice is safe. */
 export async function deleteWorkoutSet(setId: string): Promise<void> {
-  const { error } = await supabase
+  const { error, status } = await supabase
     .from("workout_sets")
     .delete()
     .eq("id", setId);
-  if (error) throw error;
+  if (error) throw withStatus(error, status);
 }

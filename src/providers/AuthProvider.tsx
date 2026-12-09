@@ -1,4 +1,7 @@
+import { queryPersister } from "@/lib/persist";
 import { queryClient } from "@/lib/queryClient";
+import { reportError } from "@/lib/report";
+import { takeSignOut } from "@/lib/session";
 import { supabase } from "@/lib/supabase";
 import { Session } from "@supabase/supabase-js";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -25,7 +28,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       // Query keys don't include the user, so without this the next account
       // to sign in would be shown the previous one's cached data.
-      if (event === "SIGNED_OUT") queryClient.clear();
+      if (event === "SIGNED_OUT") {
+        if (takeSignOut()) {
+          // The person chose to leave: the copy kept on the phone goes too, with
+          // the workout changes not yet sent.
+          queryClient.clear();
+          Promise.resolve(queryPersister.removeClient()).catch((error) =>
+            reportError(error, { source: "storage" })
+          );
+        } else {
+          // The session ended by itself (its refresh failed): the workout changes
+          // not yet sent stay, on the phone too, and wait for a session.
+          queryClient.getQueryCache().clear();
+        }
+      }
       setSession(session);
     });
 

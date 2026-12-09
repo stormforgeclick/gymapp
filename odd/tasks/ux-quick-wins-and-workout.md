@@ -34,6 +34,8 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 - **S10. Rest timer: out of scope.** The user: "Podemos skipear este, un colaborador lo esta trabajando".
   - Rest-end alert answer, kept for the collaborator: "Vibración con la app abierta (Recomendado)".
 
+- **S11. Offline follow-ups from the #48 review.** The user picked: "Sí, los tres en un PR nuevo (Recomendado)" — "Wifi sin internet cuenta como sin conexión; descartar no borra los pendientes hasta que el servidor confirme; aviso y reporte a Sentry si un error no se va."
+
 ## Tasks
 
 | ID | Specs | Route | Branch | Commit |
@@ -43,9 +45,10 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
 | T3 | S3 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
 | T4 | S4 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
 | T5 | S5 | worker (context backstop), independent verification (risk item 5: new native dependency) | feat/ux-quick-wins | see L5 |
-| T6 | S6 | worker | feat/workout-offline (PR 3, stacked on PR 2) | |
+| T6 | S6 | worker, two independent verifications (risk items 1, 4, 5) | feat/workout-offline (PR 3, stacked on PR 2) | see L9 |
 | T7 | S7 | worker | feat/workout-offline-and-edits | 1e7019c |
 | T8 | S8 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
+| T10 | S11 | worker + inline | fix/offline-review-follow-ups (stacked on #48) | see L11 |
 | T9 | S9 | worker, independent verification (risk item 2) | feat/workout-offline-and-edits | 85c8087 |
 
 ## Log
@@ -79,3 +82,33 @@ Workout package. The user picked: "el paquete del entrenamiento (puntos 1 a 3 de
   - Independent verification: S8 and S9 met, no blockers.
   - The user declined the native review for this candidate.
 - **L8** (delivery): T7–T9 ship as PR 2 now, about 1,500 lines, mostly tests. T6 (offline) goes in PR 3, stacked on PR 2, so each stays reviewable.
+- **L9** (evidence, 2026-12-09): T6, offline.
+  - Dependencies: NetInfo 12.0.1, expo-crypto ~57.0.4, TanStack persist packages 5.108.4.
+  - Design:
+    - Persisted workout queries plus pending workout mutations, resumed through `setMutationDefaults` with a scope per workout.
+    - Client UUIDs, and a duplicate `workout_sets_pkey` counts as saved.
+    - Transient errors (network, timeout, 408, 429, 5xx without P0/23 codes) retry; refusals undo only what they changed and the workout re-reads.
+    - `maxAge` is Infinity.
+    - Only an explicit logout clears the saved store.
+    - Finish needs a connection and waits behind pending changes; discard is blocked offline.
+  - The first verification found B1 (refused values left on screen) and B2 (pending changes dropped after 24h); both were fixed, plus N1/N2.
+  - The re-verification found S6 met, with no blockers.
+  - Checks: Jest 76 suites, 931 tests; `tsc` and lint clean.
+  - Known and accepted:
+    - A permanently failing 5xx keeps the queue and finish waiting.
+    - A dropped change can still retry after a discard; it fails on missing rows.
+    - Explicit logout drops pending changes without a warning.
+- **L10** (user, 2026-12-09): applied migration 20261210100000 to production ("Sí, aplicala ahora (Recomendado)"); `migration list` shows it on Remote. Follow-ups: "Sí, los tres en un PR nuevo (Recomendado)".
+- **L11** (T10 evidence, 2026-12-09):
+  - Worker: S11 in all three parts.
+    - Wi-Fi without internet (`isInternetReachable === false`) counts as offline.
+    - Discard drops the pending changes only after the delete is saved; `DiscardedWorkoutError` stops a retry of a discarded workout.
+    - After 5 consecutive failures online, one `reportError` (key, failureCount, code/status only) and the "No podemos subir tus cambios…" notice.
+  - Independent verify: S11 met, no blockers. Fixed after it:
+    - Two flaky tests (they waited for `pending` 0 before the call count).
+    - Signed-out tries counted toward stuck (now `SignedOutError` resets the count).
+    - The notice showed for someone already signed out.
+    - The verifier's probes P2/P2b/P3/P6 were added as tests.
+  - The worker was interrupted (a 429 and a Gentle Shell gpui crash); finished inline.
+  - RED (signed-out reset removed): 3 failures in "while signed out".
+  - GREEN: offline.test 10/10 runs; jest 76 suites / 951 tests; tsc and lint clean.

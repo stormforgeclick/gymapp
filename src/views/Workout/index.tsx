@@ -36,6 +36,7 @@ import {
   useSwapWorkoutExercise,
   useUpdateWorkoutSet,
   useWorkoutExercises,
+  useWorkoutSync,
 } from "@/hooks/api/workouts";
 import type {
   WorkoutExercise,
@@ -52,6 +53,7 @@ import ExercisePickerSheet from "@/views/RoutineDetails/components/ExercisePicke
 import ExerciseTabs from "./components/ExerciseTabs";
 import ProgressBar from "./components/ProgressBar";
 import SetsTable from "./components/SetsTable";
+import SyncStatus from "./components/SyncStatus";
 import { getResumeIndex } from "./utils/getResumeIndex";
 import { lastSessionSets } from "./utils/lastTime";
 import { countSets, isExerciseComplete, nextSetDefaults } from "./utils/workoutSets";
@@ -158,14 +160,21 @@ const WorkoutScreen = () => {
     refetch,
   } = useWorkoutExercises(workoutId, language);
 
-  const updateSet = useUpdateWorkoutSet(workoutId, language);
-  const addSet = useAddWorkoutSet(workoutId, language);
-  const deleteSet = useDeleteWorkoutSet(workoutId, language);
-  const restoreSet = useRestoreWorkoutSet(workoutId, language);
-  const finishWorkout = useFinishWorkout();
+  // Changes are shown at once and, offline, wait on the phone until there is a connection.
+  const updateSet = useUpdateWorkoutSet(workoutId);
+  const addSet = useAddWorkoutSet(workoutId);
+  const deleteSet = useDeleteWorkoutSet(workoutId);
+  const restoreSet = useRestoreWorkoutSet(workoutId);
+  // Waits behind this workout's changes not yet saved.
+  const finishWorkout = useFinishWorkout(workoutId);
   const discardWorkout = useDiscardWorkout();
-  const addExercise = useAddWorkoutExercise(workoutId, language);
-  const swapExercise = useSwapWorkoutExercise(workoutId, language);
+  const addExercise = useAddWorkoutExercise(workoutId);
+  const swapExercise = useSwapWorkoutExercise(workoutId);
+  // A refused change was put back and the workout is read again; say so, even for
+  // a change sent after a restart that no screen started.
+  const sync = useWorkoutSync(workoutId, () =>
+    toast.show(t("workout.toast.syncRefused"), { tone: "error" })
+  );
 
   // The exercise picker: closed, adding to this workout, or choosing a swap for one of its rows.
   const [picker, setPicker] = useState<
@@ -280,6 +289,15 @@ const WorkoutScreen = () => {
   // Only this workout changes; the routine stays the same. A failure is also shown in
   // the picker's row, which stays open so it can be tried again.
   const handleAddExercise = async (gymbroExerciseId: string) => {
+    // Offline it is added once the connection returns; the picker closes meanwhile.
+    if (!sync.isOnline) {
+      addExercise.mutate(gymbroExerciseId, {
+        onSuccess: (id) => setPendingSelectId(id),
+        onError: () => toast.show(t("workout.toast.addExerciseError"), { tone: "error" }),
+      });
+      toast.show(t("workout.toast.addExerciseQueued"));
+      return;
+    }
     try {
       const id = await addExercise.mutateAsync(gymbroExerciseId);
       setPendingSelectId(id);
@@ -301,6 +319,7 @@ const WorkoutScreen = () => {
           toast.show(t("workout.toast.swapExerciseError"), { tone: "error" }),
       }
     );
+    if (!sync.isOnline) toast.show(t("workout.toast.swapExerciseQueued"));
   };
 
   const finish = () =>
@@ -314,6 +333,11 @@ const WorkoutScreen = () => {
     });
 
   const handleFinish = () => {
+    // The summary needs the database; what was logged stays on the phone meanwhile.
+    if (!sync.isOnline) {
+      toast.show(t("workout.finishOffline"));
+      return;
+    }
     const pending = total - done;
     if (pending === 0) {
       finish();
@@ -338,14 +362,20 @@ const WorkoutScreen = () => {
         {
           label: t("workout.discard"),
           variant: "destructive",
-          onPress: () =>
+          onPress: () => {
+            // Offline the delete would wait unseen while the workout stays open.
+            if (!sync.isOnline) {
+              toast.show(t("workout.discardOffline"));
+              return;
+            }
             discardWorkout.mutate(workoutId, {
               onSuccess: () => {
                 toast.show(t("workout.toast.discarded"));
                 leave();
               },
               onError: showSaveError,
-            }),
+            });
+          },
         },
       ],
     });
@@ -533,6 +563,12 @@ const WorkoutScreen = () => {
       </View>
 
       <ProgressBar done={done} total={total} color={color} />
+      <SyncStatus
+        isOnline={sync.isOnline}
+        pending={sync.pending}
+        uploading={sync.uploading}
+        stuck={sync.stuck}
+      />
 
       {renderBody()}
 

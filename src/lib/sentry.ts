@@ -24,11 +24,8 @@ export function initSentry({
 
   Sentry.init({ dsn, sendDefaultPii: false, tracesSampleRate: 0 });
 
-  setErrorReporter((error, context) => {
-    Sentry.captureException(error, {
-      tags: { source: context.source },
-      extra: { key: context.key },
-    });
+  setErrorReporter((error, { source, ...extra }) => {
+    Sentry.captureException(error, { tags: { source }, extra });
   });
 
   return true;
