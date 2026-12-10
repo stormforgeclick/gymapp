@@ -111,3 +111,11 @@ language sql as $$
       where we.workout_id = p_workout))
   from public.workouts w where w.id = p_workout;
 $$;
+
+-- The call the app makes to move a workout p_days days in p_time_zone: it sends
+-- the started_at it last saw, here the one stored now (read as the default role).
+create or replace function pg_temp.move_call(p_workout uuid, p_days int, p_time_zone text) returns text
+language sql as $$
+  select format('select public.move_finished_workout(%L, %s, %L, %L)', p_workout, p_days, p_time_zone,
+                (select started_at from public.workouts where id = p_workout));
+$$;

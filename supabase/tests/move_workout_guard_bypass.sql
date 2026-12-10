@@ -11,8 +11,8 @@ begin
   perform pg_temp.expect_error(a, format($q$update public.workout_sets set completed=false where workout_exercise_id in (select id from public.workout_exercises where workout_id=%L)$q$, w), 'Finished workout sets cannot be modified');
   perform pg_temp.expect_error(a, format($q$update public.workout_sets set workout_exercise_id=(select id from public.workout_exercises where workout_id=%L) where workout_exercise_id in (select id from public.workout_exercises where workout_id=%L)$q$, w2, w), 'Finished workout sets cannot be modified');
   perform set_config('gymbro.moving_workout', '', true);
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, -1, %L)', w, ''), 'time zone');
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, 3, %L)', w, v_tz));
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, -1, ''), 'time zone');
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, 3, v_tz));
   perform pg_temp.assert_eq('autumn DST keeps time', pg_temp.workout_times(w, v_tz), '2026-10-26 19:00|2026-10-26 20:00|2026-10-26 19:30,null');
   raise exception 'ROLLBACK_TEST: move_workout_guard_bypass ok';
 end $$;

@@ -307,17 +307,22 @@ export async function deleteWorkoutSet(setId: string): Promise<void> {
  * Moves a finished workout by whole days on the calendar of `timeZone` (the
  * phone's): its start, its end and the time of every set done keep their time of
  * day. The database only lets the owner move a finished workout, never to a day
- * after today (in that time zone).
+ * after today (in that time zone). `expectedStartedAt` is the start the app saw:
+ * if the workout starts elsewhere now (the move was already made and its answer
+ * lost), nothing moves and it fails with code P0409 (`isWorkoutAlreadyMoved`),
+ * so sending it again never moves it twice.
  */
 export async function moveFinishedWorkout(
   workoutId: string,
   days: number,
-  timeZone: string
+  timeZone: string,
+  expectedStartedAt: string
 ): Promise<void> {
   const { error, status } = await supabase.rpc("move_finished_workout", {
     p_workout_id: workoutId,
     p_days: days,
     p_time_zone: timeZone,
+    p_expected_started_at: expectedStartedAt,
   });
   if (error) throw withStatus(error, status);
 }

@@ -38,6 +38,10 @@ export function workoutDay(
  * How many calendar days of the phone (its own time zone) go from one day to
  * another: 1 from 23:59 to 00:01 of the next day, 0 within the same day. The
  * hours don't matter, so days of 23 or 25 hours (a clock change) still count one.
+ *
+ * It counts in the JavaScript engine's zone; the database moves the workout in
+ * the zone `deviceTimeZone` (timeZone.ts) reports. Both are expected to match:
+ * they are the phone's own zone.
  */
 export function daysBetween(from: Date, to: Date): number {
   const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());

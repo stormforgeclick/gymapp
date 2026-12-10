@@ -19,21 +19,21 @@ begin
   v_before := pg_temp.workout_times(w, v_tz);
 
   -- Tomorrow is refused, and so is any later day.
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, 4, %L)', w, v_tz),
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, 4, v_tz),
     'cannot be moved to a future day');
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, 40, %L)', w, v_tz),
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, 40, v_tz),
     'cannot be moved to a future day');
   perform pg_temp.assert_eq('a refused move changes nothing', pg_temp.workout_times(w, v_tz), v_before);
 
   -- The time zone is required, and must be a real one.
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, -1, null)', w),
-    'days and time zone are required');
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, -1, %L)', w, 'Nowhere/Nada'),
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, -1, null),
+    'days, time zone and expected start are required');
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, -1, 'Nowhere/Nada'),
     'time zone');
   perform pg_temp.assert_eq('a bad time zone changes nothing', pg_temp.workout_times(w, v_tz), v_before);
 
   -- Today is fine, even late at night.
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, 3, %L)', w, v_tz));
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, 3, v_tz));
   perform pg_temp.assert_eq('it moved to today',
     (select (started_at = v_today_late)::text from public.workouts where id = w), 'true');
 

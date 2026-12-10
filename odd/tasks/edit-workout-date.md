@@ -50,3 +50,9 @@ From the workout detail's edit mode, the person picks another day on an in-app c
   - R3-001: a double tap on confirm sends the same day delta twice, and the workout lands twice as far.
   - R4-001: if the response is lost after commit, the app shows an error, and a retry applies the delta again.
   - R1-001: `p_time_zone` accepts POSIX zones beyond ±14 h, so a direct RPC call can date a workout in the future, breaking S3.
+- **L6** (fixes for L5): migration `20261213100000_move_finished_workout_expected_start.sql`.
+  - `p_expected_started_at`: a stale repeat gets P0409 and changes nothing; the client refetches and shows "La fecha ya había cambiado; te mostramos la actual."
+  - Only `pg_timezone_names` zones are accepted, plus an absolute bound of `now() + 1 day`.
+  - Confirm is sent once.
+  - The rollback undoes both migrations.
+  - Coverage run: 81 suites / 1016 tests; tsc, lint and test:db 25/25 clean; fingerprint unchanged.

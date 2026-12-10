@@ -12,7 +12,7 @@ begin
   insert into public.workouts (user_id, started_at) values (a, now() - interval '1 hour') returning id into w;
   v_before := pg_temp.workout_times(w, 'UTC');
 
-  perform pg_temp.expect_error(a, format('select public.move_finished_workout(%L, -1, %L)', w, 'UTC'),
+  perform pg_temp.expect_error(a, pg_temp.move_call(w, -1, 'UTC'),
     'workout not found or not finished');
   perform pg_temp.assert_eq('the open workout did not move', pg_temp.workout_times(w, 'UTC'), v_before);
 

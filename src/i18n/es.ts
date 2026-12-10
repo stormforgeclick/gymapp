@@ -561,6 +561,7 @@ export const es = {
       moveConfirm: "Mover entrenamiento",
       moved: "Entrenamiento movido al {date}",
       moveError: "No pudimos mover el entrenamiento",
+      alreadyMoved: "La fecha ya había cambiado; te mostramos la actual.",
       calendar: {
         previousMonth: "Mes anterior",
         nextMonth: "Mes siguiente",

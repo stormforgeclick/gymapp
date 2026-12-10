@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -25,6 +25,7 @@ import {
 import type { WorkoutSet } from "@/hooks/api/workouts/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { isWorkoutAlreadyMoved } from "@/lib/errors";
 import { capitalize } from "@/lib/text";
 import { daysBetween, workoutDay } from "@/lib/workoutDay";
 import { summarizeWorkout } from "@/lib/workoutSummary";
@@ -170,18 +171,36 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const title =
     day && finishedAt ? formatWorkoutDate(day.toISOString(), dateLocale, now) : t("history.title");
 
+  // A move is sent once: not again until the one on its way is settled.
+  const moveSent = useRef(false);
+
   // The whole workout moves by the days from the day it shows to the chosen one,
-  // so it shows on that day afterwards.
+  // so it shows on that day afterwards. It sends the start it saw, so a repeat
+  // of a move already saved is refused instead of moving it twice.
   const handleMove = (chosen: Date) => {
-    if (!day) return;
-    moveWorkout.mutate(daysBetween(day, chosen), {
+    if (!day || !row || moveSent.current || moveWorkout.isPending) return;
+    moveSent.current = true;
+    const move = { days: daysBetween(day, chosen), expectedStartedAt: row.started_at };
+    moveWorkout.mutate(move, {
+      onSettled: () => {
+        moveSent.current = false;
+      },
       onSuccess: () =>
         toast.show(
           t("history.detail.moved", {
             date: chosen.toLocaleDateString(dateLocale, { day: "numeric", month: "long" }),
           })
         ),
-      onError: () => toast.show(t("history.detail.moveError"), { tone: "error" }),
+      onError: (error) => {
+        if (isWorkoutAlreadyMoved(error)) {
+          // Where the workout really is: the hook reads it again too, once settled.
+          workout.refetch();
+          exercises.refetch();
+          toast.show(t("history.detail.alreadyMoved"));
+          return;
+        }
+        toast.show(t("history.detail.moveError"), { tone: "error" });
+      },
     });
   };
 

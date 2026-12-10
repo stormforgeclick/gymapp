@@ -131,3 +131,19 @@ describe("MoveDateSheet", () => {
     expect(onConfirm).toHaveBeenCalledWith(new Date(2026, 9, 31));
   });
 });
+
+describe("MoveDateSheet, confirming twice", () => {
+  // The sheet takes a moment to slide away; a second tap in that time sends nothing.
+  it("sends the move once, however quickly confirm is tapped again", async () => {
+    onConfirm.mockReset();
+    await setup();
+
+    await fireEvent.press(day("Martes, 17 de noviembre de 2026"));
+    const button = confirm();
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(confirm().props.accessibilityState).toMatchObject({ disabled: true });
+  });
+});

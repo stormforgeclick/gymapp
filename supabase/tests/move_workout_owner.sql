@@ -23,7 +23,7 @@ begin
   v_other := pg_temp.workout_times(w_other, v_tz);
 
   -- A week later, after the change: the same times of day in Madrid.
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, 7, %L)', w, v_tz));
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, 7, v_tz));
   perform pg_temp.assert_eq('the whole workout moves 7 days and keeps its times of day',
     pg_temp.workout_times(w, v_tz),
     '2026-04-03 19:00|2026-04-03 20:10|2026-04-03 19:10,2026-04-03 19:40,null');
@@ -31,13 +31,13 @@ begin
     (select (finished_at is not null)::text from public.workouts where id = w), 'true');
 
   -- Back three days.
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, -3, %L)', w, v_tz));
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, -3, v_tz));
   perform pg_temp.assert_eq('it moves back too',
     pg_temp.workout_times(w, v_tz),
     '2026-03-31 19:00|2026-03-31 20:10|2026-03-31 19:10,2026-03-31 19:40,null');
 
   -- Zero days changes nothing.
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, 0, %L)', w, v_tz));
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, 0, v_tz));
   perform pg_temp.assert_eq('zero days changes nothing',
     pg_temp.workout_times(w, v_tz),
     '2026-03-31 19:00|2026-03-31 20:10|2026-03-31 19:10,2026-03-31 19:40,null');

@@ -553,6 +553,7 @@ export const en: Translations = {
       moveConfirm: "Move workout",
       moved: "Workout moved to {date}",
       moveError: "We couldn't move the workout",
+      alreadyMoved: "The date had already changed; here's the current one.",
       calendar: {
         previousMonth: "Previous month",
         nextMonth: "Next month",

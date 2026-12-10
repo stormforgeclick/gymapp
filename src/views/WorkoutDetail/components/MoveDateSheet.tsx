@@ -9,7 +9,7 @@ import { renderSheetBackdrop, useSheetStyles } from "@/components/ui/sheet";
 import { Spacing } from "@/constants/theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { isSameDay } from "@/lib/calendar";
+import { isSameDay, startOfDay } from "@/lib/calendar";
 import DayCalendar from "./DayCalendar";
 
 interface MoveDateSheetProps {
@@ -43,13 +43,20 @@ const MoveDateSheet = ({ currentDay, today, onConfirm, onClose }: MoveDateSheetP
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
   const [selected, setSelected] = useState(currentDay);
+  // Sent once: a second tap while the sheet slides away is ignored. The ref
+  // stops a tap in the same instant; the state disables the button.
+  const sentRef = useRef(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     ref.current?.present();
   }, []);
 
   const confirm = () => {
-    onConfirm(new Date(selected.getFullYear(), selected.getMonth(), selected.getDate()));
+    if (sentRef.current) return;
+    sentRef.current = true;
+    setSent(true);
+    onConfirm(startOfDay(selected));
     ref.current?.dismiss();
   };
 
@@ -77,7 +84,7 @@ const MoveDateSheet = ({ currentDay, today, onConfirm, onClose }: MoveDateSheetP
           label={t("history.detail.moveConfirm")}
           leftIcon="calendar-check-outline"
           onPress={confirm}
-          disabled={isSameDay(selected, currentDay)}
+          disabled={sent || isSameDay(selected, currentDay)}
         />
       </BottomSheetView>
     </BottomSheetModal>

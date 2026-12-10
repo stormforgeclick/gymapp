@@ -93,3 +93,12 @@ export function isTransientError(error: unknown): boolean {
   }
   return TIMEOUT.test(textOf(error, "message") ?? "");
 }
+
+/**
+ * The database refused to move a workout because it no longer starts where the
+ * app saw it (P0409, from move_finished_workout): the move was already made, its
+ * answer lost, or something else moved it. Reading the workout again shows where it is.
+ */
+export function isWorkoutAlreadyMoved(error: unknown): boolean {
+  return textOf(error, "code") === "P0409";
+}

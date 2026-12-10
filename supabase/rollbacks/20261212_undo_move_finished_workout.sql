@@ -1,5 +1,7 @@
--- Undoes 20261212100000_move_finished_workout.sql: drops move_finished_workout
--- and its helper private.shift_days, and puts the two finished-workout guards
+-- Undoes 20261212100000_move_finished_workout.sql and
+-- 20261213100000_move_finished_workout_expected_start.sql: drops
+-- move_finished_workout (either signature, whichever is there) and its helper
+-- private.shift_days, and puts the two finished-workout guards
 -- back as they were: validate_workout_update as in the baseline (with the
 -- helpers in private since 20261031010000) and
 -- prevent_finished_workout_set_changes as in 20261208100000_drop_workout_set_type.sql.
@@ -15,7 +17,8 @@
 
 begin;
 
-drop function public.move_finished_workout(uuid, integer, text);
+drop function if exists public.move_finished_workout(uuid, integer, text, timestamptz);
+drop function if exists public.move_finished_workout(uuid, integer, text);
 drop function private.shift_days(timestamptz, integer, text);
 
 -- As in 20261030000000_baseline.sql, with private.owns_routine (20261031010000).

@@ -13,7 +13,7 @@ begin
   w := pg_temp.make_finished_workout(a, '2026-12-01 10:00+00', '2026-12-01 11:00+00',
          array['2026-12-01 10:30+00', null]::timestamptz[]);
 
-  perform pg_temp.scalar_as(a, format('select public.move_finished_workout(%L, -2, %L)', w, 'UTC'));
+  perform pg_temp.scalar_as(a, pg_temp.move_call(w, -2, 'UTC'));
   perform pg_temp.assert_eq('the sets without a time keep none',
     pg_temp.workout_times(w, 'UTC'),
     '2026-11-29 10:00|2026-11-29 11:00|2026-11-29 10:30,null,null');

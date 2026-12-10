@@ -1,4 +1,4 @@
-import { addMonths, isSameDay, isSameMonth, monthGrid, startOfMonth } from "../calendar";
+import { addMonths, isSameDay, isSameMonth, monthGrid, startOfDay, startOfMonth } from "../calendar";
 
 // Local-time dates, so nothing depends on the time zone.
 const day = (month: number, date: number, hour = 0) => new Date(2026, month - 1, date, hour);
@@ -66,5 +66,12 @@ describe("monthGrid", () => {
 
   it("gives every day at midnight", () => {
     expect(monthGrid(day(11, 20, 15)).filter(Boolean).every((cell) => cell!.getHours() === 0)).toBe(true);
+  });
+});
+
+describe("startOfDay", () => {
+  it("is midnight of the same local day", () => {
+    expect(startOfDay(new Date(2026, 10, 20, 23, 59, 30))).toEqual(day(11, 20));
+    expect(startOfDay(day(11, 20))).toEqual(day(11, 20));
   });
 });

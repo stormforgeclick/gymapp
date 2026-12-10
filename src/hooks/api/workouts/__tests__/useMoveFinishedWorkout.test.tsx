@@ -20,6 +20,8 @@ const workoutKey = ["workout", "w1"];
 const exercisesKey = ["workoutExercises", "w1", "es"];
 const historyKey = ["workoutHistory"];
 
+// Three days back, from the start the screen saw (sent so a repeat is refused).
+const move = { days: -3, expectedStartedAt: at(20, 9) };
 const row: WorkoutRow = { id: "w1", routine_id: null, started_at: at(20, 9), finished_at: at(20, 10) };
 const logged = () => [
   makeWorkoutExercise({
@@ -50,17 +52,18 @@ describe("useMoveFinishedWorkout", () => {
   });
   afterEach(() => client.clear());
 
-  it("moves the workout through move_finished_workout, with the days and the phone's time zone", async () => {
+  it("moves the workout through move_finished_workout, with the days, the phone's time zone and the start it saw", async () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const { result } = await setup();
 
-    await act(() => result.current.mutateAsync(-3));
+    await act(() => result.current.mutateAsync(move));
 
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith("move_finished_workout", {
       p_workout_id: "w1",
       p_days: -3,
       p_time_zone: "Europe/Madrid",
+      p_expected_started_at: at(20, 9),
     });
   });
 
@@ -70,7 +73,7 @@ describe("useMoveFinishedWorkout", () => {
     const { result } = await setup();
 
     await act(async () => {
-      result.current.mutate(-3);
+      result.current.mutate(move);
     });
 
     await waitFor(() =>
@@ -92,7 +95,7 @@ describe("useMoveFinishedWorkout", () => {
     rpc.mockResolvedValue({ data: null, error: new Error("refused") });
     const { result } = await setup();
 
-    await expect(act(() => result.current.mutateAsync(-3))).rejects.toThrow("refused");
+    await expect(act(() => result.current.mutateAsync(move))).rejects.toThrow("refused");
 
     expect(client.getQueryData<WorkoutRow>(workoutKey)).toEqual(row);
     expect(client.getQueryData(exercisesKey)).toEqual(logged());
@@ -103,12 +106,40 @@ describe("useMoveFinishedWorkout", () => {
     rpc.mockResolvedValue({ data: null, error: null });
     const { result } = await setup();
 
-    await act(() => result.current.mutateAsync(-3));
+    await act(() => result.current.mutateAsync(move));
 
     expect(isStale(workoutKey)).toBe(true);
     expect(isStale(exercisesKey)).toBe(true);
     expect(isStale(historyKey)).toBe(true);
     expect(isStale(["progress", "es"])).toBe(true);
     expect(isStale(["lastWorkouts"])).toBe(true);
+  });
+});
+
+describe("useMoveFinishedWorkout when the workout was already moved", () => {
+  let client: QueryClient;
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    rpc.mockReset();
+    client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(workoutKey, row);
+    client.setQueryData(exercisesKey, logged());
+  });
+  afterEach(() => client.clear());
+
+  // The first try was saved but its answer was lost: the repeat is refused, and
+  // the workout is read again to show where it really is.
+  it("puts the cache back and reads the workout and its sets again", async () => {
+    rpc.mockResolvedValue({ data: null, error: { code: "P0409", message: "workout was already moved" } });
+    const { result } = await renderHook(() => useMoveFinishedWorkout("w1", "es"), { wrapper });
+
+    await expect(act(() => result.current.mutateAsync(move))).rejects.toMatchObject({ code: "P0409" });
+
+    expect(client.getQueryData<WorkoutRow>(workoutKey)).toEqual(row);
+    await waitFor(() => expect(client.getQueryState(workoutKey)?.isInvalidated).toBe(true));
+    expect(client.getQueryState(exercisesKey)?.isInvalidated).toBe(true);
   });
 });

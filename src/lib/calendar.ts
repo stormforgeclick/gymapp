@@ -3,6 +3,11 @@
  * to Sunday as in the rest of the app (see weeks.ts).
  */
 
+/** Midnight at the start of the date's day. */
+export function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 /** The first day of the date's month, at midnight. */
 export function startOfMonth(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1);

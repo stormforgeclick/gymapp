@@ -6,7 +6,7 @@ import IconButton from "@/components/ui/IconButton";
 import { Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { addMonths, isSameDay, isSameMonth, monthGrid, startOfMonth } from "@/lib/calendar";
+import { addMonths, isSameDay, isSameMonth, monthGrid, startOfDay, startOfMonth } from "@/lib/calendar";
 import { capitalize } from "@/lib/text";
 
 interface DayCalendarProps {
@@ -88,7 +88,7 @@ const DayCalendar = ({ selected, current, today, onSelect }: DayCalendarProps) =
   const { t, dateLocale } = useT();
   const [month, setMonth] = useState(() => startOfMonth(selected));
 
-  const lastDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const lastDay = startOfDay(today);
   const cells = monthGrid(month);
   const weeks = Array.from({ length: cells.length / 7 }, (_, index) => cells.slice(index * 7, index * 7 + 7));
   const weekdays = Array.from({ length: 7 }, (_, index) =>

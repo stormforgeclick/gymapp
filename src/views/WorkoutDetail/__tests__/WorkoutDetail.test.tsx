@@ -78,6 +78,16 @@ jest.mock("../components/MoveDateSheet", () => {
             }}
           />
         ))}
+        {/* Two confirms before the sheet has gone. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Elegir 17 dos veces"
+          onPress={() => {
+            onConfirm(new Date(2026, 10, 17));
+            onConfirm(new Date(2026, 10, 17));
+            onClose();
+          }}
+        />
       </View>
     ),
   };
@@ -504,7 +514,7 @@ describe("WorkoutDetailScreen", () => {
       await fireEvent.press(dateButton("Viernes, 20 nov"));
       await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
 
-      expect(moveWorkout).toHaveBeenCalledWith(-3, expect.anything());
+      expect(moveWorkout).toHaveBeenCalledWith({ days: -3, expectedStartedAt: at(20, 9) }, expect.anything());
       expect(mockToastShow).toHaveBeenCalledWith("Entrenamiento movido al 17 de noviembre");
       expect(screen.queryByTestId("move-date-sheet")).toBeNull();
       expect(dateButton("Martes, 17 nov")).toBeTruthy();
@@ -531,7 +541,46 @@ describe("WorkoutDetailScreen", () => {
       await fireEvent.press(dateButton("Sábado, 21 nov"));
       await fireEvent.press(screen.getByRole("button", { name: "Elegir 22" }));
 
-      expect(moveWorkout).toHaveBeenCalledWith(1, expect.anything());
+      expect(moveWorkout).toHaveBeenCalledWith({ days: 1, expectedStartedAt: at(20, 23, 30) }, expect.anything());
+    });
+
+    it("sends one move for two quick confirms", async () => {
+      await setup();
+      await startEditing();
+
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17 dos veces" }));
+
+      expect(moveWorkout).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends nothing while a move is still being saved", async () => {
+      await setup();
+      // From the next render on, a move is on its way.
+      (useMoveFinishedWorkout as jest.Mock).mockReturnValue({ mutate: moveWorkout, isPending: true });
+      await startEditing();
+
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
+
+      expect(moveWorkout).not.toHaveBeenCalled();
+    });
+
+    // The first try was saved but its answer was lost, so the repeat is refused.
+    it("reads the workout again and says the date had already changed when it was already moved", async () => {
+      moveWorkout.mockImplementation((_move, options) =>
+        options.onError({ code: "P0409", message: "workout was already moved" })
+      );
+      await setup();
+      await startEditing();
+
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
+
+      expect(mockToastShow).toHaveBeenCalledTimes(1);
+      expect(mockToastShow).toHaveBeenCalledWith("La fecha ya había cambiado; te mostramos la actual.");
+      expect(refetchWorkout).toHaveBeenCalled();
+      expect(refetchExercises).toHaveBeenCalled();
     });
 
     it("says so when the workout could not be moved", async () => {

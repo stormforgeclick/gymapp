@@ -691,7 +691,7 @@ isOneToOne: false
 { Args: { "p_name"?: string,"p_source_split_id": string }; Returns: string
                            },
 "move_finished_workout":
-{ Args: { "p_days": number,"p_time_zone": string,"p_workout_id": string }; Returns: undefined
+{ Args: { "p_days": number,"p_expected_started_at": string,"p_time_zone": string,"p_workout_id": string }; Returns: undefined
                            },
 "move_routine_to_split":
 { Args: { "p_routine_id": string,"p_split_id": string }; Returns: undefined
