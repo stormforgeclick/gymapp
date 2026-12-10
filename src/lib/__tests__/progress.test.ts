@@ -441,6 +441,22 @@ describe("workoutDates", () => {
     expect(dates).toEqual([new Date(at(11, 1)), new Date(at(11, 8))]);
   });
 
+  // "entrene ayer pero olvide registrar un par de series y al completarlo hoy en la app me lo cuenta como hoy"
+  it("dates a workout by the day it was started, not the day it was finished", () => {
+    const dates = workoutDates([
+      makeProgressSession({
+        workout_id: "w1",
+        gymbro_exercise_id: BENCH,
+        started_at: at(11, 8),
+        finished_at: at(11, 9),
+        name: BENCH,
+        sets: [set(60, 10)],
+      }),
+    ]);
+
+    expect(dates).toEqual([new Date(at(11, 8))]);
+  });
+
   it("is empty when nothing was trained", () => {
     expect(workoutDates([])).toEqual([]);
   });

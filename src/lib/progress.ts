@@ -83,10 +83,14 @@ export function groupSessions(rows: ProgressSession[]): ProgressSession[] {
   return [...grouped.values()];
 }
 
-/** The date of every finished workout that has something done in it, oldest first. */
+/**
+ * The date of every finished workout that has something done in it, oldest first.
+ * A workout counts on the day it was started: one finished the next day (a set
+ * logged late) still belongs to the day it was trained.
+ */
 export function workoutDates(rows: ProgressSession[]): Date[] {
-  const finished = new Map(rows.map((row) => [row.workout_id, row.finished_at]));
-  return [...finished.values()]
+  const started = new Map(rows.map((row) => [row.workout_id, row.started_at]));
+  return [...started.values()]
     .map((value) => new Date(value))
     .sort((a, b) => a.getTime() - b.getTime());
 }
