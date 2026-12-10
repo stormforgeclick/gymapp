@@ -216,9 +216,49 @@ describe("a workout without connection", () => {
           completed: false,
         },
       ],
-      ["update", "workout_sets", "new-set", { completed: true }],
+      ["update", "workout_sets", "new-set", { completed: true, completed_at: expect.any(String) }],
     ]);
     expect(sets()[2]).toMatchObject({ id: "new-set", completed: true });
+  });
+
+  // The day of a workout is the day most of its sets were checked, so a set keeps
+  // the moment it was checked on the phone, not the moment it reached the server.
+  it("sends the time a set was checked offline with the check, not the time it is sent", async () => {
+    const { result } = await setup();
+    await goOffline();
+
+    const before = Date.now();
+    await act(async () => result.current.update.mutate({ setId: "s1", patch: { completed: true } }));
+    const checked = Date.now();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 30)));
+    await goOnline();
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const [, , id, patch] = calls[0] as [string, string, string, { completed: boolean; completed_at: string }];
+    expect(id).toBe("s1");
+    expect(patch).toEqual({ completed: true, completed_at: expect.any(String) });
+    expect(Date.parse(patch.completed_at)).toBeGreaterThanOrEqual(before);
+    expect(Date.parse(patch.completed_at)).toBeLessThanOrEqual(checked);
+    expect(sets()[0]).toMatchObject({ completed: true, completed_at: patch.completed_at });
+  });
+
+  it("clears the time when a set is unchecked", async () => {
+    const { result } = await setup();
+
+    await act(async () => result.current.update.mutate({ setId: "s1", patch: { completed: false } }));
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual(["update", "workout_sets", "s1", { completed: false, completed_at: null }]);
+    expect(sets()[0]).toMatchObject({ completed: false, completed_at: null });
+  });
+
+  it("sends no time with a change that does not check or uncheck the set", async () => {
+    const { result } = await setup();
+
+    await act(async () => result.current.update.mutate({ setId: "s1", patch: { weight: 45, reps: 8 } }));
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toEqual(["update", "workout_sets", "s1", { weight: 45, reps: 8 }]);
   });
 
   // The first try may have reached the database before the connection dropped.

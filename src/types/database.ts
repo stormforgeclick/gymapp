@@ -473,14 +473,14 @@ isOneToOne: false
                   ]
                 },"workout_sets": {
                   Row: {
-                    "completed": boolean,"created_at": string,"id": string,"position": number,"reps": number | null,"updated_at": string,"weight": number | null,"workout_exercise_id": string
+                    "completed": boolean,"completed_at": string | null,"created_at": string,"id": string,"position": number,"reps": number | null,"updated_at": string,"weight": number | null,"workout_exercise_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position": number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id": string
+                    "completed"?: boolean,"completed_at"?: string | null,"created_at"?: string,"id"?: string,"position": number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id": string
                   }
                   Update: {
-                    "completed"?: boolean,"created_at"?: string,"id"?: string,"position"?: number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id"?: string
+                    "completed"?: boolean,"completed_at"?: string | null,"created_at"?: string,"id"?: string,"position"?: number,"reps"?: number | null,"updated_at"?: string,"weight"?: number | null,"workout_exercise_id"?: string
                   }
                   Relationships: [
                     {

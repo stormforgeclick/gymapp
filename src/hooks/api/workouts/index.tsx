@@ -36,8 +36,9 @@ import {
   HISTORY_PAGE_SIZE,
   startWorkout,
   updateWorkoutSet,
+  withCompletedAt,
   type WorkoutExercise,
-  type WorkoutRow,
+  type HistoryWorkout,
   type WorkoutSet,
   type WorkoutSetPatch,
 } from "./queries";
@@ -57,9 +58,10 @@ export const useLastWorkouts = () =>
     queryFn: () => getLastWorkouts(),
   });
 
-/** The finished workouts, latest first, a page at a time. */
+/** The key of the history of finished workouts. */
 export const workoutHistoryKey = ["workoutHistory"] as const;
 
+/** The finished workouts, latest first, a page at a time, with when their sets were checked. */
 export const useWorkoutHistory = () =>
   useInfiniteQuery({
     queryKey: workoutHistoryKey,
@@ -155,7 +157,9 @@ function withVariables<TData, TVariables, TContext, TInput>(
 /**
  * Edits to a set are applied to the cache first so the table feels instant;
  * if the save fails the previous data is restored. Offline the edit waits and
- * is sent once there is a connection.
+ * is sent once there is a connection. Checking a set adds the moment it was
+ * checked, by the phone's clock, and unchecking it clears it (`withCompletedAt`):
+ * it goes in the change itself, so it is kept while the change waits offline.
  */
 export const useUpdateWorkoutSet = (workoutId: string) => {
   const qc = useQueryClient();
@@ -163,9 +167,10 @@ export const useUpdateWorkoutSet = (workoutId: string) => {
     ...workoutMutations.updateSet(qc),
     scope: workoutScope(workoutId),
   });
-  return withVariables(mutation, (input: { setId: string; patch: WorkoutSetPatch }) => ({
+  return withVariables(mutation, ({ setId, patch }: { setId: string; patch: WorkoutSetPatch }) => ({
     workoutId,
-    ...input,
+    setId,
+    patch: withCompletedAt(patch),
   }));
 };
 
@@ -399,8 +404,8 @@ export const useDeleteFinishedWorkout = () => {
     mutationFn: (workoutId: string) => discardWorkout(workoutId),
     onMutate: async (workoutId) => {
       await qc.cancelQueries({ queryKey: workoutHistoryKey });
-      const previous = qc.getQueryData<InfiniteData<WorkoutRow[]>>(workoutHistoryKey);
-      qc.setQueryData<InfiniteData<WorkoutRow[]>>(
+      const previous = qc.getQueryData<InfiniteData<HistoryWorkout[]>>(workoutHistoryKey);
+      qc.setQueryData<InfiniteData<HistoryWorkout[]>>(
         workoutHistoryKey,
         (data) =>
           data && {

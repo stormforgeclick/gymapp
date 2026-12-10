@@ -11,11 +11,12 @@ import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import { useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useActiveWorkout, useLastWorkouts, useWorkoutHistory } from "@/hooks/api/workouts";
-import type { WorkoutRow } from "@/hooks/api/workouts/queries";
+import type { HistoryWorkout } from "@/hooks/api/workouts/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
 import { useT } from "@/i18n";
 import { suggestRoutine } from "@/lib/suggestRoutine";
+import { workoutDay } from "@/lib/workoutDay";
 import { NO_TOTALS, durationMinutes, totalsByWorkout } from "@/lib/workoutHistory";
 import HistoryRow from "./components/HistoryRow";
 import { formatWorkoutDate } from "./utils/formatHistory";
@@ -44,7 +45,11 @@ interface HistoryScreenProps {
   now?: Date;
 }
 
-/** The finished workouts, latest first; each one opens its detail. */
+/**
+ * The finished workouts, latest first (by when they were finished); each one
+ * opens its detail. Each shows the day it counts on: the day most of its sets
+ * were checked (`workoutDay`).
+ */
 const HistoryScreen = ({ now: nowProp }: HistoryScreenProps) => {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
@@ -84,14 +89,18 @@ const HistoryScreen = ({ now: nowProp }: HistoryScreenProps) => {
     </View>
   );
 
-  const renderWorkout = ({ item }: { item: WorkoutRow }) => {
+  const renderWorkout = ({ item }: { item: HistoryWorkout }) => {
     const routine = routines?.find((candidate) => candidate.id === item.routine_id) ?? null;
     // The history only reads finished workouts.
     const finishedAt = item.finished_at ?? item.started_at;
 
     return (
       <HistoryRow
-        date={formatWorkoutDate(item.started_at, dateLocale, now)}
+        date={formatWorkoutDate(
+          workoutDay(item.started_at, item.completed_times).toISOString(),
+          dateLocale,
+          now
+        )}
         routine={routine}
         durationMinutes={durationMinutes(item.started_at, finishedAt)}
         totals={totals.get(item.id) ?? NO_TOTALS}

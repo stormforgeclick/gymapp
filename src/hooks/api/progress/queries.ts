@@ -6,6 +6,11 @@ export type ProgressSet = {
   /** Null when the set was logged without a weight (bodyweight work). */
   weight: number | null;
   reps: number;
+  /**
+   * When the set was checked, by the phone's clock; null for sets done before the
+   * time was kept. Only used for the day of the workout (`workoutDay`).
+   */
+  completed_at?: string | null;
 };
 
 /** One exercise of one finished workout, with the sets that were done in it. */

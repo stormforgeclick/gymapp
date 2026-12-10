@@ -46,6 +46,7 @@ const deleted = makeSet({
   weight: 50,
   reps: 8,
   completed: true,
+  completed_at: "2026-11-20T09:15:00.000Z",
   target_min_reps: 6,
   target_max_reps: 8,
 });
@@ -87,7 +88,21 @@ describe("useRestoreWorkoutSet", () => {
       weight: 50,
       reps: 8,
       completed: true,
+      completed_at: "2026-11-20T09:15:00.000Z",
     });
+  });
+
+  // Undoing a delete must not move the set to the day it was brought back.
+  it("brings back the time the set was checked, and shows it", async () => {
+    const insert = stubInsert();
+    const { result } = await setup(exerciseWith(1, 2));
+
+    await act(() => result.current.mutateAsync({ workoutExerciseId: "we-1", set: deleted }));
+
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ completed: true, completed_at: "2026-11-20T09:15:00.000Z" })
+    );
+    expect(cached()[2]).toMatchObject({ completed_at: "2026-11-20T09:15:00.000Z" });
   });
 
   it("shows the set again with its planned reps", async () => {
