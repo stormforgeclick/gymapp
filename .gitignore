@@ -66,3 +66,6 @@ coverage/
 backups/
 
 .env.local
+
+# Expo export / EAS update output
+/dist/
