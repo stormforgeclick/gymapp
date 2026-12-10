@@ -46,3 +46,7 @@ From the workout detail's edit mode, the person picks another day on an in-app c
     - the client's zone bounds "today" to under 24 h ahead of now();
     - a DST gap can make a moved workout 0 min long;
     - the server zone comes from expo-localization and the screen zone from JS.
+- **L5** (native review, approved with advisories; fixing three before the PR):
+  - R3-001: a double tap on confirm sends the same day delta twice, and the workout lands twice as far.
+  - R4-001: if the response is lost after commit, the app shows an error, and a retry applies the delta again.
+  - R1-001: `p_time_zone` accepts POSIX zones beyond ±14 h, so a direct RPC call can date a workout in the future, breaking S3.
