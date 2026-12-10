@@ -12,7 +12,6 @@ import { useT } from "@/i18n";
 import { capitalize } from "@/lib/text";
 import DragHandle from "./DragHandle";
 import SetEditor from "./SetEditor";
-import SetsReadList from "./SetsReadList";
 
 interface IProps {
   routineExercise: RoutineExercise;
@@ -73,8 +72,16 @@ const makeStyles = (c: ThemeColors) => ({
     flex: 1,
     gap: Spacing.half,
   },
-  plan: {
-    marginTop: Spacing.one,
+  setsChip: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    alignSelf: "flex-start" as const,
+    gap: Spacing.half,
+    marginTop: Spacing.half,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.half,
+    borderRadius: Radius.pill,
+    backgroundColor: c.surfaceInput,
   },
   body: {
     gap: Spacing.tight,
@@ -108,9 +115,6 @@ const RoutineExerciseDetailComponent = ({
 
   const title = capitalize(name);
   const setsText = t("routineDetails.setsCount", { count: sets.length });
-  const subtitle = [muscle_group ? capitalize(muscle_group) : null, setsText]
-    .filter(Boolean)
-    .join(" · ");
 
   // Dragging by the handle is the visual way to reorder; this is the one for screen readers.
   const moveActions = canMove
@@ -154,15 +158,22 @@ const RoutineExerciseDetailComponent = ({
         <ThemedText type="titleSm" numberOfLines={MAX_TITLE_LINES}>
           {title}
         </ThemedText>
-        <ThemedText type="caption" tone="secondary">
-          {subtitle}
-        </ThemedText>
-        {/* The plan at a glance; while editing, the editor shows the sets instead. */}
-        {!editing && sets.length > 0 && (
-          <View style={styles.plan}>
-            <SetsReadList sets={sets} compact />
-          </View>
-        )}
+        {muscle_group ? (
+          <ThemedText type="caption" tone="secondary">
+            {capitalize(muscle_group)}
+          </ThemedText>
+        ) : null}
+        {/* Only how many sets: the editor, opened by pressing the card, shows each one. */}
+        <View style={styles.setsChip}>
+          <MaterialCommunityIcons
+            name="layers-outline"
+            size={IconSize.sm}
+            color={theme.textSecondary}
+          />
+          <ThemedText type="caption" tone="secondary" tabular>
+            {setsText}
+          </ThemedText>
+        </View>
       </View>
     </>
   );
