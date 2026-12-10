@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { useIsOnline } from "@/hooks/useIsOnline";
 import type { Language } from "@/i18n";
 import { newId } from "@/lib/id";
+import { deviceTimeZone } from "@/lib/timeZone";
+import { shiftDays } from "@/lib/workoutDay";
 import { applySetPatch, removeSet } from "./cache";
 import {
   dropWorkoutMutations,
@@ -34,10 +36,12 @@ import {
   getWorkoutExercises,
   getWorkoutHistory,
   HISTORY_PAGE_SIZE,
+  moveFinishedWorkout,
   startWorkout,
   updateWorkoutSet,
   withCompletedAt,
   type WorkoutExercise,
+  type WorkoutRow,
   type HistoryWorkout,
   type WorkoutSet,
   type WorkoutSetPatch,
@@ -427,3 +431,59 @@ export const useDeleteFinishedWorkout = () => {
   });
 };
 
+
+/**
+ * Moves a finished workout to another day: `days` whole days on the phone's
+ * calendar (negative is back), so its start, end and the time of every set done
+ * keep their time of day and it counts on the new day. Shown at once on the
+ * detail; put back if the move fails. The day it counts on feeds the history,
+ * Progress (streak, week, counts) and the exercise chart, so they are read again.
+ */
+export const useMoveFinishedWorkout = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+  const rowKey = ["workout", workoutId] as const;
+  const key = workoutKey(workoutId, language);
+
+  return useMutation({
+    mutationFn: (days: number) => moveFinishedWorkout(workoutId, days, deviceTimeZone()),
+    onMutate: async (days) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: rowKey }),
+        qc.cancelQueries({ queryKey: key }),
+      ]);
+      const previousRow = qc.getQueryData<WorkoutRow | null>(rowKey);
+      const previousExercises = qc.getQueryData<WorkoutExercise[]>(key);
+      qc.setQueryData<WorkoutRow | null>(
+        rowKey,
+        (data) =>
+          data && {
+            ...data,
+            started_at: shiftDays(data.started_at, days),
+            finished_at: shiftDays(data.finished_at, days),
+          }
+      );
+      qc.setQueryData<WorkoutExercise[]>(
+        key,
+        (data) =>
+          data?.map((exercise) => ({
+            ...exercise,
+            sets: exercise.sets.map((set) => ({ ...set, completed_at: shiftDays(set.completed_at, days) })),
+          }))
+      );
+      return { previousRow, previousExercises };
+    },
+    onError: (_error, _days, context) => {
+      if (context?.previousRow !== undefined) qc.setQueryData(rowKey, context.previousRow);
+      if (context?.previousExercises) qc.setQueryData(key, context.previousExercises);
+    },
+    onSettled: () =>
+      Promise.all([
+        refreshFinishedWorkouts(qc),
+        qc.invalidateQueries({ queryKey: rowKey }),
+        // Every language's copy of its sets.
+        qc.invalidateQueries({ queryKey: ["workoutExercises", workoutId] }),
+        // The home screen ranks routines by when they were last done.
+        qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
+      ]),
+  });
+};

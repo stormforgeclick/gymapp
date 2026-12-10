@@ -33,3 +33,26 @@ export function workoutDay(
   }
   return chosen ? chosen.first : new Date(startedAt);
 }
+
+/**
+ * How many calendar days of the phone (its own time zone) go from one day to
+ * another: 1 from 23:59 to 00:01 of the next day, 0 within the same day. The
+ * hours don't matter, so days of 23 or 25 hours (a clock change) still count one.
+ */
+export function daysBetween(from: Date, to: Date): number {
+  const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((day(to) - day(from)) / 86_400_000);
+}
+
+/**
+ * A moment moved by whole days on the phone's calendar, keeping the time of day
+ * it shows, as the database does when a workout is moved (move_finished_workout).
+ * A missing time stays missing.
+ */
+export function shiftDays<T extends string | null>(iso: T, days: number): T {
+  if (iso === null) return iso;
+  const moved = new Date(iso);
+  // setDate (not adding milliseconds) so a day with a clock change is still one day.
+  moved.setDate(moved.getDate() + days);
+  return moved.toISOString() as T;
+}

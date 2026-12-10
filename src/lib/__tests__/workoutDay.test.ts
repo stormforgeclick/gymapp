@@ -1,4 +1,4 @@
-import { workoutDay } from "../workoutDay";
+import { daysBetween, shiftDays, workoutDay } from "../workoutDay";
 
 /** A moment of the device's own time zone. */
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute);
@@ -53,5 +53,52 @@ describe("workoutDay", () => {
 
     expect(dayOf(day)).toEqual([2026, 11, 21]);
     expect(day.toISOString()).toBe(iso(21, 1));
+  });
+});
+
+describe("daysBetween", () => {
+  it("counts the calendar days from one day to another, whatever the time", () => {
+    expect(daysBetween(local(20, 9), local(23, 7))).toBe(3);
+    expect(daysBetween(local(23, 7), local(20, 9))).toBe(-3);
+  });
+
+  it("is 0 on the same day, from its first minute to its last", () => {
+    expect(daysBetween(local(20, 0, 0), local(20, 23, 59))).toBe(0);
+    expect(daysBetween(local(20, 23, 59), local(20, 0, 0))).toBe(0);
+  });
+
+  // The local day boundary: a minute apart, but on two days of the phone.
+  it("is 1 across local midnight, a minute apart", () => {
+    expect(daysBetween(local(20, 23, 59), local(21, 0, 1))).toBe(1);
+    expect(daysBetween(local(21, 0, 1), local(20, 23, 59))).toBe(-1);
+  });
+
+  it("counts across months and years", () => {
+    expect(daysBetween(new Date(2026, 11, 31, 22), new Date(2027, 0, 1, 1))).toBe(1);
+    expect(daysBetween(new Date(2026, 0, 31, 12), new Date(2026, 2, 1, 12))).toBe(29);
+  });
+
+  // In a time zone with summer time these days are 23 and 25 hours long; the count stays whole.
+  it("counts whole days across the clock changes", () => {
+    expect(daysBetween(new Date(2026, 2, 28, 12), new Date(2026, 2, 30, 12))).toBe(2);
+    expect(daysBetween(new Date(2026, 9, 24, 12), new Date(2026, 9, 26, 12))).toBe(2);
+  });
+});
+
+describe("shiftDays", () => {
+  it("moves a moment by whole days and keeps its local time of day", () => {
+    expect(shiftDays(iso(20, 23, 50), 3)).toBe(iso(23, 23, 50));
+    expect(shiftDays(iso(20, 0, 10), -2)).toBe(iso(18, 0, 10));
+  });
+
+  it("keeps the local time of day across a clock change", () => {
+    const before = new Date(2026, 2, 27, 19, 0).toISOString();
+
+    expect(shiftDays(before, 7)).toBe(new Date(2026, 3, 3, 19, 0).toISOString());
+  });
+
+  it("leaves a missing time missing, and 0 days the same moment", () => {
+    expect(shiftDays(null, 3)).toBeNull();
+    expect(shiftDays(iso(20, 9), 0)).toBe(iso(20, 9));
   });
 });

@@ -7,6 +7,7 @@ import {
   useDeleteFinishedSet,
   useDeleteFinishedWorkout,
   useEditFinishedSet,
+  useMoveFinishedWorkout,
   useWorkout,
   useWorkoutExercises,
 } from "@/hooks/api/workouts";
@@ -46,7 +47,41 @@ jest.mock("@/hooks/api/workouts", () => ({
   useEditFinishedSet: jest.fn(),
   useDeleteFinishedSet: jest.fn(),
   useDeleteFinishedWorkout: jest.fn(),
+  useMoveFinishedWorkout: jest.fn(),
 }));
+
+// The calendar sheet needs a native runtime; this one says which day it opened on
+// and picks a day the way the real one does: it confirms, then closes.
+jest.mock("../components/MoveDateSheet", () => {
+  const { Pressable, Text, View } = jest.requireActual("react-native");
+  return {
+    __esModule: true,
+    default: ({
+      currentDay,
+      onConfirm,
+      onClose,
+    }: {
+      currentDay: Date;
+      onConfirm: (day: Date) => void;
+      onClose: () => void;
+    }) => (
+      <View testID="move-date-sheet">
+        <Text>{`current ${currentDay.getDate()}`}</Text>
+        {[17, 22].map((date) => (
+          <Pressable
+            key={date}
+            accessibilityRole="button"
+            accessibilityLabel={`Elegir ${date}`}
+            onPress={() => {
+              onConfirm(new Date(2026, 10, date));
+              onClose();
+            }}
+          />
+        ))}
+      </View>
+    ),
+  };
+});
 
 // Reanimated needs a native runtime; the screen only needs the placeholder to exist.
 jest.mock("@/components/ui/Skeleton", () => {
@@ -132,6 +167,7 @@ const refetchSessions = jest.fn();
 const editSet = jest.fn();
 const deleteSet = jest.fn();
 const deleteWorkout = jest.fn();
+const moveWorkout = jest.fn();
 
 type Setup = {
   workout?: WorkoutRow | null;
@@ -170,6 +206,7 @@ const setup = async ({
   (useEditFinishedSet as jest.Mock).mockReturnValue({ mutate: editSet });
   (useDeleteFinishedSet as jest.Mock).mockReturnValue({ mutate: deleteSet });
   (useDeleteFinishedWorkout as jest.Mock).mockReturnValue({ mutate: deleteWorkout });
+  (useMoveFinishedWorkout as jest.Mock).mockReturnValue({ mutate: moveWorkout });
   // "Today" is 29 Nov 2026, so the date needs no year.
   return render(<WorkoutDetailScreen now={new Date(2026, 10, 29, 12)} />);
 };
@@ -186,6 +223,7 @@ describe("WorkoutDetailScreen", () => {
     editSet.mockReset();
     deleteSet.mockReset();
     deleteWorkout.mockReset();
+    moveWorkout.mockReset();
   });
 
   const buttonNames = () =>
@@ -428,6 +466,85 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.getByLabelText("Serie 4: sin hacer")).toBeTruthy();
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
     expect(buttonNames().some((name) => /hecha|sin hacer/i.test(name))).toBe(false);
+  });
+
+  describe("moving it to another day", () => {
+    const dateButton = (date: string) => screen.getByRole("button", { name: `Fecha: ${date}` });
+
+    it("opens the calendar from the date in edit mode, on the workout's day", async () => {
+      await setup();
+
+      // Outside edit mode the date is only a title.
+      expect(screen.queryByRole("button", { name: /^Fecha:/ })).toBeNull();
+      await startEditing();
+      expect(screen.queryByTestId("move-date-sheet")).toBeNull();
+
+      const date = dateButton("Viernes, 20 nov");
+      expect(date.props.accessibilityHint).toBe("Abre un calendario para mover el entrenamiento a otro día");
+      await fireEvent.press(date);
+
+      expect(screen.getByTestId("move-date-sheet")).toBeTruthy();
+      expect(screen.getByText("current 20")).toBeTruthy();
+    });
+
+    it("moves the workout by the days to the chosen one, then shows the new date", async () => {
+      moveWorkout.mockImplementation((_days, options) => {
+        // What the cache holds once it is moved: three days earlier.
+        (useWorkout as jest.Mock).mockReturnValue({
+          data: { ...finishedWorkout, started_at: at(17, 9), finished_at: at(17, 9, 52) },
+          isLoading: false,
+          isError: false,
+          refetch: refetchWorkout,
+        });
+        options.onSuccess();
+      });
+      await setup();
+      await startEditing();
+
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
+
+      expect(moveWorkout).toHaveBeenCalledWith(-3, expect.anything());
+      expect(mockToastShow).toHaveBeenCalledWith("Entrenamiento movido al 17 de noviembre");
+      expect(screen.queryByTestId("move-date-sheet")).toBeNull();
+      expect(dateButton("Martes, 17 nov")).toBeTruthy();
+    });
+
+    // Started at 23:30 on Friday the 20th, but most sets were checked on Saturday the
+    // 21st: the day it shows. Saturday to Sunday the 22nd is one day, not two.
+    it("counts the days from the day it shows, past local midnight", async () => {
+      const checkedAt = (day: number, hour: number, minute: number) =>
+        makeSet({ id: `s-${day}-${hour}-${minute}`, weight: 70, reps: 8, completed: true, completed_at: at(day, hour, minute) });
+      await setup({
+        workout: { ...finishedWorkout, started_at: at(20, 23, 30), finished_at: at(21, 0, 40) },
+        logged: [
+          makeWorkoutExercise({
+            id: "we-1",
+            gymbro_exercise_id: "bench",
+            name: "press banca",
+            sets: [checkedAt(20, 23, 50), checkedAt(21, 0, 10), checkedAt(21, 0, 20)],
+          }),
+        ],
+      });
+      await startEditing();
+
+      await fireEvent.press(dateButton("Sábado, 21 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 22" }));
+
+      expect(moveWorkout).toHaveBeenCalledWith(1, expect.anything());
+    });
+
+    it("says so when the workout could not be moved", async () => {
+      moveWorkout.mockImplementation((_days, options) => options.onError(new Error("refused")));
+      await setup();
+      await startEditing();
+
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
+
+      expect(mockToastShow).toHaveBeenCalledWith("No pudimos mover el entrenamiento", { tone: "error" });
+      expect(dateButton("Viernes, 20 nov")).toBeTruthy();
+    });
   });
 
   it("shows placeholders while the workout loads", async () => {

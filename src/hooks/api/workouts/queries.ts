@@ -302,3 +302,22 @@ export async function deleteWorkoutSet(setId: string): Promise<void> {
     .eq("id", setId);
   if (error) throw withStatus(error, status);
 }
+
+/**
+ * Moves a finished workout by whole days on the calendar of `timeZone` (the
+ * phone's): its start, its end and the time of every set done keep their time of
+ * day. The database only lets the owner move a finished workout, never to a day
+ * after today (in that time zone).
+ */
+export async function moveFinishedWorkout(
+  workoutId: string,
+  days: number,
+  timeZone: string
+): Promise<void> {
+  const { error, status } = await supabase.rpc("move_finished_workout", {
+    p_workout_id: workoutId,
+    p_days: days,
+    p_time_zone: timeZone,
+  });
+  if (error) throw withStatus(error, status);
+}

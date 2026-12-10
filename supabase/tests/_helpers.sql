@@ -65,3 +65,49 @@ begin
     raise exception 'ASSERT FAILED: % (expected [%], got [%])', p_label, p_expected, p_actual;
   end if;
 end $$;
+
+-- A finished workout of p_owner with one exercise: one done set per time in
+-- p_set_times (a null makes a done set with no time, as those logged before
+-- completed_at existed) and one set left undone. Returns the workout's id.
+create or replace function pg_temp.make_finished_workout(
+  p_owner uuid, p_started timestamptz, p_finished timestamptz, p_set_times timestamptz[]
+) returns uuid
+language plpgsql as $$
+declare
+  v_workout uuid;
+  v_exercise uuid;
+  v_time timestamptz;
+  v_position int := 0;
+begin
+  insert into public.workouts (user_id, started_at) values (p_owner, p_started) returning id into v_workout;
+  insert into public.workout_exercises (workout_id, gymbro_exercise_id, position)
+  values (v_workout, (select id from public.gymbro_exercises order by id limit 1), 1)
+  returning id into v_exercise;
+  -- Without the trigger, so a null stays null on a done set.
+  alter table public.workout_sets disable trigger workout_sets_completed_at;
+  foreach v_time in array p_set_times loop
+    v_position := v_position + 1;
+    insert into public.workout_sets (workout_exercise_id, position, weight, reps, completed, completed_at)
+    values (v_exercise, v_position, 60, 10, true, v_time);
+  end loop;
+  alter table public.workout_sets enable trigger workout_sets_completed_at;
+  insert into public.workout_sets (workout_exercise_id, position, weight, reps, completed)
+  values (v_exercise, v_position + 1, 60, 10, false);
+  update public.workouts set finished_at = p_finished where id = v_workout;
+  return v_workout;
+end $$;
+
+-- A workout's times, in p_time_zone: "started|finished|set 1,set 2,...", by
+-- position, with "null" for a set without a time.
+create or replace function pg_temp.workout_times(p_workout uuid, p_time_zone text) returns text
+language sql as $$
+  select format('%s|%s|%s',
+    to_char(w.started_at at time zone p_time_zone, 'YYYY-MM-DD HH24:MI'),
+    coalesce(to_char(w.finished_at at time zone p_time_zone, 'YYYY-MM-DD HH24:MI'), 'null'),
+    (select string_agg(coalesce(to_char(s.completed_at at time zone p_time_zone, 'YYYY-MM-DD HH24:MI'), 'null'),
+                       ',' order by s.position)
+       from public.workout_sets s
+       join public.workout_exercises we on we.id = s.workout_exercise_id
+      where we.workout_id = p_workout))
+  from public.workouts w where w.id = p_workout;
+$$;

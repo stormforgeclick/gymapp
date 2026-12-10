@@ -24,7 +24,7 @@ From the workout detail's edit mode, the person picks another day on an in-app c
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1–S5 | worker | |
+| T1 | S1–S5 | worker | see L4 |
 
 ## Log
 
@@ -36,3 +36,13 @@ From the workout detail's edit mode, the person picks another day on an in-app c
   - The workout day comes from `src/lib/workoutDay.ts`.
   - No date picker dependency exists.
   - OTA runtime is `145189db…`.
+- **L4** (evidence):
+  - Migration `20261212100000_move_finished_workout.sql`: `move_finished_workout(p_workout_id, p_days, p_time_zone)` is SECURITY DEFINER. The guards let only time changes through, while a transaction-local `gymbro.moving_workout` names the workout and the statement is not run as anon/authenticated.
+  - Rollback `20261212_undo_move_finished_workout.sql`, tested.
+  - RED per rule (worker).
+  - Coverage run: 81 suites / 1008 tests; tsc, lint and test:db 22/22 clean; fingerprint `145189db…` unchanged.
+  - Independent verify: S1–S5 met, no guard bypass. Its probe was added as `supabase/tests/move_workout_guard_bypass.sql` (passes).
+  - Known limits:
+    - the client's zone bounds "today" to under 24 h ahead of now();
+    - a DST gap can make a moved workout 0 min long;
+    - the server zone comes from expo-localization and the screen zone from JS.
