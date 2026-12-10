@@ -408,6 +408,40 @@ describe("ProgressScreen", () => {
     });
   });
 
+  // "Alinea los entrenamientos para que tome el dia en el que se hicieron la mayoria de series"
+  describe("a workout started late on Sunday and done mostly on Monday", () => {
+    // Started at 23:30 on Sunday the 22nd (last week); one set before midnight, two after it.
+    // It was only finished on Tuesday morning.
+    const checkedAt = (day: number, hour: number, minute: number): ProgressSet => ({
+      weight: 70,
+      reps: 8,
+      completed_at: new Date(2026, 10, day, hour, minute).toISOString(),
+    });
+    const late = makeProgressSession({
+      workout_id: "late",
+      gymbro_exercise_id: "bench",
+      name: "Press banca",
+      started_at: new Date(2026, 10, 22, 23, 30).toISOString(),
+      finished_at: new Date(2026, 10, 24, 8, 0).toISOString(),
+      sets: [checkedAt(22, 23, 50), checkedAt(23, 0, 10), checkedAt(23, 0, 20)],
+    });
+
+    it("counts it on Monday, in this week", async () => {
+      await setup({ sessions: [late], hasSplit: false });
+
+      expect(screen.getByLabelText("lunes: entrenaste")).toBeTruthy();
+      expect(screen.getByText("1 entrenamiento")).toBeTruthy();
+      expect(screen.getByText("Semana del 23 nov: 1 entrenamiento")).toBeTruthy();
+    });
+
+    it("puts its session on Monday on the exercise chart", async () => {
+      await setup({ sessions: [late] });
+
+      expect(screen.getByLabelText("23 nov: 70×8 · 70×8 · 70×8")).toBeTruthy();
+      expect(screen.queryByLabelText(/^2[24] nov/)).toBeNull();
+    });
+  });
+
   describe("workouts per week", () => {
     it("says how many workouts the current week has", async () => {
       await setup();

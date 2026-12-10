@@ -8,6 +8,11 @@ export type WorkoutSet = {
   weight: number | null;
   reps: number | null;
   completed: boolean;
+  /**
+   * When the set was checked, by the phone's clock. Null while it is not done,
+   * and for sets done before the time was kept.
+   */
+  completed_at: string | null;
   /** Planned reps from the routine; null for sets added during the workout. */
   target_min_reps: number | null;
   target_max_reps: number | null;
@@ -42,14 +47,34 @@ export type WorkoutRow = {
   finished_at: string | null;
 };
 
+/**
+ * A workout of the history, with when each of its checked sets was checked (the
+ * sets without a time are left out), to tell the day it counts on (`workoutDay`).
+ */
+export type HistoryWorkout = WorkoutRow & { completed_times: string[] };
+
 export type FinishedWorkout = {
   routine_id: string | null;
   finished_at: string;
 };
 
 export type WorkoutSetPatch = Partial<
-  Pick<WorkoutSet, "weight" | "reps" | "completed">
+  Pick<WorkoutSet, "weight" | "reps" | "completed" | "completed_at">
 >;
+
+/**
+ * Adds to a change that checks a set the moment it was checked, by the phone's
+ * clock, and clears it when the change unchecks the set. It is added when the
+ * change is made, so a set checked offline keeps the time it was checked, not
+ * the time it reaches the server. A time already in the change is kept.
+ */
+export function withCompletedAt(patch: WorkoutSetPatch, now: Date = new Date()): WorkoutSetPatch {
+  if (patch.completed === true && patch.completed_at === undefined) {
+    return { ...patch, completed_at: now.toISOString() };
+  }
+  if (patch.completed === false) return { ...patch, completed_at: null };
+  return patch;
+}
 
 export async function getActiveWorkout(): Promise<ActiveWorkout | null> {
   const { data, error } = await supabase
@@ -90,12 +115,14 @@ export const HISTORY_PAGE_SIZE = 30;
 /**
  * One page of finished workouts, the latest first. Without a cursor it starts at
  * the latest; with one, it continues with the workouts finished before it (the
- * `finished_at` of the last workout of the previous page).
+ * `finished_at` of the last workout of the previous page). Each workout brings
+ * when its sets were checked, for the day it is shown on; the order and the
+ * pages stay by `finished_at`.
  */
-export async function getWorkoutHistory(before: string | null): Promise<WorkoutRow[]> {
+export async function getWorkoutHistory(before: string | null): Promise<HistoryWorkout[]> {
   let query = supabase
     .from("workouts")
-    .select("id, routine_id, started_at, finished_at")
+    .select("id, routine_id, started_at, finished_at, workout_exercises(workout_sets(completed_at))")
     .not("finished_at", "is", null);
   if (before) query = query.lt("finished_at", before);
 
@@ -103,7 +130,12 @@ export async function getWorkoutHistory(before: string | null): Promise<WorkoutR
     .order("finished_at", { ascending: false })
     .limit(HISTORY_PAGE_SIZE);
   if (error) throw error;
-  return data ?? [];
+  return (data ?? []).map(({ workout_exercises: exercises, ...row }) => ({
+    ...row,
+    completed_times: (exercises ?? []).flatMap((exercise) =>
+      exercise.workout_sets.flatMap((set) => (set.completed_at ? [set.completed_at] : []))
+    ),
+  }));
 }
 
 export async function getWorkoutExercises(
@@ -185,6 +217,8 @@ export async function addWorkoutSet(input: {
   reps: number | null;
   /** Only set when bringing back a set that was already done; new sets start pending. */
   completed?: boolean;
+  /** When the set being brought back was checked; only sent when given. */
+  completed_at?: string | null;
 }): Promise<WorkoutSet> {
   const { data, error, status } = await supabase
     .from("workout_sets")
@@ -195,8 +229,9 @@ export async function addWorkoutSet(input: {
       weight: input.weight,
       reps: input.reps,
       completed: input.completed ?? false,
+      ...(input.completed_at !== undefined ? { completed_at: input.completed_at } : {}),
     })
-    .select("id, position, weight, reps, completed")
+    .select("id, position, weight, reps, completed, completed_at")
     .single();
   if (error) {
     if (input.id && isDuplicateKey(error, "workout_sets_pkey")) {
@@ -206,6 +241,7 @@ export async function addWorkoutSet(input: {
         weight: input.weight,
         reps: input.reps,
         completed: input.completed ?? false,
+        completed_at: input.completed_at ?? null,
         target_min_reps: null,
         target_max_reps: null,
       };

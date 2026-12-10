@@ -42,6 +42,40 @@ const session = (
   });
 
 const set = (weight: number | null, reps: number): ProgressSet => ({ weight, reps });
+const setAt = (weight: number | null, reps: number, completedAt: string): ProgressSet => ({
+  weight,
+  reps,
+  completed_at: completedAt,
+});
+/** A moment of November 2026 in the device's own time zone. */
+const localIso = (day: number, hour: number, minute = 0) =>
+  new Date(2026, 10, day, hour, minute).toISOString();
+const dayOf = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+
+// Started at 23:30 on the 20th: two bench sets before midnight, then three squat
+// sets after it. Finished on the 21st.
+const lateWorkout = [
+  makeProgressSession({
+    workout_id: "late",
+    gymbro_exercise_id: BENCH,
+    started_at: localIso(20, 23, 30),
+    finished_at: localIso(21, 0, 40),
+    name: BENCH,
+    sets: [setAt(60, 10, localIso(20, 23, 40)), setAt(60, 10, localIso(20, 23, 50))],
+  }),
+  makeProgressSession({
+    workout_id: "late",
+    gymbro_exercise_id: SQUAT,
+    started_at: localIso(20, 23, 30),
+    finished_at: localIso(21, 0, 40),
+    name: SQUAT,
+    sets: [
+      setAt(80, 5, localIso(21, 0, 5)),
+      setAt(80, 5, localIso(21, 0, 15)),
+      setAt(80, 5, localIso(21, 0, 25)),
+    ],
+  }),
+];
 
 describe("estimateOneRepMax", () => {
   it("is the weight itself for a single rep", () => {
@@ -378,7 +412,7 @@ describe("trainedExercises", () => {
     session("w2", BENCH, at(11, 8), [set(65, 10)], "Bench press"),
     session("w2", SQUAT, at(11, 8), [set(80, 5)], "Squat"),
     session("w3", SQUAT, at(11, 15), [set(80, 5)], "Squat"),
-    session("w3", PULLUP, at(11, 22), [set(null, 8)], "Pull-up"),
+    session("w4", PULLUP, at(11, 22), [set(null, 8)], "Pull-up"),
   ];
 
   it("lists each exercise once, the most recently trained first", () => {
@@ -459,6 +493,65 @@ describe("workoutDates", () => {
 
   it("is empty when nothing was trained", () => {
     expect(workoutDates([])).toEqual([]);
+  });
+
+  // "Alinea los entrenamientos para que tome el dia en el que se hicieron la mayoria de series"
+  it("dates a workout started on one day by the next day when most of its sets were done then", () => {
+    const dates = workoutDates(lateWorkout);
+
+    expect(dates).toHaveLength(1);
+    expect(dayOf(dates[0])).toEqual([2026, 11, 21]);
+  });
+});
+
+describe("the day of a workout on the chart", () => {
+  // The bench sets were done before midnight, but most of the workout after it.
+  it("puts a session on the day most sets of its workout were done", () => {
+    const [point] = exerciseHistory(lateWorkout, BENCH);
+
+    expect(dayOf(point.date)).toEqual([2026, 11, 21]);
+  });
+
+  it("keeps the day a workout was started for sets done before their time was kept", () => {
+    const [point] = exerciseHistory(
+      [
+        makeProgressSession({
+          workout_id: "w1",
+          gymbro_exercise_id: BENCH,
+          started_at: localIso(20, 23, 30),
+          finished_at: localIso(21, 1),
+          name: BENCH,
+          sets: [set(60, 10)],
+        }),
+      ],
+      BENCH
+    );
+
+    expect(dayOf(point.date)).toEqual([2026, 11, 20]);
+  });
+
+  it("opens on the exercise of the latest workout by its day, not by when it was finished", () => {
+    const sessions = [
+      // Finished on the 27th, but done on the 20th.
+      makeProgressSession({
+        workout_id: "w1",
+        gymbro_exercise_id: BENCH,
+        started_at: localIso(20, 10),
+        finished_at: localIso(27, 10),
+        name: BENCH,
+        sets: [setAt(60, 10, localIso(20, 10, 15))],
+      }),
+      makeProgressSession({
+        workout_id: "w2",
+        gymbro_exercise_id: SQUAT,
+        started_at: localIso(22, 10),
+        finished_at: localIso(22, 11),
+        name: SQUAT,
+        sets: [setAt(80, 5, localIso(22, 10, 15))],
+      }),
+    ];
+
+    expect(defaultExercise(sessions, now)).toBe(SQUAT);
   });
 });
 

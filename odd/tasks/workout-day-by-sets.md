@@ -20,9 +20,9 @@ Each set stores when it was checked. A workout's day is the local day with the m
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S4 | worker | |
-| T2 | S2, S3 | worker | |
-| T3 | S5 | inline | |
+| T1 | S1, S4 | worker | see L4 |
+| T2 | S2, S3 | worker | see L4 |
+| T3 | S5 | inline | 1c35031 |
 
 ## Log
 
@@ -34,3 +34,12 @@ Each set stores when it was checked. A workout's day is the local day with the m
   - `workout_sets` has only `created_at` (set at start for routine sets) and `updated_at` (server time of the last change, wrong for offline sync and later edits).
   - PR #51 moved Progress to `started_at`.
   - The preview build's runtime is `145189db250993550bcd295ad8b699a093faf4b6`.
+- **L4** (evidence):
+  - Migration `20261211100000_workout_set_completed_at.sql` adds the column and trigger, and adds `completed_at` per set to `get_workout_exercises` and `get_progress_sessions`.
+  - Rollback `supabase/rollbacks/20261211_undo_workout_set_completed_at.sql`, tested inside begin/rollback.
+  - `src/lib/workoutDay.ts`, and `withCompletedAt` in the offline set update.
+  - RED is recorded per rule by the worker.
+  - Coverage run: 77 suites / 974 tests; tsc, lint and test:db 17/17 clean; fingerprint `145189db…` unchanged.
+  - Independent verify: S1–S5 met, no blockers.
+    - Its full run had History and WorkoutDetail failing under load; they pass alone and in the coverage run.
+    - Known gap: Progress ignores checked sets with 0 or no reps when picking the day; History counts them.

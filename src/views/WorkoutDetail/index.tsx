@@ -25,6 +25,7 @@ import type { WorkoutSet } from "@/hooks/api/workouts/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { capitalize } from "@/lib/text";
+import { workoutDay } from "@/lib/workoutDay";
 import { summarizeWorkout } from "@/lib/workoutSummary";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
@@ -149,7 +150,20 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
       ],
     });
 
-  const title = row && finishedAt ? formatWorkoutDate(row.started_at, dateLocale, now) : t("history.title");
+  // The day it counts on: the day most of its checked sets were checked, as in the history.
+  const day = useMemo(
+    () =>
+      row &&
+      workoutDay(
+        row.started_at,
+        (exercises.data ?? []).flatMap((exercise) =>
+          exercise.sets.filter((set) => set.completed).map((set) => set.completed_at)
+        )
+      ),
+    [row, exercises.data]
+  );
+  const title =
+    day && finishedAt ? formatWorkoutDate(day.toISOString(), dateLocale, now) : t("history.title");
 
   const renderBody = () => {
     if (isLoading) {

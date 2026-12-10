@@ -1,9 +1,14 @@
 import type { ProgressSession, ProgressSet } from "@/hooks/api/progress/queries";
+import { workoutDay } from "@/lib/workoutDay";
 
 /**
  * What the Progress dashboard shows is computed here, from the rows of
  * `get_progress_sessions`: one row per finished workout and exercise, each with
  * the sets that were really done (so every row has at least one set).
+ *
+ * A workout counts on its day (`workoutDay`): the local day most of its sets
+ * were checked, or the day it was started when its sets have no time. The week,
+ * the streak, the weekly counts and the points of the chart all use it.
  */
 
 export type Metric = "e1rm" | "maxWeight" | "volume" | "maxReps" | "totalReps";
@@ -84,18 +89,37 @@ export function groupSessions(rows: ProgressSession[]): ProgressSession[] {
 }
 
 /**
- * The date of every finished workout that has something done in it, oldest first.
- * A workout counts on the day it was started: one finished the next day (a set
- * logged late) still belongs to the day it was trained.
+ * The day of each workout, by its id, from the sets of all its exercises: the
+ * local day most of them were checked, or the day it was started.
  */
-export function workoutDates(rows: ProgressSession[]): Date[] {
-  const started = new Map(rows.map((row) => [row.workout_id, row.started_at]));
-  return [...started.values()]
-    .map((value) => new Date(value))
-    .sort((a, b) => a.getTime() - b.getTime());
+export function workoutDays(rows: ProgressSession[]): Map<string, Date> {
+  const workouts = new Map<string, { startedAt: string; times: (string | null | undefined)[] }>();
+  for (const row of rows) {
+    const workout = workouts.get(row.workout_id);
+    const times = row.sets.map((set) => set.completed_at);
+    if (workout) workout.times.push(...times);
+    else workouts.set(row.workout_id, { startedAt: row.started_at, times });
+  }
+  return new Map(
+    [...workouts].map(([id, { startedAt, times }]) => [id, workoutDay(startedAt, times)])
+  );
 }
 
-function toPoint(session: ProgressSession): HistoryPoint {
+/** The day of a session's workout; `days` comes from rows that include it. */
+const dayOfWorkout = (days: Map<string, Date>, session: ProgressSession) =>
+  days.get(session.workout_id) as Date;
+
+/**
+ * The date of every finished workout that has something done in it, oldest first.
+ * A workout counts on its day (`workoutDay`): one started late at night and
+ * done mostly after midnight counts on the next day, and one finished the next
+ * day (a set logged late) still belongs to the day it was trained.
+ */
+export function workoutDates(rows: ProgressSession[]): Date[] {
+  return [...workoutDays(rows).values()].sort((a, b) => a.getTime() - b.getTime());
+}
+
+function toPoint(session: ProgressSession, date: Date): HistoryPoint {
   const loaded = session.sets.filter(isLoaded);
   const best = <T extends ProgressSet>(sets: T[], score: (set: T) => number): T =>
     sets.reduce((top, set) => (score(set) > score(top) ? set : top));
@@ -103,7 +127,7 @@ function toPoint(session: ProgressSession): HistoryPoint {
 
   return {
     workoutId: session.workout_id,
-    date: new Date(session.finished_at),
+    date,
     e1rm: strongest ? oneRepMax(strongest) : null,
     maxWeight: strongest ? Math.max(...loaded.map((set) => set.weight)) : null,
     volume: strongest ? loaded.reduce((sum, set) => sum + set.weight * set.reps, 0) : null,
@@ -114,10 +138,14 @@ function toPoint(session: ProgressSession): HistoryPoint {
   };
 }
 
-/** Every session of one exercise, oldest first. */
+/**
+ * Every session of one exercise, oldest first, each on the day of its workout
+ * (worked out from every exercise of the workout, so give it all the rows).
+ */
 export function exerciseHistory(rows: ProgressSession[], exerciseId: string): HistoryPoint[] {
+  const days = workoutDays(rows);
   return groupSessions(rows.filter((row) => row.gymbro_exercise_id === exerciseId))
-    .map(toPoint)
+    .map((session) => toPoint(session, dayOfWorkout(days, session)))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
@@ -230,15 +258,17 @@ export function trainedExercises(rows: ProgressSession[]): TrainedExercise[] {
 /**
  * The exercise the dashboard opens on: the one trained most often in the last
  * 90 days, the most recent among ties. When nothing is recent, the one trained
- * last. Null when nothing was ever trained.
+ * last. Each session counts on the day of its workout. Null when nothing was
+ * ever trained.
  */
 export function defaultExercise(rows: ProgressSession[], now: Date): string | null {
   const since = now.getTime() - RECENT_DAYS * DAY_MS;
   const grouped = groupSessions(rows);
+  const days = workoutDays(rows);
   const stats = new Map<string, { recent: number; last: number }>();
 
   for (const session of grouped) {
-    const time = new Date(session.finished_at).getTime();
+    const time = dayOfWorkout(days, session).getTime();
     const stat = stats.get(session.gymbro_exercise_id) ?? { recent: 0, last: 0 };
     stats.set(session.gymbro_exercise_id, {
       recent: stat.recent + (time >= since ? 1 : 0),

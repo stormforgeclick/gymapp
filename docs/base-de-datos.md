@@ -20,7 +20,7 @@ auth.users ─1:1─ custom_users (perfil, privacidad, split activo)
                    │                 └── routine_exercise_sets   series planeadas (reps, peso, RIR)
                    └── workouts               sesiones reales (una cada vez que entrenas una rutina)
                          └── workout_exercises    copia del ejercicio al empezar (o agregado durante el entreno)
-                               └── workout_sets   series reales (reps, peso, completada)
+                               └── workout_sets   series reales (reps, peso, completada, completed_at)
 ```
 
 | Tabla | Qué guarda | Quién la escribe |
@@ -41,7 +41,8 @@ Detalles que sorprenden:
 - Una rutina o un split **archivado** (`archived_at`) es un borrado suave: desaparece para los demás y de las listas, pero el historial de entrenamientos se conserva.
 - `routines.privacy` existe pero hoy **no decide nada**: la visibilidad de una rutina la fija su split.
 - Quién ve un split: su dueño; o cualquiera que pueda ver el perfil del dueño **y** que el split sea `public` (o `gymbros` y sea su gymbro); o un gymbro al que un entrenador se lo asignó.
-- Un entrenamiento **terminado** casi no cambia: su dueño solo puede corregir el peso y las repeticiones de una serie, borrar una serie o borrar el entrenamiento entero (sus ejercicios y series se van en cascada). No se agregan series ni ejercicios, no se mueve una serie (ejercicio o posición), no cambia su marca de hecha y el entrenamiento no se reabre. Lo imponen los triggers `workout_sets_block_finished_changes`, `workout_exercises_block_finished_changes` y `workouts_validate_update`; la política de borrado de `workouts` deja al dueño borrar uno abierto o terminado. Lo vigila la prueba `edit_finished_workouts`.
+- Un entrenamiento **terminado** casi no cambia: su dueño solo puede corregir el peso y las repeticiones de una serie, borrar una serie o borrar el entrenamiento entero (sus ejercicios y series se van en cascada). No se agregan series ni ejercicios, no se mueve una serie (ejercicio o posición), no cambia su marca de hecha ni su `completed_at` y el entrenamiento no se reabre. Lo imponen los triggers `workout_sets_block_finished_changes`, `workout_exercises_block_finished_changes` y `workouts_validate_update`; la política de borrado de `workouts` deja al dueño borrar uno abierto o terminado. Lo vigila la prueba `edit_finished_workouts`.
+- Cada serie guarda **cuándo se tildó** (`workout_sets.completed_at`, nulo mientras no está hecha). La app manda la hora del teléfono en el mismo cambio que la tilda; si no la manda (una app instalada antes de este cambio), el trigger `workout_sets_completed_at` pone `now()` cuando `completed` pasa a verdadero, conserva la hora que llega y la borra cuando pasa a falso. Las series hechas antes de la columna quedan sin hora (no se rellenan) y la app usa el día en que empezó el entreno. `get_workout_exercises` y `get_progress_sessions` la devuelven en cada serie, y la app calcula con ella el día de cada entreno. Lo vigila la prueba `set_completed_at`.
 - Un entrenamiento **en curso** puede sumar o cambiar ejercicios solo para ese entreno; la rutina no cambia. `add_workout_exercise(workout, ejercicio, id)` lo agrega al final con `routine_exercise_id` nulo (sin reps planificadas) y una serie vacía; bloquea el entreno para que dos agregados no choquen de posición y, si ya existe una fila con ese `id` en el entreno, la devuelve sin agregar otra (para reenviar sin conexión). Cambiar un ejercicio es un `update` de `gymbro_exercise_id` en la misma fila: conserva posición, series y `routine_exercise_id`, así que las reps planificadas siguen en sus series. Solo el dueño y solo mientras está abierto (RLS y `workout_exercises_block_finished_changes`). Lo vigila la prueba `workout_exercise_add_swap`.
 
 ## Seguridad: tres capas
@@ -67,7 +68,7 @@ supabase/
 ```
 
 - `supabase/migrations/20261030000000_baseline.sql` es el esquema de producción al 2026-10-30. Las migraciones que lo construyeron nunca estuvieron en el repo; están en `supabase/history/` para entender de dónde viene cada cosa.
-- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies`, `index_foreign_keys`, `get_progress_sessions`, `workout_set_type`, `edit_finished_workouts` y `drop_workout_set_type`).
+- Los cambios posteriores son migraciones nuevas (hoy: `move_helpers_to_private`, `drop_duplicate_routine_row_policies`, `storage_buckets_and_avatar_policies`, `index_foreign_keys`, `get_progress_sessions`, `workout_set_type`, `edit_finished_workouts`, `drop_workout_set_type`, `replace_routine_exercise_sets_positions`, `workout_exercise_add` y `workout_set_completed_at`).
 - Las series no tienen tipo: toda serie registrada es efectiva y cuenta para volumen y récords, y `get_progress_sessions` cuenta toda serie hecha con repeticiones. `workout_set_type` (2026-12-06) agregó un tipo por serie y `drop_workout_set_type` (2026-12-08) lo quitó, porque solo se registran las series efectivas.
 - La migración base no incluye Storage, porque se generó del esquema `public`; por eso los buckets y las reglas de los avatares viven en su propia migración.
 - Toda clave foránea de `public` lleva un índice que empieza por sus columnas: Postgres no lo crea solo, y sin él borrar o cambiar una fila de la tabla referenciada recorre entera la que la referencia. Si agregas una tabla con una clave foránea, créale el índice en la misma migración; la prueba `foreign_keys_indexed` falla si se te olvida.
@@ -122,6 +123,7 @@ El proyecto real (`gymbro`) tiene cuentas de personas de verdad. Reglas:
   - `supabase/rollbacks/20261206_undo_workout_set_type.sql` quita el tipo de serie: se pierde el tipo de cada serie y hay que volver atrás también la app, porque envía `set_type`.
   - `supabase/rollbacks/20261207_undo_edit_finished_workouts.sql` vuelve a congelar los entrenos terminados: solo se puede borrar uno abierto. Las correcciones y los borrados ya hechos se quedan; solo vuelve el permiso. Hay que volver atrás también la app, que ofrece editar desde el historial.
   - `supabase/rollbacks/20261208_undo_drop_workout_set_type.sql` devuelve el tipo de serie, pero no los tipos que había: toda serie vuelve como normal. Hay que volver atrás también la app, a la versión que lee y envía el tipo.
+  - `supabase/rollbacks/20261211_undo_workout_set_completed_at.sql` quita la hora en que se tildó cada serie (se pierde ese dato; lo demás queda). Hay que volver atrás también la app, que la envía.
 
   La migración de Storage no tiene reversa a propósito: declara lo que producción ya tenía y borrar esas políticas dejaría los avatares sin protección. Para una nueva, escribe su reversa **antes** de aplicarla y pruébala igual.
 - Los scripts de `scripts/` que usan `SUPABASE_SERVICE_ROLE_KEY` escriben en producción. No los corras sin saber qué hacen.

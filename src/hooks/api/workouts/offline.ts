@@ -46,6 +46,7 @@ export const workoutMutationKeys = {
   swapExercise: [MUTATION_ROOT, "swapExercise"],
 } as const;
 
+/** A check carries the moment it was made in `patch.completed_at` (see `withCompletedAt`). */
 export type UpdateSetVariables = { workoutId: string; setId: string; patch: WorkoutSetPatch };
 export type AddSetVariables = {
   workoutId: string;
@@ -234,6 +235,7 @@ export const workoutMutations = {
           weight,
           reps,
           completed: false,
+          completed_at: null,
           target_min_reps: null,
           target_max_reps: null,
         })
@@ -275,8 +277,8 @@ export const workoutMutations = {
   }),
 
   /**
-   * Brings back a set that was just deleted, with the weight, reps and done mark
-   * it had. It is saved again (the delete is real), so it can fail, for example
+   * Brings back a set that was just deleted, with the weight, reps, done mark
+   * and time it was checked that it had. It is saved again (the delete is real), so it can fail, for example
    * when the workout was finished in the meantime.
    */
   restoreSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, RestoreSetVariables> => ({
@@ -295,6 +297,7 @@ export const workoutMutations = {
         weight: set.weight,
         reps: set.reps,
         completed: set.completed,
+        completed_at: set.completed_at ?? null,
       });
     }),
     onSuccess: (created, { workoutId, workoutExerciseId, set }) => {

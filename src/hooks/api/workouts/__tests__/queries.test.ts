@@ -93,7 +93,25 @@ describe("addWorkoutSet", () => {
       reps: 8,
       completed: false,
     });
-    expect(select).toHaveBeenCalledWith("id, position, weight, reps, completed");
+    expect(select).toHaveBeenCalledWith("id, position, weight, reps, completed, completed_at");
+  });
+
+  // Undoing a delete brings the set back with the time it was checked.
+  it("sends the time a set was checked when it is given", async () => {
+    const insert = stubInsert({ data: { ...created, completed: true }, error: null });
+
+    await addWorkoutSet({
+      workoutExerciseId: "we-1",
+      position: 3,
+      weight: 50,
+      reps: 8,
+      completed: true,
+      completed_at: "2026-11-20T09:15:00.000Z",
+    });
+
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ completed: true, completed_at: "2026-11-20T09:15:00.000Z" })
+    );
   });
 
   it("saves a new set as pending when nothing says otherwise", async () => {
@@ -166,6 +184,7 @@ describe("addWorkoutSet", () => {
       weight: 50,
       reps: 8,
       completed: false,
+      completed_at: null,
       target_min_reps: null,
       target_max_reps: null,
     });
@@ -254,10 +273,36 @@ describe("getWorkoutHistory", () => {
   it("reads the times and routine of the workouts", async () => {
     const builder = stubHistory({ data: rows, error: null });
 
-    await expect(getWorkoutHistory(null)).resolves.toEqual(rows);
+    await expect(getWorkoutHistory(null)).resolves.toEqual(
+      rows.map((row) => ({ ...row, completed_times: [] }))
+    );
 
     expect(from).toHaveBeenCalledWith("workouts");
-    expect(builder.select).toHaveBeenCalledWith("id, routine_id, started_at, finished_at");
+    expect(builder.select).toHaveBeenCalledWith(
+      "id, routine_id, started_at, finished_at, workout_exercises(workout_sets(completed_at))"
+    );
+  });
+
+  // The day of each workout is the day most of its sets were checked.
+  it("reads when each set of each workout was checked, leaving out the sets without a time", async () => {
+    stubHistory({
+      data: [
+        {
+          ...rows[0],
+          workout_exercises: [
+            { workout_sets: [{ completed_at: "2026-11-22T09:10:00+00:00" }, { completed_at: null }] },
+            { workout_sets: [{ completed_at: "2026-11-22T09:30:00+00:00" }] },
+          ],
+        },
+        { ...rows[1], workout_exercises: [] },
+      ],
+      error: null,
+    });
+
+    await expect(getWorkoutHistory(null)).resolves.toEqual([
+      { ...rows[0], completed_times: ["2026-11-22T09:10:00+00:00", "2026-11-22T09:30:00+00:00"] },
+      { ...rows[1], completed_times: [] },
+    ]);
   });
 
   // A workout still open is not history yet.

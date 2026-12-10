@@ -135,11 +135,17 @@ const deleteWorkout = jest.fn();
 
 type Setup = {
   workout?: WorkoutRow | null;
+  logged?: typeof exercises;
   loading?: boolean;
   error?: boolean;
 };
 
-const setup = async ({ workout = finishedWorkout, loading = false, error = false }: Setup = {}) => {
+const setup = async ({
+  workout = finishedWorkout,
+  logged = exercises,
+  loading = false,
+  error = false,
+}: Setup = {}) => {
   (useWorkout as jest.Mock).mockReturnValue({
     data: loading || error ? undefined : workout,
     isLoading: loading,
@@ -147,7 +153,7 @@ const setup = async ({ workout = finishedWorkout, loading = false, error = false
     refetch: refetchWorkout,
   });
   (useWorkoutExercises as jest.Mock).mockReturnValue({
-    data: loading ? undefined : exercises,
+    data: loading ? undefined : logged,
     isLoading: loading,
     isError: false,
     refetch: refetchExercises,
@@ -200,6 +206,32 @@ describe("WorkoutDetailScreen", () => {
   });
 
   // Deleting a routine empties the workout's link to it; the history row says the same.
+  // "Alinea los entrenamientos para que tome el dia en el que se hicieron la mayoria de series"
+  it("names the day most of the sets were checked, not the day the workout was started", async () => {
+    const checkedAt = (day: number, hour: number, minute: number) =>
+      makeSet({ id: `s-${day}-${hour}-${minute}`, weight: 70, reps: 8, completed: true, completed_at: at(day, hour, minute) });
+    await setup({
+      // Started at 23:30 on Friday the 20th; one set before midnight, two after it.
+      workout: { ...finishedWorkout, started_at: at(20, 23, 30), finished_at: at(21, 0, 40) },
+      logged: [
+        makeWorkoutExercise({
+          id: "we-1",
+          gymbro_exercise_id: "bench",
+          name: "press banca",
+          sets: [checkedAt(20, 23, 50), checkedAt(21, 0, 10), checkedAt(21, 0, 20), makeSet({ id: "s-pending" })],
+        }),
+      ],
+    });
+
+    expect(screen.getByRole("header", { name: "Sábado, 21 nov" })).toBeTruthy();
+  });
+
+  it("names the day the workout was started when its sets have no time", async () => {
+    await setup({ workout: { ...finishedWorkout, started_at: at(20, 23, 30), finished_at: at(21, 0, 40) } });
+
+    expect(screen.getByRole("header", { name: "Viernes, 20 nov" })).toBeTruthy();
+  });
+
   it("says the routine was deleted when the workout no longer has one", async () => {
     await setup({ workout: { ...finishedWorkout, routine_id: null } });
 

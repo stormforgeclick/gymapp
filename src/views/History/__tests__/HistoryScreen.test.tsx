@@ -5,7 +5,7 @@ import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
 import { useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useActiveWorkout, useLastWorkouts, useWorkoutHistory } from "@/hooks/api/workouts";
-import type { WorkoutRow } from "@/hooks/api/workouts/queries";
+import type { HistoryWorkout, WorkoutRow } from "@/hooks/api/workouts/queries";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
 import { makeProgressSession } from "@/test-utils/factories";
 import HistoryScreen from "..";
@@ -73,7 +73,7 @@ const fetchNextPage = jest.fn();
 const start = jest.fn();
 
 type Setup = {
-  pages?: WorkoutRow[][];
+  pages?: (WorkoutRow | HistoryWorkout)[][];
   sessions?: ProgressSession[];
   loading?: boolean;
   error?: boolean;
@@ -148,6 +148,27 @@ describe("HistoryScreen", () => {
     expect(
       screen.getByRole("button", { name: "Viernes, 20 nov, Empuje: 52 min, 3 series, 1,1 t" })
     ).toBeTruthy();
+  });
+
+  // "Alinea los entrenamientos para que tome el dia en el que se hicieron la mayoria de series"
+  it("dates a workout by the day most of its sets were checked", async () => {
+    await setup({
+      pages: [
+        [
+          {
+            id: "late",
+            routine_id: "r1",
+            // Started at 23:30 on Friday the 20th; one set before midnight, two after it.
+            started_at: at(11, 20, 23, 30),
+            finished_at: at(11, 21, 0, 40),
+            completed_times: [at(11, 20, 23, 50), at(11, 21, 0, 10), at(11, 21, 0, 20)],
+          },
+        ],
+      ],
+    });
+
+    expect(screen.getByText("Sábado, 21 nov")).toBeTruthy();
+    expect(screen.queryByText("Viernes, 20 nov")).toBeNull();
   });
 
   it("lists the workouts in the order they arrive, latest first", async () => {
