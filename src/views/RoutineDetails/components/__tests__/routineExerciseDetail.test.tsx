@@ -86,7 +86,8 @@ describe("RoutineExerciseDetailComponent", () => {
 
       expect(screen.getByText("2")).toBeTruthy();
       expect(screen.getByText(CARD)).toBeTruthy();
-      expect(screen.getByText("Espalda alta · 3 series")).toBeTruthy();
+      expect(screen.getByText("Espalda alta")).toBeTruthy();
+      expect(screen.getByText("3 series")).toBeTruthy();
     });
 
     it("says 'serie' in the singular for a single set, and leaves out a missing muscle", async () => {
@@ -95,18 +96,17 @@ describe("RoutineExerciseDetailComponent", () => {
       expect(screen.getByText("1 serie")).toBeTruthy();
     });
 
-    // The plan is readable without opening the card (it used to be left for the editor).
-    it("shows the planned sets with their repetitions and weight", async () => {
+    // "podemos cambiarlas por un label bonito que solo diga x series?"
+    it("says how many sets there are instead of listing each one", async () => {
       await setup({
         routineExercise: exercise({
           sets: [set(1, 10, 35), { ...set(2, 8, null), max_reps: 12 }],
         }),
       });
 
-      expect(screen.getByText("10 reps")).toBeTruthy();
-      expect(screen.getByText("35 kg")).toBeTruthy();
-      expect(screen.getByText("8-12 reps")).toBeTruthy();
-      expect(screen.getAllByText(/kg/)).toHaveLength(1);
+      expect(screen.getByText("2 series")).toBeTruthy();
+      expect(screen.queryByText(/reps/)).toBeNull();
+      expect(screen.queryByText(/kg/)).toBeNull();
     });
 
     it("shows no sets when the exercise has none", async () => {
@@ -233,7 +233,8 @@ describe("RoutineExerciseDetailComponent", () => {
       await setup({ editing: true });
 
       expect(screen.getByText(CARD)).toBeTruthy();
-      expect(screen.getByText("Espalda alta · 3 series")).toBeTruthy();
+      expect(screen.getByText("Espalda alta")).toBeTruthy();
+      expect(screen.getByText("3 series")).toBeTruthy();
     });
 
     it("leaves the sets to the editor instead of listing them twice", async () => {
