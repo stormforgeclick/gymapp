@@ -8,6 +8,11 @@
 -- (an update that sends it would fail on the missing column). Older apps keep
 -- working: they never read or send it.
 --
+-- Order: roll the app back first, and give phones time to upload what they
+-- queued offline. A check queued by the new app keeps completed_at in its
+-- saved change; sent after this script, it is refused (unknown column) and the
+-- check is undone on that phone.
+--
 -- Run it like the migration (supabase db push does not run files from this
 -- folder): psql against the database, as the owner. Tested on the local database.
 
