@@ -38,3 +38,10 @@ Sharing stays inside the app (no links or QR yet). This fixes what copies leak a
   - `source_routine_id`/`source_split_id` are never read in src.
   - `import_split` has no UI caller.
   - `SharedRoutine` keeps "saved" only in local state.
+- **L4** (T1 evidence): migration `20261214100000_share_copy_privacy.sql` redefines `import_routine`, `clone_split_for_user`, `private.can_view_routine` and `private.can_view_split`, starting from the live definitions.
+  - Notes and RIR are null unless the person copying owns the source.
+  - Archived routines are skipped.
+  - Trainer access requires status `accepted`.
+  - Rollback `20261214_undo_share_copy_privacy.sql` is byte-identical to the live definitions.
+  - RED 0/3, then GREEN; test:db 28/28; tsc clean.
+  - Side effect: `accept_trainer_assignment` uses `clone_split_for_user`, so an accepted trainer split also arrives without the trainer's notes and RIR. No screen uses trainer assignments yet; this is a follow-up for the user to decide.
