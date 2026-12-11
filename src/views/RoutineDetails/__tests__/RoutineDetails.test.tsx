@@ -223,27 +223,48 @@ describe("RoutineDetail, deleting an exercise", () => {
     expect(screen.getByRole("button", { name: "Press banca, ejercicio 2 de 2" })).toBeTruthy();
   });
 
-  it("deletes each one once, when its own undo time is over", async () => {
+  // The first undo window only runs while its toast is on screen: covered at 4 s by the
+  // second delete's toast (5 s), it comes back at 9 s with its 1 s left.
+  it("deletes each one once, when its own visible undo time is over", async () => {
     await setup();
     await deleteExercise("Sentadilla", 1, 3);
-    await passTime(1000);
+    await passTime(4000);
     await deleteExercise("Press banca", 1, 2);
+
+    await passTime(1100);
     await settle();
     expect(mockDelete).not.toHaveBeenCalled();
 
-    await passTime(4100);
+    await passTime(4000);
     await settle();
-    expect(mockDelete.mock.calls).toEqual([["a"]]);
+    expect(mockDelete.mock.calls).toEqual([["b"]]);
+    expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
 
     await passTime(1000);
     await settle();
-    expect(mockDelete.mock.calls).toEqual([["a"], ["b"]]);
+    expect(mockDelete.mock.calls).toEqual([["b"], ["a"]]);
 
     await passTime(10000);
     await settle();
     expect(mockDelete).toHaveBeenCalledTimes(2);
     expect(card("Sentadilla")).toBeNull();
     expect(card("Press banca")).toBeNull();
+  });
+
+  it("never deletes it when Undo is pressed after its toast comes back", async () => {
+    await setup();
+    await deleteExercise("Sentadilla", 1, 3);
+    await passTime(4000);
+    await deleteExercise("Press banca", 1, 2);
+    await passTime(5100);
+    await settle();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+    await passTime(60000);
+    await settle();
+
+    expect(mockDelete.mock.calls).toEqual([["b"]]);
+    expect(screen.getByRole("button", { name: "Sentadilla, ejercicio 1 de 2" })).toBeTruthy();
   });
 
   it("still deletes it when the screen is left before the toast goes away", async () => {

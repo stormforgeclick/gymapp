@@ -151,6 +151,53 @@ describe("setupOnlineManager", () => {
       expect(onlineManager.isOnline()).toBe(true);
     });
 
+    // NetInfo may keep saying "unreachable" without a new event: the server is asked again now and then.
+    describe("while NetInfo keeps saying unreachable", () => {
+      const later = (ms: number) =>
+        act(async () => {
+          jest.advanceTimersByTime(ms);
+        });
+
+      beforeEach(() => jest.useFakeTimers());
+
+      it("asks the server again every 30 s, and goes online once it answers", async () => {
+        listener({ isConnected: true, isInternetReachable: false });
+        await settle();
+        expect(onlineManager.isOnline()).toBe(false);
+
+        await later(29_999);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        serverAnswers();
+        await later(1);
+
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(onlineManager.isOnline()).toBe(true);
+      });
+
+      it("stops asking once the internet is reachable again", async () => {
+        listener({ isConnected: true, isInternetReachable: false });
+        await settle();
+
+        listener({ isConnected: true, isInternetReachable: true });
+        await later(90_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(onlineManager.isOnline()).toBe(true);
+      });
+
+      it("stops asking once the phone loses its connection", async () => {
+        listener({ isConnected: true, isInternetReachable: false });
+        await settle();
+
+        listener({ isConnected: false });
+        serverAnswers();
+        await later(90_000);
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(onlineManager.isOnline()).toBe(false);
+      });
+    });
+
     it("ignores a late answer of the server once the phone lost its connection", async () => {
       let answer!: (value: { ok: boolean; status: number }) => void;
       fetchMock.mockImplementation(() => new Promise((resolve) => (answer = resolve)));

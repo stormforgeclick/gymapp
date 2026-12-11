@@ -202,24 +202,127 @@ describe("ToastProvider", () => {
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
-    // Another toast never shortens an undo window: it is called at its own time only.
-    it("is not called when another toast is shown, only once its own time is over", async () => {
+    // Another toast never shortens an undo window: its time only runs while it is on
+    // screen, so the person always gets the whole window with "Undo" visible.
+    it("is not called when another toast is shown, only once its own visible time is over", async () => {
       const onDismiss = jest.fn();
       await setup();
       await showUndoable(onDismiss);
       await passTime(1000);
 
+      // A plain notice covers it from 1 s to 4 s; it comes back with its 4 s left.
       await act(() => toast.show("Rutina guardada"));
       expect(onDismiss).not.toHaveBeenCalled();
 
-      await passTime(3900);
+      await passTime(6900);
+      expect(onDismiss).not.toHaveBeenCalled();
+      expect(screen.getByText("Ejercicio eliminado")).toBeTruthy();
+
+      await passTime(200);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Ejercicio eliminado")).toBeNull();
+
+      await passTime(10000);
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    describe("covered by a toast with an action at 4 s", () => {
+      const showOver = () =>
+        act(() =>
+          toast.show("Serie 3 eliminada", { action: { label: "Rehacer", onPress: jest.fn() } })
+        );
+
+      it("is not called at 5 s; comes back at 8 s with its 1 s left and is called at 9 s", async () => {
+        const onDismiss = jest.fn();
+        await setup();
+        await showUndoable(onDismiss);
+        await passTime(4000);
+        await showOver();
+
+        await passTime(1100);
+        expect(onDismiss).not.toHaveBeenCalled();
+
+        // The newer toast lasts 4 s: it is closed at 8 s.
+        await passTime(2900);
+        await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+        expect(screen.getByText("Ejercicio eliminado")).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
+
+        await passTime(900);
+        expect(onDismiss).not.toHaveBeenCalled();
+
+        await passTime(200);
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+        await passTime(10000);
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+      });
+
+      it("comes back with its 1 s left when the newer toast times out at 9 s", async () => {
+        const onDismiss = jest.fn();
+        await setup();
+        await showUndoable(onDismiss);
+        await passTime(4000);
+        await showOver();
+
+        await passTime(5100);
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(screen.getByText("Ejercicio eliminado")).toBeTruthy();
+
+        await passTime(1000);
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+      });
+
+      it("is never called when Undo is pressed after it comes back", async () => {
+        const onDismiss = jest.fn();
+        const onPress = jest.fn();
+        await setup();
+        await showUndoable(onDismiss, onPress);
+        await passTime(4000);
+        await showOver();
+        await passTime(4000);
+        await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+
+        await passTime(500);
+        await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+        await passTime(60000);
+
+        expect(onPress).toHaveBeenCalledTimes(1);
+        expect(onDismiss).not.toHaveBeenCalled();
+      });
+    });
+
+    // A stream of newer toasts can hold an undo window back, but not forever.
+    it("is called 30 s after it was shown at the latest, even while other toasts keep covering it", async () => {
+      const onDismiss = jest.fn();
+      await setup();
+      await showUndoable(onDismiss);
+
+      for (let s = 1; s < 30; s += 2) {
+        await passTime(s === 1 ? 1000 : 2000);
+        await act(() => toast.show(`Aviso ${s}`));
+      }
+      // 29 s: still covered, still pending.
+      await passTime(900);
       expect(onDismiss).not.toHaveBeenCalled();
 
       await passTime(200);
       expect(onDismiss).toHaveBeenCalledTimes(1);
-
-      await passTime(10000);
+      await passTime(60000);
       expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is called at once when it is closed itself, after coming back", async () => {
+      const onDismiss = jest.fn();
+      await setup();
+      await showUndoable(onDismiss);
+      await act(() => toast.show("Rutina guardada"));
+      await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText("Ejercicio eliminado")).toBeNull();
     });
 
     it("comes back with its action when the toast shown over it goes away first", async () => {
@@ -282,11 +385,15 @@ describe("ToastProvider", () => {
       expect(second).not.toHaveBeenCalled();
       expect(screen.getAllByRole("button", { name: "Deshacer" })).toHaveLength(1);
 
-      await passTime(4100);
-      expect(first).toHaveBeenCalledTimes(1);
-      expect(second).not.toHaveBeenCalled();
+      // The second is on screen for its 5 s (1 s to 6 s); the first was paused with 4 s left.
+      await passTime(5100);
+      expect(first).not.toHaveBeenCalled();
+      expect(second).toHaveBeenCalledTimes(1);
 
-      await passTime(1000);
+      await passTime(3800);
+      expect(first).not.toHaveBeenCalled();
+
+      await passTime(200);
       expect(first).toHaveBeenCalledTimes(1);
       expect(second).toHaveBeenCalledTimes(1);
     });

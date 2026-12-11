@@ -3,6 +3,8 @@ import { onlineManager } from "@tanstack/react-query";
 
 /** How long the app's server has to answer before the phone counts as offline. */
 export const SERVER_CHECK_TIMEOUT_MS = 4000;
+/** How often the server is asked again while NetInfo keeps saying the internet is unreachable. */
+export const SERVER_RECHECK_MS = 30_000;
 
 type Connection = Pick<NetInfoState, "isConnected" | "isInternetReachable">;
 
@@ -48,7 +50,9 @@ export async function reachesServer(): Promise<boolean> {
  *
  * When NetInfo says the internet is unreachable, the server is asked once per
  * change of NetInfo (not again while it is still being asked), and the state
- * stays as it was meanwhile. An answer that arrives after a newer state of
+ * stays as it was meanwhile. NetInfo may keep saying so without a new event, so
+ * while it does the server is asked again every `SERVER_RECHECK_MS`; any new
+ * state of NetInfo stops that. An answer that arrives after a newer state of
  * NetInfo is ignored.
  */
 export function setupOnlineManager() {
@@ -56,23 +60,42 @@ export function setupOnlineManager() {
     /** Counts NetInfo's states, so a late answer of the server is left out. */
     let latest = 0;
     let checking = false;
+    let recheck: ReturnType<typeof setTimeout> | undefined;
 
-    return NetInfo.addEventListener((state) => {
-      const connection = connectionOf(state);
-      if (connection !== "unsure") {
-        latest += 1;
-        checking = false;
-        setOnline(connection === "online");
-        return;
-      }
-      if (checking) return;
+    const stopRechecking = () => {
+      clearTimeout(recheck);
+      recheck = undefined;
+    };
+
+    const ask = () => {
       checking = true;
       const asked = ++latest;
       void reachesServer().then((reached) => {
         if (asked !== latest) return;
         checking = false;
         setOnline(reached);
+        recheck = setTimeout(ask, SERVER_RECHECK_MS);
       });
+    };
+
+    const unsubscribe = NetInfo.addEventListener((state) => {
+      const connection = connectionOf(state);
+      if (connection !== "unsure") {
+        latest += 1;
+        checking = false;
+        stopRechecking();
+        setOnline(connection === "online");
+        return;
+      }
+      if (checking) return;
+      stopRechecking();
+      ask();
     });
+
+    return () => {
+      stopRechecking();
+      latest += 1;
+      unsubscribe();
+    };
   });
 }

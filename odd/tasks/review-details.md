@@ -22,9 +22,9 @@ The user chose "Mejor los detalles de las revisiones". These are the six small f
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S2, S3, S6 | worker A (DB + date + progress) | |
-| T2 | S4 | worker B (offline) | |
-| T3 | S5 | worker C (toasts) | |
+| T1 | S1, S2, S3, S6 | worker A (DB + date + progress) | dcd7eff |
+| T2 | S4 | worker B (offline) | dbaf892 + fix |
+| T3 | S5 | worker C (toasts) | d96cd38 + fix |
 
 ## Log
 
@@ -35,3 +35,11 @@ The user chose "Mejor los detalles de las revisiones". These are the six small f
   - S4: the #49 review (R4-001 false unreachable) and the #48 review (refetch after every change).
   - S5: R4-001 and R4-002 from the workout-package reviews.
   - S6: a pre-existing DB bug noted during T8/T9.
+- **L3** (evidence):
+  - Migration `20261217100000_review_details.sql`: PT409, `checked_times`, and the OLD check in the exercise guard. Rollback `20261217_undo_review_details.sql`.
+  - Independent verify: S1, S2, S3, S5 and S6 met. S4b was blocking: a value the server rounds (82.555 → 82.56) stayed wrong on screen once the re-read was dropped.
+  - Fixes:
+    - S4b: instant saves apply the row the database answered (`showSaved`/`handOver`; a later local edit wins).
+    - S4a: a re-probe every 30 s while NetInfo says unreachable.
+    - S5: the undo timer pauses while covered, with a hard limit of 30 s (`MAX_UNDO_PENDING_MS`).
+  - Coverage run: 85 suites / 1077 tests; tsc and lint clean; test:db 32/32; fingerprint unchanged.
