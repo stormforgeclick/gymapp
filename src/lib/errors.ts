@@ -96,11 +96,15 @@ export function isTransientError(error: unknown): boolean {
   return TIMEOUT.test(textOf(error, "message") ?? "");
 }
 
+// PT409 reaches the app as HTTP 409 (PostgREST turns a PTxxx code into that
+// status); P0409 is the code before 20261217100000_review_details, sent as a 500.
+const ALREADY_MOVED = ["PT409", "P0409"];
+
 /**
  * The database refused to move a workout because it no longer starts where the
- * app saw it (P0409, from move_finished_workout): the move was already made, its
+ * app saw it (PT409, from move_finished_workout): the move was already made, its
  * answer lost, or something else moved it. Reading the workout again shows where it is.
  */
 export function isWorkoutAlreadyMoved(error: unknown): boolean {
-  return textOf(error, "code") === "P0409";
+  return ALREADY_MOVED.includes(textOf(error, "code") ?? "");
 }

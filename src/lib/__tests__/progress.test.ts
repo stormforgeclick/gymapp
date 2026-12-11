@@ -555,6 +555,69 @@ describe("the day of a workout on the chart", () => {
   });
 });
 
+// "Progreso ignora las series tildadas con 0 reps o sin reps al elegir el día":
+// those sets don't count, but their time does, from checked_times.
+describe("the day of a workout with checked sets that don't count", () => {
+  // Started at 23:30 on the 20th: one bench set that counts before midnight,
+  // then two squat sets checked with 0 reps after it (in no row's sets).
+  const zeroRepWorkout = [
+    makeProgressSession({
+      workout_id: "w0",
+      gymbro_exercise_id: BENCH,
+      started_at: localIso(20, 23, 30),
+      finished_at: localIso(21, 0, 30),
+      name: BENCH,
+      sets: [setAt(60, 10, localIso(20, 23, 40))],
+      checked_times: [localIso(20, 23, 40), localIso(21, 0, 5), localIso(21, 0, 15)],
+    }),
+  ];
+
+  it("dates the workout by every checked set, reps or not", () => {
+    const dates = workoutDates(zeroRepWorkout);
+
+    expect(dates).toHaveLength(1);
+    expect(dayOf(dates[0])).toEqual([2026, 11, 21]);
+  });
+
+  it("puts the session on that day on the chart, counting only the sets with reps", () => {
+    const history = exerciseHistory(zeroRepWorkout, BENCH);
+
+    expect(history).toHaveLength(1);
+    expect(dayOf(history[0].date)).toEqual([2026, 11, 21]);
+    expect(history[0].sets).toEqual([setAt(60, 10, localIso(20, 23, 40))]);
+    expect(history[0].volume).toBe(600);
+    expect(history[0].totalReps).toBe(10);
+  });
+
+  it("opens on the exercise of the latest workout by that day", () => {
+    const sessions = [
+      ...zeroRepWorkout.map((row) => ({
+        ...row,
+        checked_times: [localIso(20, 23, 40), localIso(22, 9), localIso(22, 9, 10)],
+      })),
+      makeProgressSession({
+        workout_id: "w2",
+        gymbro_exercise_id: SQUAT,
+        started_at: localIso(21, 10),
+        finished_at: localIso(21, 11),
+        name: SQUAT,
+        sets: [setAt(80, 5, localIso(21, 10, 15))],
+        checked_times: [localIso(21, 10, 15)],
+      }),
+    ];
+
+    expect(defaultExercise(sessions, now)).toBe(BENCH);
+  });
+
+  // A database without checked_times (before the migration): the sets' own times.
+  it("uses the times of the sets it counts when there is no list of checked times", () => {
+    const [row] = zeroRepWorkout;
+    const { checked_times: _omitted, ...withoutList } = row;
+
+    expect(dayOf(workoutDates([withoutList])[0])).toEqual([2026, 11, 20]);
+  });
+});
+
 describe("defaultExercise", () => {
   it("is null when nothing was trained", () => {
     expect(defaultExercise([], now)).toBeNull();

@@ -23,6 +23,13 @@ export type ProgressSession = {
   name: string;
   muscle_group: string | null;
   sets: ProgressSet[];
+  /**
+   * When each checked set of the whole workout was checked, with or without
+   * reps, oldest first (the same list on every row of the workout). Only used
+   * for the day of the workout (`workoutDay`). Missing from a database before
+   * 20261217100000_review_details: the times of `sets` are used then.
+   */
+  checked_times?: string[] | null;
 };
 
 /**

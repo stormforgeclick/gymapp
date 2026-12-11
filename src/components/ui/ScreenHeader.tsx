@@ -20,6 +20,8 @@ interface ScreenHeaderProps {
   onTitlePress?: () => void;
   titleAccessibilityLabel?: string;
   titleAccessibilityHint?: string;
+  /** While true the title button is disabled and reads as busy (something it started is still saving). */
+  titleBusy?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -49,6 +51,7 @@ const ScreenHeader = ({
   onTitlePress,
   titleAccessibilityLabel,
   titleAccessibilityHint,
+  titleBusy = false,
   style,
 }: ScreenHeaderProps) => {
   const styles = useThemedStyles(makeStyles);
@@ -77,6 +80,8 @@ const ScreenHeader = ({
             accessibilityRole="button"
             accessibilityLabel={titleAccessibilityLabel ?? title}
             accessibilityHint={titleAccessibilityHint}
+            accessibilityState={{ disabled: titleBusy, busy: titleBusy }}
+            disabled={titleBusy}
             style={({ pressed }) => pressed && { opacity: Opacity.pressed }}
           >
             <ThemedText type={size} tone="accent" numberOfLines={titleLines}>

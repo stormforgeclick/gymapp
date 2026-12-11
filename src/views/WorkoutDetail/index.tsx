@@ -171,8 +171,12 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const title =
     day && finishedAt ? formatWorkoutDate(day.toISOString(), dateLocale, now) : t("history.title");
 
-  // A move is sent once: not again until the one on its way is settled.
+  // A move is sent once: not again until the one on its way is settled. The ref
+  // stops a second confirm in the same moment; the state disables the date.
   const moveSent = useRef(false);
+  const [moveSending, setMoveSending] = useState(false);
+  // While a move is being saved the date can't be opened, so no second move is dropped.
+  const moveBusy = moveSending || moveWorkout.isPending;
 
   // The whole workout moves by the days from the day it shows to the chosen one,
   // so it shows on that day afterwards. It sends the start it saw, so a repeat
@@ -180,10 +184,12 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const handleMove = (chosen: Date) => {
     if (!day || !row || moveSent.current || moveWorkout.isPending) return;
     moveSent.current = true;
+    setMoveSending(true);
     const move = { days: daysBetween(day, chosen), expectedStartedAt: row.started_at };
     moveWorkout.mutate(move, {
       onSettled: () => {
         moveSent.current = false;
+        setMoveSending(false);
       },
       onSuccess: () =>
         toast.show(
@@ -282,7 +288,10 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
         size="headline"
         {...(editing && summary && day
           ? {
-              onTitlePress: () => setMoving(true),
+              onTitlePress: () => {
+                if (!moveBusy) setMoving(true);
+              },
+              titleBusy: moveBusy,
               titleAccessibilityLabel: t("history.detail.dateA11y", { date: title }),
               titleAccessibilityHint: t("history.detail.dateHint"),
             }

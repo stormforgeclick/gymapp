@@ -7,7 +7,8 @@ import { workoutDay } from "@/lib/workoutDay";
  * the sets that were really done (so every row has at least one set).
  *
  * A workout counts on its day (`workoutDay`): the local day most of its sets
- * were checked, or the day it was started when its sets have no time. The week,
+ * were checked (every checked set, also those with no reps, which count for
+ * nothing else), or the day it was started when its sets have no time. The week,
  * the streak, the weekly counts and the points of the chart all use it.
  */
 
@@ -89,19 +90,29 @@ export function groupSessions(rows: ProgressSession[]): ProgressSession[] {
 }
 
 /**
- * The day of each workout, by its id, from the sets of all its exercises: the
- * local day most of them were checked, or the day it was started.
+ * The day of each workout, by its id, from every checked set of the workout
+ * (`checked_times`, with or without reps, as History and the detail do): the
+ * local day most of them were checked, or the day it was started. Rows without
+ * that list (a database before it) use the times of the sets that count.
  */
 export function workoutDays(rows: ProgressSession[]): Map<string, Date> {
-  const workouts = new Map<string, { startedAt: string; times: (string | null | undefined)[] }>();
+  type Times = (string | null | undefined)[];
+  const workouts = new Map<string, { startedAt: string; checked: Times | null; times: Times }>();
   for (const row of rows) {
     const workout = workouts.get(row.workout_id);
     const times = row.sets.map((set) => set.completed_at);
-    if (workout) workout.times.push(...times);
-    else workouts.set(row.workout_id, { startedAt: row.started_at, times });
+    // Every row of a workout carries the same list of the whole workout.
+    const checked = row.checked_times ?? null;
+    if (workout) {
+      workout.times.push(...times);
+      workout.checked ??= checked;
+    } else workouts.set(row.workout_id, { startedAt: row.started_at, checked, times });
   }
   return new Map(
-    [...workouts].map(([id, { startedAt, times }]) => [id, workoutDay(startedAt, times)])
+    [...workouts].map(([id, { startedAt, checked, times }]) => [
+      id,
+      workoutDay(startedAt, checked ?? times),
+    ])
   );
 }
 
