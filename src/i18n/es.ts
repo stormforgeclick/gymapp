@@ -123,6 +123,7 @@ export const es = {
 
   routineDetails: {
     editRoutine: "Editar rutina",
+    basedOn: "Basada en la rutina de {name}",
     addExercise: "Agregar ejercicio",
     empty: "Aún no has agregado ejercicios",
     emptyHint: "Agrega ejercicios para armar esta rutina",
@@ -245,6 +246,10 @@ export const es = {
     sharedRoutines: "Rutinas compartidas",
     noSharedRoutines: "Aún no comparte rutinas contigo",
     routinesError: "No pudimos cargar sus rutinas",
+    saveSplit: "Guardar split",
+    saveSplitA11y: "Guardar el split {name}",
+    splitSaved: '"{split}" guardado en tus splits',
+    splitUnavailable: "Este split ya no está disponible",
   },
 
   splits: {
@@ -295,10 +300,13 @@ export const es = {
     saved: "Rutina guardada en tus rutinas",
     savedIn: "Rutina guardada en {split}",
     saveError: "No pudimos guardar la rutina",
+    noLongerAvailable: "Esta rutina ya no está disponible",
     open: "Abrir en mis rutinas",
     loadError: "No pudimos cargar la rutina",
     unavailable: "Esta rutina no está disponible",
     noExercises: "Esta rutina no tiene ejercicios",
+    alreadyHave: "Ya la tienes",
+    saveAnother: "Guardar otra copia",
   },
 
   profile: {

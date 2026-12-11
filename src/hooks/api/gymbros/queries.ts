@@ -169,6 +169,50 @@ export async function importRoutine(routineId: string): Promise<string> {
   return data as string;
 }
 
+/** Copies a split someone shares, with its routines, into a new split of the user's. */
+export async function importSplit(splitId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.rpc("import_split", {
+    p_source_split_id: splitId,
+    p_name: name,
+  });
+  if (error) throw error;
+  return data as string;
+}
+
+/**
+ * Who made the routine this copy of the user's comes from. Null when it is not
+ * a copy, or that routine is no longer visible to the user.
+ */
+export async function getRoutineAuthor(routineId: string): Promise<Person | null> {
+  const { data, error } = await supabase.rpc("get_routine_source_author", {
+    p_routine_id: routineId,
+  });
+  if (error) throw error;
+  return (data ?? [])[0] ?? null;
+}
+
+/**
+ * The newest copy the user keeps (not archived, in a split not archived) of
+ * that routine, or null. Other people's copies can be visible too, so it
+ * filters by the owner of the split.
+ */
+export async function getOwnCopy(
+  routineId: string,
+  userId: string
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("routines")
+    .select("id, splits!inner(user_id, archived_at)")
+    .eq("source_routine_id", routineId)
+    .is("archived_at", null)
+    .eq("splits.user_id", userId)
+    .is("splits.archived_at", null)
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  return data?.[0]?.id ?? null;
+}
+
 export async function countPendingRequests(userId: string): Promise<number> {
   const { count, error } = await supabase
     .from("friendships")

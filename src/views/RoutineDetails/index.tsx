@@ -1,9 +1,11 @@
+import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import IconButton from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
-import { IconSize, RoutineColors, Spacing } from "@/constants/theme";
+import { IconSize, Opacity, RoutineColors, Spacing } from "@/constants/theme";
+import { useRoutineAuthor } from "@/hooks/api/gymbros";
 import {
   useReorderRoutineExercises,
   useReplaceRoutineExerciseSets,
@@ -22,6 +24,7 @@ import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
 import { useT } from "@/i18n";
 import { moveItem } from "@/lib/array";
+import { displayName } from "@/lib/profile";
 import { useToast } from "@/providers/ToastProvider";
 import AddRoutineComponent from "@/views/Routines/Components/AddRoutine";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -29,7 +32,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import Sortable, {
   type SortableGridDragEndParams,
@@ -65,7 +68,15 @@ const makeStyles = () => ({
   reorderHintText: {
     flex: 1,
   },
+  author: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: Spacing.one,
+    alignSelf: "flex-start" as const,
+  },
 });
+
+const AUTHOR_AVATAR_SIZE = 24;
 
 /** Set once the user has reordered an exercise, so the hint stops showing. */
 const REORDER_HINT_KEY = "gymbro.hints.reorderExercises";
@@ -85,6 +96,13 @@ const RoutineDetail = () => {
   const queryClient = useQueryClient();
 
   const { data: routines } = useRoutines(language);
+  // Set only on a copy whose source routine is still visible to the user.
+  const { data: author } = useRoutineAuthor(id ?? "");
+  const authorName = author
+    ? author.user_name
+      ? `@${author.user_name}`
+      : (displayName(author) ?? t("profile.noName"))
+    : null;
   const routine = routines?.find((r) => r.id === id);
   const routineColor = useRoutineColor(
     routine?.color ?? RoutineColors.routineOne
@@ -351,6 +369,23 @@ const RoutineDetail = () => {
           contentContainerStyle={styles.exercisesContainer}
           showsVerticalScrollIndicator={false}
         >
+          {author && authorName && (
+            <Pressable
+              onPress={() =>
+                router.push({ pathname: "/user/[id]", params: { id: author.id } })
+              }
+              accessibilityRole="button"
+              accessibilityLabel={t("routineDetails.basedOn", { name: authorName })}
+              accessibilityHint={t("gymbros.openProfileA11y", { name: authorName })}
+              style={({ pressed }) => [styles.author, pressed && { opacity: Opacity.pressed }]}
+            >
+              <Avatar uri={author.avatar_url} name={authorName} size={AUTHOR_AVATAR_SIZE} />
+              <ThemedText type="caption" tone="secondary" numberOfLines={1}>
+                {t("routineDetails.basedOn", { name: authorName })}
+              </ThemedText>
+            </Pressable>
+          )}
+
           {!!exercises?.length && (
             <>
               {exercises.length >= 2 && !hintSeen && (

@@ -656,6 +656,11 @@ isOneToOne: false
               "gymbro_exercise_id": string,"id": string,"image": string,"muscle_group": string,"name": string,"position": number,"sets": Json
             }[]
                            },
+"get_routine_source_author":
+{ Args: { "p_routine_id": string }; Returns: {
+              "avatar_url": string,"first_name": string,"id": string,"last_name": string,"user_name": string
+            }[]
+                           },
 "get_routines":
 { Args: { "p_language"?: string }; Returns: {
               "color": string,"id": string,"name": string,"quantity": number,"split_id": string,"tags": (string)[]

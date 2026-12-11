@@ -131,6 +131,14 @@ describe("errorKind", () => {
     expect(errorKind({ message: "user unavailable" })).toBe("unavailable");
   });
 
+  it("recognizes a split that can no longer be copied", () => {
+    expect(errorKind({ message: "You cannot import this split" })).toBe("unavailable");
+  });
+
+  it("recognizes a routine that can no longer be copied", () => {
+    expect(errorKind({ message: "Source routine not found or unavailable" })).toBe("unavailable");
+  });
+
   it("reads the message of a real Error", () => {
     expect(errorKind(new Error("routine has no exercises"))).toBe("routineEmpty");
   });

@@ -45,7 +45,7 @@ El asesor (Dashboard → Advisors, o `get_advisors`) deja estos avisos a propós
 
 - **23 funciones `SECURITY DEFINER` ejecutables por usuarios con sesión.** Son la API de la app (ver la decisión 1): cada una valida con `auth.uid()` dentro y está cerrada para `anon` (lo vigila `anon_privileges`). Las auxiliares de permisos ya viven en `private`.
 - **`exercises` con RLS y sin políticas.** Es lo que se quiere: nadie la lee directo y el catálogo se sirve por RPC (`get_exercises`, `get_exercise`…).
-- **5 tablas con dos políticas de lectura** (una para quien es dueño y otra para quien tiene acceso: compartido o administración). Se podrían fundir en una con `or`, pero cada política dice una sola cosa. Con 4 usuarios el costo es cero; se reconsidera con miles de filas.
+- **3 tablas con dos políticas de lectura** (una para quien es dueño y otra para quien tiene acceso: compartido o administración). Se podrían fundir en una con `or`, pero cada política dice una sola cosa. Con 4 usuarios el costo es cero; se reconsidera con miles de filas.
 - **9 índices «sin uso».** Con tan pocos datos y consultas, «nunca usado» es lo normal. Borrarlos ahora es adivinar; se revisan con tráfico real.
 - **Protección contra contraseñas filtradas desactivada.** Supabase la ofrece solo en el plan Pro. Es un riesgo aceptado mientras la beta sea cerrada y el proyecto siga en el plan Free; se activa al pasar a Pro.
 

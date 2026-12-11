@@ -14,9 +14,11 @@ import Skeleton from "@/components/ui/Skeleton";
 import { Radius, RoutineColors, Spacing, type ThemeColors } from "@/constants/theme";
 import {
   useImportRoutine,
+  useOwnCopy,
   useSharedRoutine,
   useSharedRoutineExercises,
 } from "@/hooks/api/gymbros";
+import { importRoutineErrorKey } from "@/hooks/api/gymbros/errors";
 import { useActiveSplit } from "@/hooks/api/splits";
 import { useRoutineColor } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -52,6 +54,13 @@ const makeStyles = (c: ThemeColors) => ({
   saveButton: {
     marginTop: Spacing.two,
   },
+  owned: {
+    gap: Spacing.tight,
+    marginTop: Spacing.two,
+  },
+  centered: {
+    textAlign: "center" as const,
+  },
   skeletonCard: {
     height: 120,
     borderRadius: Radius.lg,
@@ -77,7 +86,11 @@ const SharedRoutineScreen = () => {
   const { activeSplit } = useActiveSplit();
 
   const color = useRoutineColor(routine?.color ?? RoutineColors.routineOne);
+  // A copy the user already keeps (from the database, so it is still known
+  // after leaving and coming back), or the one just saved here.
+  const ownCopy = useOwnCopy(routineId);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const copyId = savedId ?? ownCopy.data ?? null;
 
   const openCopy = (id: string) =>
     router.push({ pathname: "/routine/[id]", params: { id } });
@@ -92,8 +105,8 @@ const SharedRoutineScreen = () => {
             : t("sharedRoutine.saved")
         );
       },
-      onError: () =>
-        toast.show(t("sharedRoutine.saveError"), { tone: "error" }),
+      onError: (error) =>
+        toast.show(t(importRoutineErrorKey(error)), { tone: "error" }),
     });
 
   const renderBody = () => {
@@ -168,20 +181,32 @@ const SharedRoutineScreen = () => {
           )}
         />
 
-        {savedId ? (
-          <Button
-            label={t("sharedRoutine.open")}
-            variant="outline"
-            onPress={() => openCopy(savedId)}
-            style={styles.saveButton}
-          />
+        {copyId ? (
+          <View style={styles.owned}>
+            <ThemedText type="bodyStrong" style={styles.centered}>
+              {t("sharedRoutine.alreadyHave")}
+            </ThemedText>
+            <Button
+              label={t("sharedRoutine.open")}
+              color={color}
+              onPress={() => openCopy(copyId)}
+            />
+            <Button
+              label={t("sharedRoutine.saveAnother")}
+              variant="outline"
+              onPress={save}
+              loading={importRoutine.isPending}
+              disabled={!exercises || exercises.length === 0}
+            />
+          </View>
         ) : (
           <Button
             label={t("sharedRoutine.save")}
             color={color}
             onPress={save}
             loading={importRoutine.isPending}
-            disabled={!exercises || exercises.length === 0}
+            // Until it is known whether the user already has a copy.
+            disabled={!exercises || exercises.length === 0 || ownCopy.isLoading}
             style={styles.saveButton}
           />
         )}
