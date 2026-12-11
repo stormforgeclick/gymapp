@@ -291,7 +291,8 @@ const RoutineDetail = () => {
       });
 
   // Hidden right away; deleted on the server only once the toast goes away without
-  // "Undo": it times out, it is closed, or another toast replaces it.
+  // "Undo": its own time is over, or it is closed. Another toast never shortens it:
+  // the toast waits underneath and comes back with its "Undo".
   const handleDelete = (routineExerciseId: string) => () => {
     setPendingDelete(routineExerciseId, true);
     setEditing(routineExerciseId, false);

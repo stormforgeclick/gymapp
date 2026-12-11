@@ -202,16 +202,58 @@ describe("ToastProvider", () => {
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
-    it("is called once when another toast replaces it", async () => {
+    // Another toast never shortens an undo window: it is called at its own time only.
+    it("is not called when another toast is shown, only once its own time is over", async () => {
       const onDismiss = jest.fn();
       await setup();
       await showUndoable(onDismiss);
+      await passTime(1000);
 
       await act(() => toast.show("Rutina guardada"));
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      await passTime(3900);
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      await passTime(200);
       expect(onDismiss).toHaveBeenCalledTimes(1);
 
       await passTime(10000);
       expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("comes back with its action when the toast shown over it goes away first", async () => {
+      const onDismiss = jest.fn();
+      const onPress = jest.fn();
+      await setup();
+      await showUndoable(onDismiss, onPress);
+      await passTime(1000);
+      await act(() => toast.show("Rutina guardada"));
+      expect(screen.queryByText("Ejercicio eliminado")).toBeNull();
+
+      // The plain notice times out after three seconds, inside the undo window.
+      await passTime(3100);
+      expect(screen.queryByText("Rutina guardada")).toBeNull();
+      expect(screen.getByText("Ejercicio eliminado")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+      await passTime(10000);
+
+      expect(onPress).toHaveBeenCalledTimes(1);
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it("comes back when the toast shown over it is closed, and is not called by that close", async () => {
+      const onDismiss = jest.fn();
+      await setup();
+      await showUndoable(onDismiss);
+      await act(() => toast.show("Rutina guardada"));
+
+      await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+
+      expect(onDismiss).not.toHaveBeenCalled();
+      expect(screen.getByText("Ejercicio eliminado")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
     });
 
     it("is not called when the action runs, not even later", async () => {
@@ -228,16 +270,25 @@ describe("ToastProvider", () => {
       expect(onDismiss).not.toHaveBeenCalled();
     });
 
-    it("is not called for the toast that replaces it", async () => {
+    it("is called for each undoable toast at its own time, not when the next one shows", async () => {
       const first = jest.fn();
       const second = jest.fn();
       await setup();
       await showUndoable(first);
+      await passTime(1000);
       await showUndoable(second);
 
+      expect(first).not.toHaveBeenCalled();
+      expect(second).not.toHaveBeenCalled();
+      expect(screen.getAllByRole("button", { name: "Deshacer" })).toHaveLength(1);
+
+      await passTime(4100);
       expect(first).toHaveBeenCalledTimes(1);
       expect(second).not.toHaveBeenCalled();
-      expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
+
+      await passTime(1000);
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
     });
   });
 

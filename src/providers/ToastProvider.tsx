@@ -35,17 +35,38 @@ type ToastOptions = {
   tone?: ToastTone;
   action?: ToastAction;
   /**
-   * Called once when the toast goes away without its action having run: it timed out,
-   * its close button was pressed, or another toast replaced it. Not called when the
-   * action runs. It may run after the screen that showed the toast is gone.
+   * Called once when the toast goes away without its action having run: its own time
+   * is over, or its close button was pressed. Not called when the action runs. It may
+   * run after the screen that showed the toast is gone.
+   *
+   * A toast with both an action and `onDismiss` is an undo window (e.g. a delete that
+   * commits in `onDismiss`): another toast never shortens it. It is hidden while a
+   * newer toast shows, keeps its own timer, and comes back with its action if the
+   * newer one goes away first. Without an action, `onDismiss` is called when another
+   * toast replaces it.
    */
   onDismiss?: () => void;
 };
 
 type ToastContextValue = {
-  /** Only one toast is shown at a time: a new one replaces the previous one, and its action. */
+  /**
+   * Only one toast is shown at a time: a new one replaces the previous one, and its
+   * action, except an undo window (see `onDismiss`), which waits underneath it.
+   */
   show: (message: string, options?: ToastOptions) => void;
 };
+
+type ToastEntry = {
+  id: number;
+  text: string;
+  tone: ToastTone;
+  action?: ToastAction;
+  onDismiss?: () => void;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
+// An undo window: its delete waits for its own time, whatever other toasts do.
+const keepsItsWindow = (entry: ToastEntry) => !!entry.action && !!entry.onDismiss;
 
 const ToastContext = createContext<ToastContextValue | null>(null);
 
@@ -87,65 +108,79 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { bottom } = useSafeAreaInsets();
   const { t } = useT();
 
-  const [toast, setToast] = useState<{
-    id: number;
-    text: string;
-    tone: ToastTone;
-    action?: ToastAction;
-  } | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // The `onDismiss` of the toast on screen, until it goes away or its action runs.
-  const pendingDismiss = useRef<(() => void) | null>(null);
+  // Every toast still alive, newest last. Only the newest is on screen; the ones under
+  // it are undo windows waiting for their own time (see `keepsItsWindow`).
+  const entries = useRef<ToastEntry[]>([]);
+  const nextId = useRef(0);
+  const [toast, setToast] = useState<ToastEntry | null>(null);
 
-  const clearTimer = () => {
-    if (timer.current) clearTimeout(timer.current);
-  };
+  const showNewest = useCallback(
+    () => setToast(entries.current[entries.current.length - 1] ?? null),
+    []
+  );
 
-  // Taken before it is called, so it runs once even if it shows a toast of its own.
-  const takeDismiss = () => {
-    const onDismiss = pendingDismiss.current;
-    pendingDismiss.current = null;
-    return onDismiss;
-  };
+  // Taken out with its timer stopped before its callbacks run, so each runs once even
+  // if it shows a toast of its own.
+  const take = useCallback((id: number) => {
+    const entry = entries.current.find((e) => e.id === id);
+    if (!entry) return null;
+    if (entry.timer) clearTimeout(entry.timer);
+    entries.current = entries.current.filter((e) => e.id !== id);
+    return entry;
+  }, []);
+
+  // Its own time is over, on screen or not; an undo window under it comes back.
+  const expire = useCallback(
+    (id: number) => {
+      const entry = take(id);
+      showNewest();
+      entry?.onDismiss?.();
+    },
+    [take, showNewest]
+  );
 
   const show = useCallback<ToastContextValue["show"]>((text, options) => {
-    clearTimer();
-    const replaced = takeDismiss();
-    pendingDismiss.current = options?.onDismiss ?? null;
-    setToast({
-      id: Date.now(),
+    const top = entries.current[entries.current.length - 1];
+    const replaced = top && !keepsItsWindow(top) ? take(top.id) : null;
+    const entry: ToastEntry = {
+      id: ++nextId.current,
       text,
       tone: options?.tone ?? "success",
       action: options?.action,
-    });
-    // iOS ignores live regions; announce so screen readers hear it without moving focus.
-    AccessibilityInfo.announceForAccessibility(text);
-    timer.current = setTimeout(
-      () => {
-        setToast(null);
-        takeDismiss()?.();
-      },
+      onDismiss: options?.onDismiss,
+      timer: null,
+    };
+    entry.timer = setTimeout(
+      () => expire(entry.id),
       options?.action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS
     );
+    entries.current = [...entries.current, entry];
+    showNewest();
+    // iOS ignores live regions; announce so screen readers hear it without moving focus.
+    AccessibilityInfo.announceForAccessibility(text);
     // After the new toast is in place, so a toast shown from here replaces it as usual.
-    replaced?.();
-  }, []);
+    replaced?.onDismiss?.();
+  }, [take, showNewest, expire]);
 
-  const runAction = (action: ToastAction) => {
+  const runAction = (entry: ToastEntry) => {
     // Close first: the action may show a toast of its own, which must not be closed with this one.
-    clearTimer();
-    pendingDismiss.current = null;
-    setToast(null);
-    action.onPress();
+    if (!take(entry.id)) return;
+    showNewest();
+    entry.action?.onPress();
   };
 
-  const close = () => {
-    clearTimer();
-    setToast(null);
-    takeDismiss()?.();
+  const close = (entry: ToastEntry) => {
+    if (!take(entry.id)) return;
+    showNewest();
+    entry.onDismiss?.();
   };
 
-  useEffect(() => clearTimer, []);
+  useEffect(
+    () => () => {
+      entries.current.forEach((e) => e.timer && clearTimeout(e.timer));
+    },
+    []
+  );
 
   const value = useMemo(() => ({ show }), [show]);
 
@@ -174,7 +209,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           </ThemedText>
           {toast.action && (
             <Pressable
-              onPress={() => runAction(toast.action!)}
+              onPress={() => runAction(toast)}
               accessibilityRole="button"
               accessibilityLabel={toast.action.label}
               style={styles.action}
@@ -185,7 +220,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             </Pressable>
           )}
           <Pressable
-            onPress={close}
+            onPress={() => close(toast)}
             accessibilityRole="button"
             accessibilityLabel={t("common.closeToast")}
             hitSlop={Spacing.one}
