@@ -249,6 +249,7 @@ export const es = {
     saveSplit: "Guardar split",
     saveSplitA11y: "Guardar el split {name}",
     splitSaved: '"{split}" guardado en tus splits',
+    splitUnavailable: "Este split ya no está disponible",
   },
 
   splits: {
@@ -299,6 +300,7 @@ export const es = {
     saved: "Rutina guardada en tus rutinas",
     savedIn: "Rutina guardada en {split}",
     saveError: "No pudimos guardar la rutina",
+    noLongerAvailable: "Esta rutina ya no está disponible",
     open: "Abrir en mis rutinas",
     loadError: "No pudimos cargar la rutina",
     unavailable: "Esta rutina no está disponible",

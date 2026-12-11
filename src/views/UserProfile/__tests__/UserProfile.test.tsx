@@ -158,6 +158,28 @@ describe("UserProfile, saving a whole split", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Guardar el split PPL" }));
 
+    expect(screen.getByText("Este split ya no está disponible")).toBeTruthy();
+  });
+
+  it("keeps the generic message for any other failure", async () => {
+    importMutate.mockImplementation((_input, { onError }) =>
+      onError({ message: "permission denied" })
+    );
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar el split PPL" }));
+
     expect(screen.getByText("Algo salió mal. Inténtalo de nuevo.")).toBeTruthy();
+  });
+
+  it("waits for the user's splits before saving, so the name of the copy is free", async () => {
+    (useSplits as jest.Mock).mockReturnValue({ data: undefined, isLoading: true });
+    await setup();
+
+    const button = screen.getByRole("button", { name: "Guardar el split PPL" });
+    expect(button.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
+    await fireEvent.press(button);
+
+    expect(importMutate).not.toHaveBeenCalled();
   });
 });

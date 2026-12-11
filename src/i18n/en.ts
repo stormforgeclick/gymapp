@@ -244,6 +244,7 @@ export const en: Translations = {
     saveSplit: "Save split",
     saveSplitA11y: "Save the split {name}",
     splitSaved: '"{split}" saved to your splits',
+    splitUnavailable: "This split is no longer available",
   },
 
   splits: {
@@ -294,6 +295,7 @@ export const en: Translations = {
     saved: "Routine saved to your routines",
     savedIn: "Routine saved to {split}",
     saveError: "We couldn't save the routine",
+    noLongerAvailable: "This routine is no longer available",
     open: "Open in my routines",
     loadError: "We couldn't load the routine",
     unavailable: "This routine isn't available",

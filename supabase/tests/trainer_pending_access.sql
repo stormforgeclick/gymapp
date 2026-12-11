@@ -1,6 +1,9 @@
 -- A trainer assignment opens the trainer's split to the gymbro only once the
 -- gymbro accepts it: while it is pending they cannot see the split, its
--- routines, exercises or sets, nor import them. Needs _helpers.sql.
+-- routines or its exercises (in the shared preview), nor import them. The
+-- exercise and set rows themselves are never read directly by the gymbro, not
+-- even once accepted: only their owner reads those (shared_notes_direct_read).
+-- Needs _helpers.sql.
 --   trainer = a (private profile, private split), gymbro = d
 do $$
 declare
@@ -42,17 +45,21 @@ begin
       case v_status when 'pending' then '0' else '1' end);
     perform pg_temp.assert_eq(format('%s: exercise rows seen by the gymbro', v_status),
       pg_temp.scalar_as(d, format($q$select count(*) from public.routine_exercises where routine_id = %L$q$, v_routine)),
-      case v_status when 'pending' then '0' else '1' end);
+      '0');
     perform pg_temp.assert_eq(format('%s: set rows seen by the gymbro', v_status),
       pg_temp.scalar_as(d, format($q$select count(*) from public.routine_exercise_sets s
         join public.routine_exercises re on re.id = s.routine_exercise_id
          where re.routine_id = %L and s.position = 100$q$, v_routine)),
-      case v_status when 'pending' then '0' else '1' end);
+      '0');
     perform pg_temp.assert_eq(format('%s: shared routine preview', v_status),
       pg_temp.scalar_as(d, format($q$select count(*) from public.get_shared_routine(%L)$q$, v_routine)),
       case v_status when 'pending' then '0' else '1' end);
     perform pg_temp.assert_eq(format('%s: shared routine exercises', v_status),
       pg_temp.scalar_as(d, format($q$select count(*) from public.get_shared_routine_exercises(%L, 'en')$q$, v_routine)),
+      case v_status when 'pending' then '0' else '1' end);
+    perform pg_temp.assert_eq(format('%s: sets in the shared preview', v_status),
+      pg_temp.scalar_as(d, format($q$select count(*) from public.get_shared_routine_exercises(%L, 'en') e,
+        jsonb_array_elements(e.sets) s where (s->>'position')::int = 100$q$, v_routine)),
       case v_status when 'pending' then '0' else '1' end);
 
     if v_status = 'pending' then

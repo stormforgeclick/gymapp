@@ -5,6 +5,8 @@ const MARKERS: [text: string, kind: ErrorKind][] = [
   ["has no exercises", "routineEmpty"],
   ["already exists", "nameTaken"],
   ["unavailable", "unavailable"],
+  // import_split when the split is no longer shared with you.
+  ["cannot import", "unavailable"],
 ];
 
 /** Which known failure an error from the database is, or "unknown". */

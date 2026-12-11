@@ -40,14 +40,16 @@ begin
     perform pg_temp.scalar_as(a, format($q$select public.set_split_privacy(%L, %L)$q$, v_split, v_privacy));
     v_expected := case v_privacy when 'private' then 'a' when 'gymbros' then 'ab' else 'abc' end;
 
-    -- The split row, the routine row, its exercises and the profile listing all agree.
+    -- The split row, the routine row, its exercises (in the shared preview: only
+    -- the owner reads the rows directly, see shared_notes_direct_read) and the
+    -- profile listing all agree.
     foreach v_name in array array['split', 'routine', 'exercises', 'listing'] loop
       v_seen := '';
       foreach v_who in array array[a, b, c] loop
         if pg_temp.scalar_as(v_who, case v_name
           when 'split' then format($q$select count(*) from public.splits where id = %L$q$, v_split)
           when 'routine' then format($q$select count(*) from public.routines where id = %L$q$, v_routine)
-          when 'exercises' then format($q$select count(*) from public.routine_exercises where routine_id = %L$q$, v_routine)
+          when 'exercises' then format($q$select count(*) from public.get_shared_routine_exercises(%L, 'en')$q$, v_routine)
           else format($q$select count(*) from public.get_profile_routines(%L, 'en') where id = %L$q$, a, v_routine)
         end)::int > 0 then
           v_seen := v_seen || case v_who when a then 'a' when b then 'b' else 'c' end;

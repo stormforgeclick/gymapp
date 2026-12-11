@@ -26,7 +26,7 @@ Sharing stays inside the app (no links or QR yet). This fixes what copies leak a
 |---|---|---|---|
 | T1 | S1, S5 | worker | |
 | T2 | S2, S3, S4, S5 | worker (after T1) | see L5 |
-| T3 | S1 | worker | |
+| T3 | S1 | worker | see L7 |
 
 ## Log
 
@@ -55,3 +55,8 @@ Sharing stays inside the app (no links or QR yet). This fixes what copies leak a
   - T3 also covers two verify notes:
     - "You cannot import this split" shows the generic error;
     - the free split name is picked before my splits load.
+- **L7** (T3 evidence): migration `20261216100000_shared_rows_owner_only.sql` drops the two shared-viewer SELECT policies. Only owners read `routine_exercises` and `routine_exercise_sets` directly; non-owners go through the definer RPCs, which hide notes and RIR. Rollback `20261216_undo_shared_rows_owner_only.sql`.
+  - "Este split ya no está disponible" and "Esta rutina ya no está disponible" replace the generic errors.
+  - "Guardar split" waits for my splits to load.
+  - RED is recorded by the worker.
+  - Coverage run: 1039 of 1040 tests pass. The failing HistoryScreen test timed out under load; alone it passes 16/16. tsc, lint and test:db 30/30 clean.

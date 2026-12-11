@@ -18,6 +18,7 @@ import {
   useSharedRoutine,
   useSharedRoutineExercises,
 } from "@/hooks/api/gymbros";
+import { importRoutineErrorKey } from "@/hooks/api/gymbros/errors";
 import { useActiveSplit } from "@/hooks/api/splits";
 import { useRoutineColor } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -104,8 +105,8 @@ const SharedRoutineScreen = () => {
             : t("sharedRoutine.saved")
         );
       },
-      onError: () =>
-        toast.show(t("sharedRoutine.saveError"), { tone: "error" }),
+      onError: (error) =>
+        toast.show(t(importRoutineErrorKey(error)), { tone: "error" }),
     });
 
   const renderBody = () => {

@@ -21,7 +21,7 @@ import {
   useRespondToRequest,
   useSendGymbroRequest,
 } from "@/hooks/api/gymbros";
-import { gymbroErrorKey } from "@/hooks/api/gymbros/errors";
+import { gymbroErrorKey, importSplitErrorKey } from "@/hooks/api/gymbros/errors";
 import type { ProfileRoutine } from "@/hooks/api/gymbros/queries";
 import { useSplits } from "@/hooks/api/splits";
 import { useTheme } from "@/hooks/use-theme";
@@ -166,17 +166,22 @@ const UserProfileScreen = () => {
   const showError = (error: unknown) =>
     toast.show(t(gymbroErrorKey(error)), { tone: "error" });
 
+  // The copy's name is picked from the user's splits, so saving waits for them.
+  const splitsLoaded = !!mySplits.data;
+
   const saveSplit = (splitId: string, splitName: string) => {
+    if (!mySplits.data) return;
     const name = freeSplitName(
       splitName,
-      (mySplits.data ?? []).map((split) => split.name),
+      mySplits.data.map((split) => split.name),
       t
     );
     importSplit.mutate(
       { splitId, name },
       {
         onSuccess: () => toast.show(t("gymbros.splitSaved", { split: name })),
-        onError: showError,
+        onError: (error) =>
+          toast.show(t(importSplitErrorKey(error)), { tone: "error" }),
       }
     );
   };
@@ -410,7 +415,7 @@ const UserProfileScreen = () => {
                           importSplit.isPending &&
                           importSplit.variables?.splitId === split.id
                         }
-                        disabled={importSplit.isPending}
+                        disabled={importSplit.isPending || !splitsLoaded}
                       />
                     </View>
                     {split.routines.map((routine) => (

@@ -6,3 +6,15 @@ export const gymbroErrorKey = (error: unknown): TranslationKey =>
   errorKind(error) === "unavailable"
     ? "gymbros.errorUnavailable"
     : "gymbros.errorGeneric";
+
+/** The message to show when copying someone's whole split fails. */
+export const importSplitErrorKey = (error: unknown): TranslationKey =>
+  errorKind(error) === "unavailable"
+    ? "gymbros.splitUnavailable"
+    : "gymbros.errorGeneric";
+
+/** The message to show when copying a shared routine fails. */
+export const importRoutineErrorKey = (error: unknown): TranslationKey =>
+  errorKind(error) === "unavailable"
+    ? "sharedRoutine.noLongerAvailable"
+    : "sharedRoutine.saveError";

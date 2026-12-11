@@ -126,6 +126,28 @@ describe("SharedRoutine, saving a copy", () => {
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/routine/[id]", params: { id: "copy-2" } });
   });
 
+  it("explains when the routine can no longer be copied", async () => {
+    importMutate.mockImplementation((_id, { onError }) =>
+      onError({ message: "Source routine not found or unavailable" })
+    );
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar en mis rutinas" }));
+
+    expect(screen.getByText("Esta rutina ya no está disponible")).toBeTruthy();
+  });
+
+  it("keeps the save error for any other failure", async () => {
+    importMutate.mockImplementation((_id, { onError }) =>
+      onError({ message: "Target split not found or not owned by current user" })
+    );
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Guardar en mis rutinas" }));
+
+    expect(screen.getByText("No pudimos guardar la rutina")).toBeTruthy();
+  });
+
   it("waits to know about a copy before offering to save", async () => {
     (useOwnCopy as jest.Mock).mockReturnValue({ data: undefined, isLoading: true });
     await setup();
