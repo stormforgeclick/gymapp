@@ -12,10 +12,13 @@ import {
   getGymbroRequests,
   getGymbros,
   getProfile,
+  getOwnCopy,
   getProfileRoutines,
+  getRoutineAuthor,
   getSharedRoutine,
   getSharedRoutineExercises,
   importRoutine,
+  importSplit,
   removeGymbro,
   respondToRequest,
   searchProfiles,
@@ -93,6 +96,43 @@ export const useImportRoutine = () => {
       Promise.all([
         qc.invalidateQueries({ queryKey: ["routines"] }),
         qc.invalidateQueries({ queryKey: ["splits"] }),
+      ]),
+  });
+};
+
+/**
+ * The user's copy of a shared routine, if they already saved one. Under
+ * `routines`, so saving, deleting or archiving a routine refreshes it.
+ */
+export const useOwnCopy = (routineId: string) => {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+
+  return useQuery({
+    queryKey: ["routines", "own-copy", routineId],
+    queryFn: () => getOwnCopy(routineId, userId!),
+    enabled: !!routineId && !!userId,
+  });
+};
+
+/** Who made the routine this copy comes from, while it is still visible. */
+export const useRoutineAuthor = (routineId: string) =>
+  useQuery({
+    queryKey: [...GYMBROS_KEY, "routine-author", routineId],
+    queryFn: () => getRoutineAuthor(routineId),
+    enabled: !!routineId,
+  });
+
+/** Saving someone's split adds a split, with its routines, to the user's own. */
+export const useImportSplit = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { splitId: string; name: string }) =>
+      importSplit(input.splitId, input.name),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["splits"] }),
+        qc.invalidateQueries({ queryKey: ["routines"] }),
       ]),
   });
 };

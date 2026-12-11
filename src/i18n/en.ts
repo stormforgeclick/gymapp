@@ -120,6 +120,7 @@ export const en: Translations = {
 
   routineDetails: {
     editRoutine: "Edit routine",
+    basedOn: "Based on {name}'s routine",
     addExercise: "Add exercise",
     empty: "You haven't added any exercises yet",
     emptyHint: "Add exercises to build this routine",
@@ -240,6 +241,9 @@ export const en: Translations = {
     sharedRoutines: "Shared routines",
     noSharedRoutines: "They haven't shared any routines with you yet",
     routinesError: "We couldn't load their routines",
+    saveSplit: "Save split",
+    saveSplitA11y: "Save the split {name}",
+    splitSaved: '"{split}" saved to your splits',
   },
 
   splits: {
@@ -294,6 +298,8 @@ export const en: Translations = {
     loadError: "We couldn't load the routine",
     unavailable: "This routine isn't available",
     noExercises: "This routine has no exercises",
+    alreadyHave: "You already have it",
+    saveAnother: "Save another copy",
   },
 
   profile: {

@@ -15,12 +15,15 @@ import { IconSize, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import {
   useCancelRequest,
   useGymbroProfile,
+  useImportSplit,
   useProfileRoutines,
   useRemoveGymbro,
   useRespondToRequest,
   useSendGymbroRequest,
 } from "@/hooks/api/gymbros";
 import { gymbroErrorKey } from "@/hooks/api/gymbros/errors";
+import type { ProfileRoutine } from "@/hooks/api/gymbros/queries";
+import { useSplits } from "@/hooks/api/splits";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
@@ -31,6 +34,40 @@ import RoutineComponent from "@/views/Routines/Components/Routine";
 import RoutineSkeleton from "@/views/Routines/Components/RoutineSkeleton";
 
 const AVATAR_SIZE = 96;
+
+/** Routines come ordered by split; this keeps that order, one group per split. */
+const groupBySplit = (routines: ProfileRoutine[]) =>
+  routines.reduce<{ id: string; name: string; routines: ProfileRoutine[] }[]>(
+    (groups, routine) => {
+      const last = groups[groups.length - 1];
+      if (last?.id === routine.split_id) last.routines.push(routine);
+      else
+        groups.push({ id: routine.split_id, name: routine.split_name, routines: [routine] });
+      return groups;
+    },
+    []
+  );
+
+const sameName = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * The name for a copy of someone's split: its own, unless the user already has
+ * a split called that (the database refuses two with the same name), then
+ * "{name} (copia)", then "{name} (copia) 2", 3...
+ */
+const freeSplitName = (
+  name: string,
+  taken: string[],
+  t: ReturnType<typeof useT>["t"]
+) => {
+  const isFree = (candidate: string) => !taken.some((other) => sameName(other, candidate));
+  if (isFree(name)) return name;
+  const copy = t("splits.copyName", { name });
+  let candidate = copy;
+  for (let n = 2; !isFree(candidate); n++) candidate = `${copy} ${n}`;
+  return candidate;
+};
 
 const makeStyles = (c: ThemeColors) => ({
   content: {
@@ -54,6 +91,14 @@ const makeStyles = (c: ThemeColors) => ({
   },
   routines: {
     gap: Spacing.tight,
+  },
+  splitHeader: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: Spacing.two,
+  },
+  splitName: {
+    flex: 1,
   },
   answerRow: {
     flexDirection: "row" as const,
@@ -108,8 +153,8 @@ const UserProfileScreen = () => {
   const { data: profile, isLoading, isError, refetch } = useGymbroProfile(userId);
   const canSeeRoutines = !!profile?.can_view_full && !profile.is_self;
   const routines = useProfileRoutines(userId, language, canSeeRoutines);
-  const severalSplits =
-    new Set(routines.data?.map((routine) => routine.split_id)).size > 1;
+  const mySplits = useSplits();
+  const importSplit = useImportSplit();
   const send = useSendGymbroRequest();
   const respond = useRespondToRequest();
   const cancel = useCancelRequest();
@@ -120,6 +165,21 @@ const UserProfileScreen = () => {
 
   const showError = (error: unknown) =>
     toast.show(t(gymbroErrorKey(error)), { tone: "error" });
+
+  const saveSplit = (splitId: string, splitName: string) => {
+    const name = freeSplitName(
+      splitName,
+      (mySplits.data ?? []).map((split) => split.name),
+      t
+    );
+    importSplit.mutate(
+      { splitId, name },
+      {
+        onSuccess: () => toast.show(t("gymbros.splitSaved", { split: name })),
+        onError: showError,
+      }
+    );
+  };
 
   const renderBody = () => {
     if (isLoading) {
@@ -325,28 +385,46 @@ const UserProfileScreen = () => {
               </ThemedText>
             ) : routines.data && routines.data.length > 0 ? (
               <View style={styles.routines}>
-                {routines.data.map((routine, index) => (
-                  <Fragment key={routine.id}>
-                    {/* Routines come ordered by split, so a header marks each new one. */}
-                    {severalSplits &&
-                      routine.split_id !== routines.data[index - 1]?.split_id && (
-                        <ThemedText
-                          type="overline"
-                          tone="tertiary"
-                          accessibilityRole="header"
-                        >
-                          {routine.split_name}
-                        </ThemedText>
-                      )}
-                    <RoutineComponent
-                      {...routine}
-                      action={() =>
-                        router.push({
-                          pathname: "/shared-routine/[id]",
-                          params: { id: routine.id },
-                        })
-                      }
-                    />
+                {groupBySplit(routines.data).map((split) => (
+                  <Fragment key={split.id}>
+                    {/* Each split has a header with a button to save it whole. */}
+                    <View style={styles.splitHeader}>
+                      <ThemedText
+                        type="overline"
+                        tone="tertiary"
+                        accessibilityRole="header"
+                        numberOfLines={1}
+                        style={styles.splitName}
+                      >
+                        {split.name}
+                      </ThemedText>
+                      <Button
+                        label={t("gymbros.saveSplit")}
+                        accessibilityLabel={t("gymbros.saveSplitA11y", { name: split.name })}
+                        variant="outline"
+                        size="sm"
+                        leftIcon="content-copy"
+                        fullWidth={false}
+                        onPress={() => saveSplit(split.id, split.name)}
+                        loading={
+                          importSplit.isPending &&
+                          importSplit.variables?.splitId === split.id
+                        }
+                        disabled={importSplit.isPending}
+                      />
+                    </View>
+                    {split.routines.map((routine) => (
+                      <RoutineComponent
+                        key={routine.id}
+                        {...routine}
+                        action={() =>
+                          router.push({
+                            pathname: "/shared-routine/[id]",
+                            params: { id: routine.id },
+                          })
+                        }
+                      />
+                    ))}
                   </Fragment>
                 ))}
               </View>

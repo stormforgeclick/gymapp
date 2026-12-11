@@ -25,7 +25,8 @@ Sharing stays inside the app (no links or QR yet). This fixes what copies leak a
 | ID | Specs | Route | Commit |
 |---|---|---|---|
 | T1 | S1, S5 | worker | |
-| T2 | S2, S3, S4, S5 | worker (after T1) | |
+| T2 | S2, S3, S4, S5 | worker (after T1) | see L5 |
+| T3 | S1 | worker | |
 
 ## Log
 
@@ -45,3 +46,12 @@ Sharing stays inside the app (no links or QR yet). This fixes what copies leak a
   - Rollback `20261214_undo_share_copy_privacy.sql` is byte-identical to the live definitions.
   - RED 0/3, then GREEN; test:db 28/28; tsc clean.
   - Side effect: `accept_trainer_assignment` uses `clone_split_for_user`, so an accepted trainer split also arrives without the trainer's notes and RIR. No screen uses trainer assignments yet; this is a follow-up for the user to decide.
+- **L5** (T2 evidence):
+  - Migration `20261215100000_routine_source_author.sql` adds `get_routine_source_author`; rollback `20261215_undo_routine_source_author.sql`.
+  - Screens: the author line in RoutineDetails, "Ya la tienes" in SharedRoutine (`useOwnCopy`), "Guardar split" in UserProfile (free name).
+  - Coverage run: 84 suites / 1030 tests; tsc and lint clean; test:db 29/29; fingerprint unchanged.
+  - Independent verify: S1–S5 met; `getOwnCopy` was run against the local REST.
+- **L6** (verify finding, present at base): the RLS SELECT policies "Users view exercises of shared routines" and "Users view sets of shared routines" let any viewer read `routine_exercises.notes` and `routine_exercise_sets.rir` directly. This defeats S1, so it becomes T3.
+  - T3 also covers two verify notes:
+    - "You cannot import this split" shows the generic error;
+    - the free split name is picked before my splits load.

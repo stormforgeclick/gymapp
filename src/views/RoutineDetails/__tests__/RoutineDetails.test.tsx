@@ -9,6 +9,7 @@ import {
   useSwapRoutineExercise,
 } from "@/hooks/api/routineExercises";
 import { deleteRoutineExercise } from "@/hooks/api/routineExercises/queries";
+import { useRoutineAuthor } from "@/hooks/api/gymbros";
 import { useRoutines } from "@/hooks/api/routines";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
 import { ToastProvider } from "@/providers/ToastProvider";
@@ -30,8 +31,9 @@ jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
 
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: jest.fn() }),
+  useRouter: () => ({ back: jest.fn(), push: mockPush }),
   useLocalSearchParams: () => ({ id: "r1" }),
 }));
 
@@ -45,6 +47,7 @@ jest.mock("@/hooks/api/routineExercises/queries", () => ({
   deleteRoutineExercise: jest.fn(),
 }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
+jest.mock("@/hooks/api/gymbros", () => ({ useRoutineAuthor: jest.fn() }));
 jest.mock("@/hooks/useStartRoutineWorkout", () => ({ useStartRoutineWorkout: jest.fn() }));
 
 // The sortable list needs a native runtime. This one lays out every card in order and
@@ -100,6 +103,8 @@ const mutation = (extra: object = {}) => ({ isPending: false, mutate: jest.fn(),
 beforeEach(() => {
   jest.useFakeTimers();
   mockDelete.mockReset().mockResolvedValue("a");
+  mockPush.mockReset();
+  (useRoutineAuthor as jest.Mock).mockReturnValue({ data: null });
   reorder.mockReset();
   queryClient = new QueryClient();
   jest.spyOn(queryClient, "invalidateQueries").mockResolvedValue();
@@ -280,5 +285,36 @@ describe("RoutineDetail, deleting an exercise", () => {
 
     expect(mockDelete.mock.calls).toEqual([["c"]]);
     expect(screen.getByRole("button", { name: "Press banca, ejercicio 2 de 2" })).toBeTruthy();
+  });
+});
+
+describe("RoutineDetail, a copy of someone else's routine", () => {
+  const juan = {
+    id: "u-juan",
+    user_name: "juan",
+    first_name: "Juan",
+    last_name: "Pérez",
+    avatar_url: null,
+  };
+
+  it("names the author and opens their profile", async () => {
+    (useRoutineAuthor as jest.Mock).mockReturnValue({ data: juan });
+    await setup();
+
+    expect(useRoutineAuthor).toHaveBeenCalledWith("r1");
+    await fireEvent.press(
+      screen.getByRole("button", { name: "Basada en la rutina de @juan" })
+    );
+
+    expect(mockPush).toHaveBeenCalledWith({
+      pathname: "/user/[id]",
+      params: { id: "u-juan" },
+    });
+  });
+
+  it("shows nothing when there is no author to show", async () => {
+    await setup();
+
+    expect(screen.queryByText(/Basada en la rutina de/)).toBeNull();
   });
 });
