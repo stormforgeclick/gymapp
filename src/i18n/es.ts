@@ -68,6 +68,7 @@ export const es = {
     },
     reset: {
       title: "NUEVA CONTRASEÑA",
+      forAccount: "Nueva contraseña para {email}",
       subtitle: "Elige la contraseña con la que vas a entrar desde ahora.",
       password: "Nueva contraseña",
       confirm: "Confirmar contraseña",

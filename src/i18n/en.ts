@@ -65,6 +65,7 @@ export const en: Translations = {
     },
     reset: {
       title: "NEW PASSWORD",
+      forAccount: "New password for {email}",
       subtitle: "Choose the password you'll log in with from now on.",
       password: "New password",
       confirm: "Confirm password",

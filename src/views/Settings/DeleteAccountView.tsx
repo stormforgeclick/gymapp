@@ -30,7 +30,8 @@ export function DeleteAccountView() {
   const { mutate: deleteAccount, isPending } = useDeleteAccount();
 
   const email = session?.user.email;
-  const confirmed = !!email && typed === email;
+  // Typing the email is the confirmation; its case and spaces around it don't matter.
+  const confirmed = !!email && typed.trim().toLowerCase() === email.trim().toLowerCase();
 
   function handleDelete() {
     if (!confirmed || !session) return;

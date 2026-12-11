@@ -90,17 +90,32 @@ describe("delete account", () => {
     expect(screen.getByText(/Las copias que otros hicieron de tus rutinas se quedan/)).toBeTruthy();
   });
 
-  it("is enabled only once the email is typed exactly", async () => {
+  it("is enabled only once the email is typed, whatever its case and spaces around it", async () => {
     await wrap(<DeleteAccountView />);
     const field = screen.getByTestId("delete-account-email");
 
     expect(submit()).toBeDisabled();
-    for (const almost of ["ana@example.co", "ANA@example.com", " ana@example.com", "ana@example.com "]) {
-      await fireEvent.changeText(field, almost);
+    for (const other of ["ana@example.co", "ana@example.com.ar", "ana @example.com", ""]) {
+      await fireEvent.changeText(field, other);
       expect(submit()).toBeDisabled();
     }
-    await fireEvent.changeText(field, "ana@example.com");
-    expect(submit()).not.toBeDisabled();
+    for (const same of ["ana@example.com", " ANA@Example.com "]) {
+      await fireEvent.changeText(field, same);
+      expect(submit()).not.toBeDisabled();
+    }
+  });
+
+  // The account is already gone: failing to forget the session must not say otherwise.
+  it("goes to log in even when signing out on the phone fails after deleting", async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    auth.signOut.mockResolvedValue({ error: new Error("storage failed") });
+    await wrap(<DeleteAccountView />);
+
+    await fireEvent.changeText(screen.getByTestId("delete-account-email"), "ana@example.com");
+    await fireEvent.press(submit());
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
+    expect(mockToast).not.toHaveBeenCalled();
   });
 
   it("deletes the account, signs out on this phone and goes to log in", async () => {

@@ -71,7 +71,9 @@ export async function deleteAccount(userId: string) {
   await removeAvatarFile(userId).catch(() => {});
   const { error } = await supabase.rpc("delete_my_account");
   if (error) throw error;
-  await signOutByChoice({ scope: "local" });
+  // The account is gone whatever happens here: a failure to forget the session
+  // on the phone is not a failure to delete it.
+  await signOutByChoice({ scope: "local" }).catch(() => {});
 }
 
 export type ChangePasswordInput = {
@@ -149,17 +151,10 @@ function linkParams(url: string): Record<string, string> {
   return params;
 }
 
-// The user an access token belongs to, read from its payload (not verified: the
-// server checks the token when the session is set).
-function tokenUser(accessToken: string): string | null {
-  try {
-    const payload = accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const padded = payload.padEnd(Math.ceil(payload.length / 4) * 4, "=");
-    return JSON.parse(atob(padded)).sub ?? null;
-  } catch {
-    return null;
-  }
-}
+const errorCode = (error: unknown) => (error as { code?: string } | null)?.code;
+
+/** The account a reset link signs in to, to show it before choosing the password. */
+export type RecoveryAccount = { email: string | null };
 
 /**
  * Signs in with the link of the reset email, so the new password can be set.
@@ -168,28 +163,41 @@ function tokenUser(accessToken: string): string | null {
  * so the link carries the tokens in its fragment
  * (#access_token=...&refresh_token=...&type=recovery). A link of the PKCE flow
  * brings a `code` to exchange instead, and an expired or used one an `error`.
- * Another account signed in on the phone is signed out first, so its cache goes.
+ *
+ * Anyone can make a link that opens this screen, so nothing changes until the
+ * server accepts it: the tokens are checked with `getUser` (the exchange checks
+ * a code). A link that is not valid throws `InvalidRecoveryLinkError` and leaves
+ * the session as it was. Only a valid link of another account ends the one on
+ * the phone, and only here (`scope: "local"`) and as a session that ends by
+ * itself: `AuthProvider` forgets its data but keeps its workout changes not yet
+ * sent. Returns the account, so the screen can say whose password it sets.
  */
-export async function startRecoverySession(url: string) {
+export async function startRecoverySession(url: string): Promise<RecoveryAccount> {
   const params = linkParams(url);
   if (params.error || params.error_code) throw new InvalidRecoveryLinkError(params.error_code);
 
   if (params.code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(params.code);
-    if (error) throw new InvalidRecoveryLinkError((error as { code?: string }).code);
-    return;
+    const { data, error } = await supabase.auth.exchangeCodeForSession(params.code);
+    if (error || !data.user) throw new InvalidRecoveryLinkError(errorCode(error));
+    return { email: data.user.email ?? null };
   }
 
   const { access_token, refresh_token } = params;
   if (!access_token || !refresh_token) throw new InvalidRecoveryLinkError();
 
+  const { data: linked, error: linkError } = await supabase.auth.getUser(access_token);
+  if (linkError || !linked.user) throw new InvalidRecoveryLinkError(errorCode(linkError));
+
   const { data } = await supabase.auth.getSession();
-  if (data.session && data.session.user.id !== tokenUser(access_token)) {
-    await signOutByChoice();
+  if (data.session && data.session.user.id !== linked.user.id) {
+    // Not `signOutByChoice`: that would also drop the changes not yet sent.
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) throw error;
   }
 
   const { error } = await supabase.auth.setSession({ access_token, refresh_token });
-  if (error) throw new InvalidRecoveryLinkError((error as { code?: string }).code);
+  if (error) throw new InvalidRecoveryLinkError(errorCode(error));
+  return { email: linked.user.email ?? null };
 }
 
 export async function getSession() {

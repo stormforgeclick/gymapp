@@ -25,12 +25,25 @@ These are the findings of the web UI review (2026-12-11). The user's instruction
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S2, S3 (in-app links), S4 | worker A | |
-| T2 | S3 (pages and their publishing) | worker B | |
-| T3 | S5, S6, S7, S8 | worker C | |
+| T1 | S1, S2, S3 (in-app links), S4 | worker A | baca64e + fix |
+| T2 | S3 (pages and their publishing) | worker B | fead9b8 + fix |
+| T3 | S5, S6, S7, S8 | worker C | bc01795 |
 
 ## Log
 
 - **L1** (user): "Ok, haz los puntos en 1 solo pr, algo que he estado pensando es en meter algun modo de saber si una parte del cuerpo esta sobreentrenado o sobrecargado cuando termines con los puntos encontrados empezamos a planear este feature"
 - **L2** (user answers): "Borrado inmediato y total (Recomendado)"; "Cambiarla y recuperarla por correo (Recomendado)"; "No, redáctalos y publícalos en GitHub Pages".
 - **L3** (next): after this PR, plan an overtraining or overload feature per body part.
+- **L4** (evidence):
+  - Migration `20261218100000_delete_my_account.sql`; rollback `20261218_undo_delete_my_account.sql`.
+  - Independent verify:
+    - S1 met: only the caller is deleted, one transaction, others' copies stay with a null source.
+    - S2 blocker: a crafted reset link signed the user out globally and wiped unsynced workouts before the token was checked.
+    - S3: the privacy text missed trainer data and socials.
+  - Fixed:
+    - the link is validated with the server (`getUser`/PKCE exchange) before anything changes;
+    - a different account is signed out locally, keeping pending changes;
+    - the reset screen shows "Nueva contraseña para {email}";
+    - the privacy pages were updated.
+  - Coverage run: 93 suites / 1133 tests; tsc, lint and test:db 33/33 clean; fingerprint unchanged.
+  - Production needs these redirect URLs: `gymbroapp://reset-password`, `gymbroapp-preview://reset-password`.

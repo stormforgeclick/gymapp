@@ -107,5 +107,26 @@ begin
   perform pg_temp.assert_eq('b''s own routine', (select count(*) from public.routines where id = v_b_routine)::text, '1');
   perform pg_temp.assert_eq('b''s workout', (select count(*) from public.workouts where id = v_b_workout)::text, '1');
 
+  -- The function leaves storage refusing direct deletes again.
+  perform pg_temp.assert_eq('the storage toggle is off after the call',
+    current_setting('storage.allow_delete_query', true), 'false');
+
+  -- Signed in as authenticated but with no user (no sub): refused.
+  begin
+    perform set_config('request.jwt.claims', json_build_object('role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claim.sub', '', true);
+    perform set_config('role', 'authenticated', true);
+    perform public.delete_my_account();
+    reset role;
+    raise exception 'ASSERT FAILED: delete_my_account without a user did not fail';
+  exception when others then
+    reset role;
+    if sqlerrm !~* 'not authenticated' then
+      raise exception 'ASSERT FAILED: delete_my_account without a user raised [%], expected /not authenticated/', sqlerrm;
+    end if;
+  end;
+  perform pg_temp.assert_eq('b is still there after the call without a user',
+    (select count(*) from auth.users where id = b)::text, '1');
+
   raise exception 'ROLLBACK_TEST: delete_my_account ok';
 end $$;

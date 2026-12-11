@@ -36,9 +36,13 @@ export function ResetPasswordView() {
   // (useURL would miss a link that arrived before this screen mounted).
   const url = Linking.useLinkingURL();
   // What the latest link gave; a new link is "checking" until its own answer arrives.
-  const [result, setResult] = useState<{ url: string; state: Exclude<LinkState, "checking"> } | null>(
-    null
-  );
+  // `email` is the account the link signed in to, as the server told: a link of
+  // someone else's account must be noticed before choosing a password for it.
+  const [result, setResult] = useState<{
+    url: string;
+    state: Exclude<LinkState, "checking">;
+    email?: string | null;
+  } | null>(null);
   const linkState: LinkState = result && result.url === url ? result.state : "checking";
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -49,7 +53,7 @@ export function ResetPasswordView() {
     if (!url) return;
     let current = true;
     startRecoverySession(url).then(
-      () => current && setResult({ url, state: "ready" }),
+      (account) => current && setResult({ url, state: "ready", email: account.email }),
       () => current && setResult({ url, state: "invalid" })
     );
     return () => {
@@ -101,6 +105,11 @@ export function ResetPasswordView() {
 
           {linkState === "ready" && (
             <>
+              {result?.email && (
+                <ThemedText accessibilityRole="header">
+                  {t("auth.reset.forAccount", { email: result.email })}
+                </ThemedText>
+              )}
               <ThemedText tone="secondary">{t("auth.reset.subtitle")}</ThemedText>
               <View style={styles.form}>
                 <TextField
