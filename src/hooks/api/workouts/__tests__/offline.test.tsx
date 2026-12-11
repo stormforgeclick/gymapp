@@ -14,6 +14,7 @@ import {
   useDiscardWorkout,
   useFinishWorkout,
   useUpdateWorkoutSet,
+  useWorkoutExercises,
   useWorkoutSync,
 } from "..";
 import { registerWorkoutOffline, STUCK_AFTER_FAILURES } from "../offline";
@@ -46,6 +47,12 @@ let deleteFindsRow: boolean;
 
 const answer = <T,>(value: T) => gate.then(() => value);
 
+/** A row as the database keeps it: a weight is `numeric(8,2)`, so it is rounded to hundredths. */
+const stored = <T extends object>(row: T): T => {
+  const { weight } = row as { weight?: unknown };
+  return typeof weight === "number" ? { ...row, weight: Math.round(weight * 100) / 100 } : row;
+};
+
 const hold = () => {
   let release!: () => void;
   gate = new Promise<void>((resolve) => (release = resolve));
@@ -59,7 +66,7 @@ const stubDatabase = () => {
       const error = insertErrors.shift();
       return {
         select: () => ({
-          single: () => answer(error ? { data: null, error } : { data: payload, error: null }),
+          single: () => answer(error ? { data: null, error } : { data: stored(payload), error: null }),
         }),
       };
     },
@@ -67,9 +74,10 @@ const stubDatabase = () => {
       eq: (_column: string, id: string) => {
         calls.push(["update", table, id, patch]);
         const error = updateErrors.shift();
-        // Awaited as is, or reading back the rows it changed (none: the set was not changed).
+        // Awaited as is, or reading back the row it changed, as the database saved it.
         return Object.assign(answer({ error: error ?? null }), {
-          select: () => answer(error ? { data: null, error } : { data: [{ id }], error: null }),
+          select: () =>
+            answer(error ? { data: null, error } : { data: [stored({ id, ...patch })], error: null }),
         });
       },
     }),
@@ -396,6 +404,126 @@ describe("a workout without connection", () => {
     });
   });
 
+  // The table is on screen (its query is mounted), so an invalidation reads the workout again.
+  describe("reading the workout again", () => {
+    let reads: number;
+    const finished = { code: "P0001", message: "Finished workout sets cannot be modified" };
+
+    const setupOnScreen = async () => {
+      const hooks = await setup();
+      await renderHook(() => useWorkoutExercises("w1", "es"), { wrapper });
+      // The first read, as the screen opens.
+      await waitFor(() => expect(reads).toBe(1));
+      return hooks;
+    };
+
+    beforeEach(() => {
+      reads = 0;
+      rpc.mockImplementation((name: string, args: { p_id?: string }) => {
+        if (name === "get_workout_exercises") {
+          reads += 1;
+          return answer({ data: [exercise()], error: null });
+        }
+        calls.push(["rpc", name, args]);
+        return answer({ data: args.p_id ?? null, error: null });
+      });
+      client.clear();
+      // Reconnecting reads it again on its own; only the reads after the changes count here.
+      client = new QueryClient({
+        defaultOptions: { queries: { retry: false, refetchOnReconnect: false } },
+      });
+      client.setQueryData(keyEs, [exercise()]);
+    });
+
+    // `numeric(8,2)`: the database keeps 82.56, and the table must show it without reading it all again.
+    it("shows the value the database saved for an edit saved at once, without reading the workout", async () => {
+      const { result } = await setupOnScreen();
+
+      await act(() => result.current.update.mutateAsync({ setId: "s1", patch: { weight: 82.555 } }));
+      await act(async () => {});
+
+      expect(sets()[0].weight).toBe(82.56);
+      expect(reads).toBe(1);
+    });
+
+    it("shows the values the database saved for a new set saved at once, without reading the workout", async () => {
+      randomUUID.mockReturnValue("new-set");
+      const { result } = await setupOnScreen();
+
+      await act(() =>
+        result.current.add.mutateAsync({ workoutExerciseId: "we-1", position: 3, weight: 82.555, reps: 8 })
+      );
+      await act(async () => {});
+
+      expect(sets()[2]).toMatchObject({ id: "new-set", weight: 82.56, reps: 8 });
+      expect(reads).toBe(1);
+    });
+
+    // Later changes win: the first save's answer must not undo what was typed after it.
+    it("keeps a later edit of the same field when the first edit's saved value comes back", async () => {
+      const { result } = await setupOnScreen();
+      const releaseFirst = hold();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { weight: 82.555 } }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { weight: 90 } }));
+      const releaseSecond = hold();
+
+      await act(async () => releaseFirst());
+
+      // The first is saved; the second is on its way, not yet answered.
+      await waitFor(() => expect(calls).toHaveLength(2));
+      expect(sets()[0].weight).toBe(90);
+      await act(async () => releaseSecond());
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+    });
+
+    it("does not read the workout again after a change saved at once while online", async () => {
+      const { result } = await setupOnScreen();
+
+      await act(() => result.current.update.mutateAsync({ setId: "s1", patch: { reps: 9 } }));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await act(async () => {});
+
+      expect(calls).toEqual([["update", "workout_sets", "s1", { reps: 9 }]]);
+      expect(reads).toBe(1);
+    });
+
+    it("reads the workout once after a change queued offline is saved", async () => {
+      const { result } = await setupOnScreen();
+      await goOffline();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+      await act(async () => result.current.update.mutate({ setId: "s2", patch: { reps: 8 } }));
+
+      await goOnline();
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await waitFor(() => expect(reads).toBe(2));
+      await act(async () => {});
+      expect(reads).toBe(2);
+    });
+
+    it("reads the workout once after a change that was tried again is saved", async () => {
+      updateErrors = [{ code: "", message: "TypeError: Network request failed" }];
+      const { result } = await setupOnScreen();
+
+      await act(() => result.current.update.mutateAsync({ setId: "s1", patch: { reps: 9 } }));
+
+      expect(calls).toHaveLength(2);
+      await waitFor(() => expect(reads).toBe(2));
+    });
+
+    // After a refusal only the database can be trusted.
+    it("still reads the workout again after a change made online is refused", async () => {
+      updateErrors = [finished];
+      const { result } = await setupOnScreen();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+      await waitFor(() => expect(reads).toBe(2));
+    });
+  });
+
   describe("refused changes", () => {
     const finished = { code: "P0001", message: "Finished workout sets cannot be modified" };
     const table = (key = keyEs) => sets(key).map((set) => [set.id, set.weight, set.reps]);
@@ -436,6 +564,25 @@ describe("a workout without connection", () => {
       await waitFor(() => expect(result.current.sync.pending).toBe(0));
       expect(table()).toEqual([
         ["s1", 40, 10],
+        ["s2", 40, 10],
+      ]);
+    });
+
+    // What the database saved for the first edit (82.56, not the 82.555 typed) is what comes back.
+    it("puts back what the database saved when a later edit of the same field is refused", async () => {
+      updateErrors = [undefined as unknown as object, finished];
+      const { result } = await setup();
+      const releaseFirst = hold();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { weight: 82.555 } }));
+      await waitFor(() => expect(calls).toHaveLength(1));
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { weight: 90 } }));
+
+      await act(async () => releaseFirst());
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      expect(table()).toEqual([
+        ["s1", 82.56, 10],
         ["s2", 40, 10],
       ]);
     });

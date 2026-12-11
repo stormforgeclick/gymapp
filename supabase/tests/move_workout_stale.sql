@@ -1,7 +1,8 @@
 -- Moving a finished workout (move_finished_workout) is safe to send again. The
 -- app sends the started_at it saw; if the workout no longer starts then (the
 -- first try was saved but its answer was lost, or a second tap), the move is
--- refused with its own code, P0409, and nothing changes. Needs _helpers.sql.
+-- refused with its own code, PT409, which PostgREST answers as HTTP 409 (a 4xx,
+-- not a 500), and nothing changes. Needs _helpers.sql.
 --   owner = a
 
 do $$
@@ -32,7 +33,8 @@ begin
   exception when others then
     v_state := sqlstate;
   end;
-  perform pg_temp.assert_eq('the refusal has its own code', v_state, 'P0409');
+  -- PostgREST turns a PTxxx code into that HTTP status: 409 Conflict.
+  perform pg_temp.assert_eq('the refusal has its own code, sent as HTTP 409', v_state, 'PT409');
   perform pg_temp.assert_eq('a repeat with the old start changes nothing', pg_temp.workout_times(w, 'UTC'), v_moved);
 
   -- Even a move by 0 days checks it.

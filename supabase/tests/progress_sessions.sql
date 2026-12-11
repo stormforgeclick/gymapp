@@ -113,7 +113,7 @@ begin
     pg_temp.scalar_as(a, $q$
       select string_agg(t.workout_id || '/' || t.gymbro_exercise_id, ' ' order by t.ord)
         from public.get_progress_sessions('en') with ordinality
-          as t(workout_id, routine_id, started_at, finished_at, gymbro_exercise_id, name, muscle_group, sets, ord)$q$),
+          as t(workout_id, routine_id, started_at, finished_at, gymbro_exercise_id, name, muscle_group, sets, checked_times, ord)$q$),
     format('%s/%s %s/%s %s/%s', w1, e1, w2, e2, w2, e1));
 
   -- Only the sets that count, in position order, keeping a missing weight as null.

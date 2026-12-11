@@ -183,25 +183,30 @@ export async function discardWorkout(workoutId: string): Promise<void> {
   }
 }
 
+/** A set's values as the database saved them (a weight is rounded to hundredths, `numeric(8,2)`). */
+export type SavedSet = Pick<WorkoutSet, "id" | "weight" | "reps" | "completed" | "completed_at">;
+
 /**
- * Changes a set. A set the user can't see (deleted, or of another account) is
- * skipped without an error (row level security), so the changed rows are read
- * back and an empty answer fails: the change was not saved. Errors keep their
- * HTTP status, to tell a server that failed for a moment from a refusal.
+ * Changes a set and answers it as the database saved it. A set the user can't
+ * see (deleted, or of another account) is skipped without an error (row level
+ * security), so the changed rows are read back and an empty answer fails: the
+ * change was not saved. Errors keep their HTTP status, to tell a server that
+ * failed for a moment from a refusal.
  */
 export async function updateWorkoutSet(
   setId: string,
   patch: WorkoutSetPatch
-): Promise<void> {
+): Promise<SavedSet> {
   const { data, error, status } = await supabase
     .from("workout_sets")
     .update(patch)
     .eq("id", setId)
-    .select("id");
+    .select("id, weight, reps, completed, completed_at");
   if (error) throw withStatus(error, status);
   if (!data || data.length === 0) {
     throw new Error(`Workout set ${setId} was not updated`);
   }
+  return data[0] as SavedSet;
 }
 
 /**

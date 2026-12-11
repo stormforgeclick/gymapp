@@ -24,7 +24,7 @@ const stubInsert = (result: { data: unknown; error: unknown }) => {
 const created = { id: "new", position: 3, weight: 50, reps: 8, completed: false };
 
 describe("updateWorkoutSet", () => {
-  /** Stands in for `from("workout_sets").update(...).eq("id", ...).select("id")`. */
+  /** Stands in for `from("workout_sets").update(...).eq("id", ...).select(...)`. */
   const stubUpdate = (result: { data: unknown; error: unknown; status?: number }) => {
     const select = jest.fn().mockResolvedValue(result);
     const eq = jest.fn(() => ({ select }));
@@ -35,15 +35,16 @@ describe("updateWorkoutSet", () => {
 
   beforeEach(() => from.mockReset());
 
-  it("changes the set with that id and asks which row changed", async () => {
-    const { update, eq, select } = stubUpdate({ data: [{ id: "s1" }], error: null });
+  it("changes the set with that id and answers the row as the database saved it", async () => {
+    const saved = { id: "s1", weight: 82.56, reps: 9, completed: false, completed_at: null };
+    const { update, eq, select } = stubUpdate({ data: [saved], error: null });
 
-    await updateWorkoutSet("s1", { reps: 9 });
+    await expect(updateWorkoutSet("s1", { weight: 82.555 })).resolves.toEqual(saved);
 
     expect(from).toHaveBeenCalledWith("workout_sets");
-    expect(update).toHaveBeenCalledWith({ reps: 9 });
+    expect(update).toHaveBeenCalledWith({ weight: 82.555 });
     expect(eq).toHaveBeenCalledWith("id", "s1");
-    expect(select).toHaveBeenCalledWith("id");
+    expect(select).toHaveBeenCalledWith("id, weight, reps, completed, completed_at");
   });
 
   // Row level security hides a set of another account: nothing changes and no error comes back.

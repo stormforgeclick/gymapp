@@ -202,16 +202,69 @@ describe("RoutineDetail, deleting an exercise", () => {
     expect(card("Press banca")).toBeNull();
   });
 
-  it("deletes the first one when a second delete replaces its toast", async () => {
+  // Another toast never shortens an undo window.
+  it("does not delete it yet when another toast shows within its undo time, and undo still brings it back", async () => {
     await setup();
-    await deleteExercise("Sentadilla", 1, 3);
-    await deleteExercise("Press banca", 1, 2);
+    await deleteExercise("Press banca", 2, 3);
+    await passTime(1000);
+    await deleteExercise("Remo", 2, 2);
     await settle();
 
-    expect(mockDelete).toHaveBeenCalledTimes(1);
-    expect(mockDelete).toHaveBeenCalledWith("a");
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    // The newer toast goes; the first one comes back with its "Undo".
+    await fireEvent.press(screen.getByRole("button", { name: "Cerrar aviso" }));
+    await settle();
+    await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+    await passTime(10000);
+    await settle();
+
+    expect(mockDelete.mock.calls).toEqual([["c"]]);
+    expect(screen.getByRole("button", { name: "Press banca, ejercicio 2 de 2" })).toBeTruthy();
+  });
+
+  // The first undo window only runs while its toast is on screen: covered at 4 s by the
+  // second delete's toast (5 s), it comes back at 9 s with its 1 s left.
+  it("deletes each one once, when its own visible undo time is over", async () => {
+    await setup();
+    await deleteExercise("Sentadilla", 1, 3);
+    await passTime(4000);
+    await deleteExercise("Press banca", 1, 2);
+
+    await passTime(1100);
+    await settle();
+    expect(mockDelete).not.toHaveBeenCalled();
+
+    await passTime(4000);
+    await settle();
+    expect(mockDelete.mock.calls).toEqual([["b"]]);
+    expect(screen.getByRole("button", { name: "Deshacer" })).toBeTruthy();
+
+    await passTime(1000);
+    await settle();
+    expect(mockDelete.mock.calls).toEqual([["b"], ["a"]]);
+
+    await passTime(10000);
+    await settle();
+    expect(mockDelete).toHaveBeenCalledTimes(2);
     expect(card("Sentadilla")).toBeNull();
     expect(card("Press banca")).toBeNull();
+  });
+
+  it("never deletes it when Undo is pressed after its toast comes back", async () => {
+    await setup();
+    await deleteExercise("Sentadilla", 1, 3);
+    await passTime(4000);
+    await deleteExercise("Press banca", 1, 2);
+    await passTime(5100);
+    await settle();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Deshacer" }));
+    await passTime(60000);
+    await settle();
+
+    expect(mockDelete.mock.calls).toEqual([["b"]]);
+    expect(screen.getByRole("button", { name: "Sentadilla, ejercicio 1 de 2" })).toBeTruthy();
   });
 
   it("still deletes it when the screen is left before the toast goes away", async () => {

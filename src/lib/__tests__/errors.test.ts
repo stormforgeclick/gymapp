@@ -156,8 +156,22 @@ describe("errorKind", () => {
 });
 
 describe("isWorkoutAlreadyMoved", () => {
-  it("is true for the database's refusal of a move whose workout starts elsewhere (P0409)", () => {
+  // PT409, which PostgREST answers as HTTP 409, not a 500.
+  it("is true for the database's refusal of a move whose workout starts elsewhere (PT409)", () => {
+    expect(
+      isWorkoutAlreadyMoved({ code: "PT409", message: "workout was already moved", status: 409 })
+    ).toBe(true);
+  });
+
+  // The code before 20261217100000_review_details, while a database is not updated yet.
+  it("is true for the older code of the same refusal (P0409)", () => {
     expect(isWorkoutAlreadyMoved({ code: "P0409", message: "workout was already moved" })).toBe(true);
+  });
+
+  it("is a refusal, not a failure to try again", () => {
+    expect(
+      isTransientError({ code: "PT409", message: "workout was already moved", status: 409 })
+    ).toBe(false);
   });
 
   it("is false for any other failure", () => {

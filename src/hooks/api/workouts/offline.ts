@@ -19,6 +19,7 @@ import {
   updateWorkoutSet,
   type WorkoutExercise,
   type WorkoutSet,
+  type SavedSet,
   type WorkoutSetPatch,
 } from "./queries";
 
@@ -103,16 +104,67 @@ export const isWorkoutChange = (workoutId: string) => (mutation: Mutation) =>
 export const isPendingWorkoutChange = (workoutId: string) => (mutation: Mutation) =>
   isWorkoutChange(workoutId)(mutation) && mutation.state.status === "pending";
 
+/** The workout changes of each client that waited, and the workouts with one not yet read again. */
+const waitedChanges = new WeakMap<
+  QueryClient,
+  { changes: WeakSet<Mutation>; workouts: Set<string | undefined> }
+>();
+
 /**
- * Once the last waiting change of the workout is done, saved or refused, its
- * exercises are read again: a read made meanwhile (on reconnecting, on opening
- * the app) may show the database from before the queue went through, and after
- * a refusal only the database can be trusted.
+ * Whether a workout change waited: it was paused (offline, or behind another
+ * change of the workout), tried again, or restored from the phone after a
+ * restart. One saved or refused at once while online did not.
  */
-const refreshWhenDone = (qc: QueryClient, workoutId: string) =>
-  qc.isMutating({ predicate: isWorkoutChange(workoutId) }) <= 1
-    ? qc.invalidateQueries(exercisesOf(workoutId))
-    : undefined;
+export const hasWaited = (qc: QueryClient, mutation: Mutation) =>
+  waitedChanges.get(qc)?.changes.has(mutation) ?? false;
+
+/**
+ * Marks the workout changes that wait (see `hasWaited`). The ones already pending
+ * when it starts count as waiting: they were queued before, or restored from the
+ * phone. Watching a client twice does nothing.
+ */
+export function watchWaitedChanges(qc: QueryClient) {
+  if (waitedChanges.has(qc)) return;
+  const waited = { changes: new WeakSet<Mutation>(), workouts: new Set<string | undefined>() };
+  waitedChanges.set(qc, waited);
+  const mark = (mutation: Mutation) => {
+    waited.changes.add(mutation);
+    waited.workouts.add(mutation.options.scope?.id);
+  };
+  const cache = qc.getMutationCache();
+  cache
+    .getAll()
+    .filter((mutation) => isWorkoutMutation(mutation) && mutation.state.status === "pending")
+    .forEach(mark);
+  cache.subscribe((event) => {
+    if (event.type !== "added" && event.type !== "updated") return;
+    // A refusal counts as a failure too; it does not make the change one that waited.
+    if (event.type === "updated" && event.action.type === "error") return;
+    const { mutation } = event;
+    if (!isWorkoutMutation(mutation)) return;
+    if (
+      mutation.state.isPaused ||
+      mutation.state.failureCount > 0 ||
+      (event.type === "added" && mutation.state.status === "pending")
+    ) {
+      mark(mutation);
+    }
+  });
+}
+
+/**
+ * Once the last change of the workout is done, its exercises are read again if
+ * one of the changes waited (see `hasWaited`): a read made meanwhile (on
+ * reconnecting, on opening the app) may show the database from before the queue
+ * went through. They are read again after a refusal too: then only the database
+ * can be trusted. A change saved at once while online already shows what the
+ * database has, so it reads nothing.
+ */
+function refreshWhenDone(qc: QueryClient, workoutId: string, refused = false) {
+  if (qc.isMutating({ predicate: isWorkoutChange(workoutId) }) > 1) return;
+  const waited = waitedChanges.get(qc)?.workouts.delete(workoutScope(workoutId).id) ?? false;
+  return waited || refused ? qc.invalidateQueries(exercisesOf(workoutId)) : undefined;
+}
 
 /**
  * A failure that can pass (no connection, a server error for a moment, no
@@ -162,25 +214,36 @@ const queuedAfter = (qc: QueryClient, workoutId: string, context: object) => {
 
 type SetField = keyof WorkoutSetPatch;
 
-/**
- * Puts back what a refused edit replaced. The changes run in order, so when one
- * is refused every later one is still waiting: a later edit of the same field
- * (or a later delete of the set) takes over the value to put back, and the table
- * keeps showing the later value until that change is saved or refused in turn.
- * A snapshot of the whole table would bring back values of other refused changes.
- */
-function putBackEdit(qc: QueryClient, workoutId: string, context: EditContext | undefined) {
-  const before = context?.before;
-  if (!context || !before) return;
-  const later = queuedAfter(qc, workoutId, context);
-  const restore: Record<string, unknown> = {};
+/** The changes of the workout still waiting that edit or delete that set. */
+const pendingChangesOfSet = (qc: QueryClient, workoutId: string, setId: string) =>
+  qc
+    .getMutationCache()
+    .findAll({ predicate: isPendingWorkoutChange(workoutId) })
+    .filter((mutation) => (mutation.state.variables as Partial<UpdateSetVariables>)?.setId === setId);
 
-  for (const field of Object.keys(before.values) as SetField[]) {
-    const value = before.values[field];
+/**
+ * Shows the values of a set that the database now holds (put back after a
+ * refusal, or as it saved them), where no later change took over. The changes
+ * run in order, so the ones after it (`later`) are still waiting: a later edit of
+ * the same field (or a later delete of the set) takes the value over as the one
+ * to put back if it is refused in turn, and the table keeps showing the later
+ * value. A snapshot of the whole table would bring back values of other changes.
+ */
+function handOver(
+  qc: QueryClient,
+  workoutId: string,
+  setId: string,
+  values: WorkoutSetPatch,
+  later: Mutation[]
+) {
+  const show: Record<string, unknown> = {};
+
+  for (const field of Object.keys(values) as SetField[]) {
+    const value = values[field];
     const next = later.find((mutation) => {
       const key = mutation.options.mutationKey?.[1];
       const variables = mutation.state.variables as Partial<UpdateSetVariables> | undefined;
-      if (variables?.setId !== before.setId) return false;
+      if (variables?.setId !== setId) return false;
       if (key === "deleteSet") return true;
       return key === "updateSet" && !!variables.patch && field in variables.patch;
     });
@@ -190,20 +253,59 @@ function putBackEdit(qc: QueryClient, workoutId: string, context: EditContext | 
     } else if (nextContext?.removed) {
       (nextContext.removed.set as Record<string, unknown>)[field] = value;
     } else if (!next) {
-      restore[field] = value;
+      show[field] = value;
     }
   }
 
-  if (Object.keys(restore).length > 0) {
+  if (Object.keys(show).length > 0) {
     qc.setQueriesData<WorkoutExercise[]>(
       exercisesOf(workoutId),
-      (data) => data && applySetPatch(data, before.setId, restore as WorkoutSetPatch)
+      (data) => data && applySetPatch(data, setId, show as WorkoutSetPatch)
     );
   }
 }
 
+/** Puts back what a refused edit replaced (see `handOver`). */
+function putBackEdit(qc: QueryClient, workoutId: string, context: EditContext | undefined) {
+  const before = context?.before;
+  if (!context || !before) return;
+  handOver(qc, workoutId, before.setId, before.values, queuedAfter(qc, workoutId, context));
+}
+
+/** The values of a set as the database saved them; the fields it did not answer are left out. */
+const savedValues = (saved: Partial<WorkoutSetPatch>): WorkoutSetPatch =>
+  Object.fromEntries(
+    (["weight", "reps", "completed", "completed_at"] as const)
+      .filter((field) => saved[field] !== undefined)
+      .map((field) => [field, saved[field]])
+  );
+
+/**
+ * Shows a saved set as the database keeps it (a weight of 82.555 is kept as
+ * 82.56), without reading the whole workout again. A later change of the same
+ * field still waiting wins on screen and takes the saved value over as the one
+ * to put back (see `handOver`).
+ */
+const showSaved = (
+  qc: QueryClient,
+  workoutId: string,
+  setId: string,
+  saved: Partial<WorkoutSetPatch>,
+  later: Mutation[]
+) => handOver(qc, workoutId, setId, savedValues(saved), later);
+
+/**
+ * Starts watching which changes of the client wait (`watchWaitedChanges`) before a
+ * set change is built, so even one paused as it starts is seen. It adds no option.
+ */
+const watched = (qc: QueryClient) => {
+  watchWaitedChanges(qc);
+  return {};
+};
+
 export const workoutMutations = {
-  updateSet: (qc: QueryClient): MutationOptions<void, Error, UpdateSetVariables, EditContext> => ({
+  updateSet: (qc: QueryClient): MutationOptions<SavedSet, Error, UpdateSetVariables, EditContext> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.updateSet,
     mutationFn: withSession(qc, ({ setId, patch }: UpdateSetVariables) => updateWorkoutSet(setId, patch)),
     onMutate: async ({ workoutId, setId, patch }) => {
@@ -216,13 +318,20 @@ export const workoutMutations = {
       await showChange(qc, workoutId, (data) => applySetPatch(data, setId, patch));
       return { before: values ? { setId, values } : null };
     },
+    onSuccess: (saved, { workoutId, setId }, context) =>
+      showSaved(qc, workoutId, setId, saved, queuedAfter(qc, workoutId, context)),
     onError: (_error, { workoutId }, context) => putBackEdit(qc, workoutId, context),
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
-  /** The new set is on the table at once, with the id it will be saved with. */
+  /**
+   * The new set is on the table at once, with the id it will be saved with. Once
+   * saved, it shows what the database kept. Every change of a new set comes after
+   * it, so any one still waiting is later.
+   */
   addSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, AddSetVariables> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.addSet,
     mutationFn: withSession(qc, ({ id, workoutExerciseId, position, weight, reps }: AddSetVariables) =>
       addWorkoutSet({ id, workoutExerciseId, position, weight, reps })
@@ -240,17 +349,20 @@ export const workoutMutations = {
           target_max_reps: null,
         })
       ),
+    onSuccess: (saved, { workoutId, id }) =>
+      showSaved(qc, workoutId, id, saved, pendingChangesOfSet(qc, workoutId, id)),
     // Only this set leaves: the other rows keep what later changes show.
     onError: (_error, { workoutId, id }) =>
       qc.setQueriesData<WorkoutExercise[]>(
         exercisesOf(workoutId),
         (data) => data && removeSet(data, id)
       ),
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
   deleteSet: (qc: QueryClient): MutationOptions<void, Error, DeleteSetVariables, DeleteContext> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.deleteSet,
     mutationFn: withSession(qc, ({ setId }: DeleteSetVariables) => deleteWorkoutSet(setId)),
     onMutate: async ({ workoutId, setId }) => {
@@ -272,7 +384,7 @@ export const workoutMutations = {
             : appendSet(data, removed.workoutExerciseId, removed.set))
       );
     },
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
@@ -282,6 +394,7 @@ export const workoutMutations = {
    * when the workout was finished in the meantime.
    */
   restoreSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, RestoreSetVariables> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.restoreSet,
     mutationFn: withSession(qc, ({ workoutId, workoutExerciseId, id, set }: RestoreSetVariables) => {
       // Read now, not when it was deleted: the person may have added a set since.
@@ -421,6 +534,8 @@ export function registerWorkoutOffline(qc: QueryClient, { gcTime }: { gcTime: nu
   qc.setQueryDefaults(["activeWorkout"], { gcTime });
   qc.setQueryDefaults(["workoutExercises"], { gcTime });
   watchWorkoutFailures(qc);
+  // Before the saved changes are read back, so they count as waiting.
+  watchWaitedChanges(qc);
 }
 
 /**

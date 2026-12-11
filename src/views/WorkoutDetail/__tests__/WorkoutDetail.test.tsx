@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import type { ProgressSet } from "@/hooks/api/progress/queries";
 import { useProgressSessions } from "@/hooks/api/progress";
@@ -555,15 +555,63 @@ describe("WorkoutDetailScreen", () => {
     });
 
     it("sends nothing while a move is still being saved", async () => {
-      await setup();
-      // From the next render on, a move is on its way.
+      const { rerender } = await setup();
+      await startEditing();
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      // With the calendar open, a move is on its way.
       (useMoveFinishedWorkout as jest.Mock).mockReturnValue({ mutate: moveWorkout, isPending: true });
+      await rerender(<WorkoutDetailScreen now={new Date(2026, 10, 29, 12)} />);
+
+      await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
+
+      expect(moveWorkout).not.toHaveBeenCalled();
+    });
+
+    // "si confirmás otro día mientras el anterior todavía se guarda, se descarta sin aviso"
+    it("can't open the calendar while a move is being saved, and can once it is done", async () => {
+      const { rerender } = await setup();
+      (useMoveFinishedWorkout as jest.Mock).mockReturnValue({ mutate: moveWorkout, isPending: true });
+      await startEditing();
+
+      const busy = dateButton("Viernes, 20 nov");
+      expect(busy.props.accessibilityState).toEqual(expect.objectContaining({ disabled: true, busy: true }));
+      await fireEvent.press(busy);
+      expect(screen.queryByTestId("move-date-sheet")).toBeNull();
+
+      (useMoveFinishedWorkout as jest.Mock).mockReturnValue({ mutate: moveWorkout, isPending: false });
+      await rerender(<WorkoutDetailScreen now={new Date(2026, 10, 29, 12)} />);
+
+      const free = dateButton("Viernes, 20 nov");
+      expect(free.props.accessibilityState).toEqual(expect.objectContaining({ disabled: false, busy: false }));
+      await fireEvent.press(free);
+      expect(screen.getByTestId("move-date-sheet")).toBeTruthy();
+    });
+
+    it("can't open the calendar from the moment a move is sent until it is settled", async () => {
+      let settle = () => {};
+      moveWorkout.mockImplementation((_move, options) => {
+        settle = () => options.onSettled();
+      });
+      await setup();
       await startEditing();
 
       await fireEvent.press(dateButton("Viernes, 20 nov"));
       await fireEvent.press(screen.getByRole("button", { name: "Elegir 17" }));
 
-      expect(moveWorkout).not.toHaveBeenCalled();
+      // Sent, and the hook does not say it is pending yet: the date waits anyway.
+      expect(dateButton("Viernes, 20 nov").props.accessibilityState).toEqual(
+        expect.objectContaining({ disabled: true, busy: true })
+      );
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      expect(screen.queryByTestId("move-date-sheet")).toBeNull();
+
+      await act(() => settle());
+
+      expect(dateButton("Viernes, 20 nov").props.accessibilityState).toEqual(
+        expect.objectContaining({ disabled: false, busy: false })
+      );
+      await fireEvent.press(dateButton("Viernes, 20 nov"));
+      expect(screen.getByTestId("move-date-sheet")).toBeTruthy();
     });
 
     // The first try was saved but its answer was lost, so the repeat is refused.
