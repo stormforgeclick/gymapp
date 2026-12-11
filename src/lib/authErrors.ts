@@ -11,6 +11,7 @@ const BY_CODE: Record<string, AuthErrorKey> = {
   weak_password: "auth.errors.weakPassword",
   over_request_rate_limit: "auth.errors.rateLimit",
   over_email_send_rate_limit: "auth.errors.rateLimit",
+  email_address_invalid: "auth.errors.invalidEmail",
 };
 
 // Older servers and the network layer only say what happened in English text.
@@ -20,11 +21,13 @@ const BY_MESSAGE: [pattern: RegExp, key: AuthErrorKey][] = [
   [/already registered/i, "auth.errors.userExists"],
   [/password should/i, "auth.errors.weakPassword"],
   [/rate limit/i, "auth.errors.rateLimit"],
+  // "Email address \"x\" is invalid", or "Unable to validate email address: invalid format".
+  [/email address .*is invalid|unable to validate email address/i, "auth.errors.invalidEmail"],
   [/network request failed|failed to fetch/i, "auth.errors.network"],
 ];
 
 /**
- * The message to show for a failed log in or sign up. It is always a translated one:
+ * The message to show for a failed log in, sign up or password change. It is always a translated one:
  * the code decides first, then the English message, and anything else is generic.
  */
 export function authErrorKey(error: unknown): AuthErrorKey {

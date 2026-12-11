@@ -45,6 +45,7 @@ export const en: Translations = {
       weakPassword: "The password is too weak or too common. Try a longer one that is hard to guess.",
       rateLimit: "Too many attempts. Wait a moment and try again.",
       network: "No connection. Check your internet and try again.",
+      invalidEmail: "That email isn't valid",
       generic: "Something went wrong. Please try again.",
     },
     login: {
@@ -52,6 +53,26 @@ export const en: Translations = {
       subtitle: "Log in to keep tracking your progress",
       submit: "Log in",
       createAccount: "Create account",
+      forgotPassword: "Forgot your password?",
+    },
+    forgot: {
+      title: "RECOVER YOUR PASSWORD",
+      subtitle: "Type your email and we'll send you a link to create a new password.",
+      submit: "Send link",
+      sent:
+        "If there is an account with that email, we sent you a link to create a new password. Check your inbox.",
+      backToLogin: "Back to log in",
+    },
+    reset: {
+      title: "NEW PASSWORD",
+      subtitle: "Choose the password you'll log in with from now on.",
+      password: "New password",
+      confirm: "Confirm password",
+      submit: "Save password",
+      checking: "Checking the link…",
+      invalidLink: "The link isn't valid or has expired. Ask for a new one from the log in screen.",
+      requestNew: "Ask for another link",
+      saved: "Password updated",
     },
     register: {
       title: "CREATE YOUR ACCOUNT",
@@ -383,6 +404,32 @@ export const en: Translations = {
     logoutConfirmMessage: "Do you want to log out on this device?",
     logoutError: "We couldn't log you out. Please try again.",
     version: "Version {version}",
+    changePassword: "Change password",
+    legal: "Legal",
+    terms: "Terms of use",
+    privacy: "Privacy policy",
+    deleteAccount: "Delete account",
+    password: {
+      title: "CHANGE PASSWORD",
+      current: "Current password",
+      new: "New password",
+      newPlaceholder: "At least 8 characters",
+      confirm: "Confirm new password",
+      confirmPlaceholder: "Repeat the new password",
+      submit: "Save password",
+      wrongCurrent: "Your current password isn't correct",
+      saved: "Password updated",
+    },
+    deleteAccountScreen: {
+      title: "DELETE ACCOUNT",
+      warning:
+        "Your account, profile, routines, workouts and friendships are deleted right away and for good. This can't be undone.",
+      copies:
+        "The copies others made of your routines stay, since they're theirs, but no longer credited to you.",
+      confirmLabel: "Type your email to confirm",
+      submit: "Delete my account",
+      error: "We couldn't delete your account. Please try again.",
+    },
   },
 
   exercises: {

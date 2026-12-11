@@ -48,6 +48,7 @@ export const es = {
       weakPassword: "La contraseña es muy débil o muy común. Prueba con una más larga y difícil de adivinar.",
       rateLimit: "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
       network: "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
+      invalidEmail: "El correo no es válido",
       generic: "Algo salió mal. Inténtalo de nuevo.",
     },
     login: {
@@ -55,6 +56,26 @@ export const es = {
       subtitle: "Inicia sesión para continuar tu progreso",
       submit: "Iniciar sesión",
       createAccount: "Crear cuenta",
+      forgotPassword: "¿Olvidaste tu contraseña?",
+    },
+    forgot: {
+      title: "RECUPERA TU CONTRASEÑA",
+      subtitle: "Escribe tu correo y te enviamos un enlace para crear una contraseña nueva.",
+      submit: "Enviar enlace",
+      sent:
+        "Si hay una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada.",
+      backToLogin: "Volver a iniciar sesión",
+    },
+    reset: {
+      title: "NUEVA CONTRASEÑA",
+      subtitle: "Elige la contraseña con la que vas a entrar desde ahora.",
+      password: "Nueva contraseña",
+      confirm: "Confirmar contraseña",
+      submit: "Guardar contraseña",
+      checking: "Comprobando el enlace…",
+      invalidLink: "El enlace no es válido o ya caducó. Pide uno nuevo desde el inicio de sesión.",
+      requestNew: "Pedir otro enlace",
+      saved: "Contraseña actualizada",
     },
     register: {
       title: "CREA TU CUENTA",
@@ -389,6 +410,32 @@ export const es = {
     logoutConfirmMessage: "¿Quieres cerrar la sesión en este dispositivo?",
     logoutError: "No pudimos cerrar la sesión. Inténtalo de nuevo.",
     version: "Versión {version}",
+    changePassword: "Cambiar contraseña",
+    legal: "Legal",
+    terms: "Términos de uso",
+    privacy: "Política de privacidad",
+    deleteAccount: "Borrar cuenta",
+    password: {
+      title: "CAMBIAR CONTRASEÑA",
+      current: "Contraseña actual",
+      new: "Nueva contraseña",
+      newPlaceholder: "Mín. 8 caracteres",
+      confirm: "Confirmar contraseña nueva",
+      confirmPlaceholder: "Repite la contraseña nueva",
+      submit: "Guardar contraseña",
+      wrongCurrent: "La contraseña actual no es correcta",
+      saved: "Contraseña actualizada",
+    },
+    deleteAccountScreen: {
+      title: "BORRAR CUENTA",
+      warning:
+        "Se borran al instante y para siempre tu cuenta, tu perfil, tus rutinas, tus entrenos y tus amistades. No se puede deshacer.",
+      copies:
+        "Las copias que otros hicieron de tus rutinas se quedan, porque son suyas, pero ya sin tu autoría.",
+      confirmLabel: "Escribe tu correo para confirmar",
+      submit: "Borrar mi cuenta",
+      error: "No pudimos borrar tu cuenta. Inténtalo de nuevo.",
+    },
   },
 
   exercises: {

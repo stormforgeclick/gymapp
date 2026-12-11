@@ -17,6 +17,7 @@ describe("authErrorKey", () => {
       ["weak_password", "auth.errors.weakPassword"],
       ["over_request_rate_limit", "auth.errors.rateLimit"],
       ["over_email_send_rate_limit", "auth.errors.rateLimit"],
+      ["email_address_invalid", "auth.errors.invalidEmail"],
     ])("maps %s", (code, key) => {
       expect(authErrorKey(authError({ code, message: "anything" }))).toBe(key);
     });
@@ -38,6 +39,8 @@ describe("authErrorKey", () => {
       ["Request rate limit reached", "auth.errors.rateLimit"],
       ["Network request failed", "auth.errors.network"],
       ["Failed to fetch", "auth.errors.network"],
+      ['Email address "ana@example" is invalid', "auth.errors.invalidEmail"],
+      ["Unable to validate email address: invalid format", "auth.errors.invalidEmail"],
     ])("maps %p", (message, key) => {
       expect(authErrorKey(authError({ message }))).toBe(key);
     });
@@ -86,5 +89,12 @@ describe("authErrorKey", () => {
     expect(translate(es, "auth.errors.invalidCredentials")).toBe(
       "El correo o la contraseña no son correctos"
     );
+  });
+
+  it("says plainly that the email is not valid, in Spanish and in English", () => {
+    const key = authErrorKey(authError({ code: "email_address_invalid", message: "anything" }));
+
+    expect(translate(es, key)).toBe("El correo no es válido");
+    expect(translate(en, key)).toBe("That email isn't valid");
   });
 });

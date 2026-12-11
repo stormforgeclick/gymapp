@@ -13,6 +13,7 @@ import { useLogout } from "@/hooks/api/auth";
 import { updateMyLanguage } from "@/hooks/api/profile/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { resolveLanguage, useT } from "@/i18n";
+import { openLegal } from "@/lib/legal";
 import { useAuth } from "@/providers/AuthProvider";
 import { useDialog } from "@/providers/DialogProvider";
 import {
@@ -52,7 +53,7 @@ const makeStyles = (c: ThemeColors) => ({
 const SettingsScreen = () => {
   const router = useRouter();
   const styles = useThemedStyles(makeStyles);
-  const { t } = useT();
+  const { t, language } = useT();
   const { session } = useAuth();
   const dialog = useDialog();
   const toast = useToast();
@@ -148,6 +149,29 @@ const SettingsScreen = () => {
               {session?.user.email ?? "—"}
             </ThemedText>
           </View>
+          <Button
+            label={t("settings.changePassword")}
+            variant="secondary"
+            leftIcon="lock-reset"
+            onPress={() => router.push("/change-password")}
+          />
+        </Section>
+
+        <Section title={t("settings.legal")}>
+          <View style={styles.field}>
+            <Button
+              label={t("settings.terms")}
+              variant="ghost"
+              leftIcon="file-document-outline"
+              onPress={() => openLegal("terms", language)}
+            />
+            <Button
+              label={t("settings.privacy")}
+              variant="ghost"
+              leftIcon="shield-lock-outline"
+              onPress={() => openLegal("privacy", language)}
+            />
+          </View>
         </Section>
 
         <View style={styles.sessionSection}>
@@ -161,6 +185,13 @@ const SettingsScreen = () => {
             />
           </Section>
         </View>
+
+        <Button
+          label={t("settings.deleteAccount")}
+          variant="danger"
+          leftIcon="account-remove-outline"
+          onPress={() => router.push("/delete-account")}
+        />
 
         <ThemedText type="caption" tone="tertiary" style={styles.version}>
           {t("settings.version", {

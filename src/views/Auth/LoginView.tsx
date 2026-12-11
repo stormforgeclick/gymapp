@@ -135,6 +135,13 @@ export function LoginView() {
               textContentType="password"
               error={error ? t(authErrorKey(error)) : undefined}
             />
+
+            <Button
+              label={t("auth.login.forgotPassword")}
+              variant="ghost"
+              size="sm"
+              onPress={() => router.push("/forgot-password")}
+            />
           </View>
 
           <View style={styles.actions}>

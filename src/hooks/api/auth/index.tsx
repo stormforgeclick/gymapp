@@ -1,8 +1,16 @@
 import { useAuth } from "@/providers/AuthProvider";
 import { useMutation } from "@tanstack/react-query";
 
-import { login, logout, register } from "./queries";
-import type { LoginCredentials, RegisterCredentials } from "./queries";
+import {
+  changePassword,
+  deleteAccount,
+  login,
+  logout,
+  register,
+  requestPasswordReset,
+  updatePassword,
+} from "./queries";
+import type { ChangePasswordInput, LoginCredentials, RegisterCredentials } from "./queries";
 
 export { useAuth as useSession };
 
@@ -21,5 +29,29 @@ export function useRegister() {
 export function useLogout() {
   return useMutation({
     mutationFn: logout,
+  });
+}
+
+export function useDeleteAccount() {
+  return useMutation({
+    mutationFn: (userId: string) => deleteAccount(userId),
+  });
+}
+
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (input: ChangePasswordInput) => changePassword(input),
+  });
+}
+
+export function useRequestPasswordReset() {
+  return useMutation({
+    mutationFn: (email: string) => requestPasswordReset(email),
+  });
+}
+
+export function useUpdatePassword() {
+  return useMutation({
+    mutationFn: (password: string) => updatePassword(password),
   });
 }
