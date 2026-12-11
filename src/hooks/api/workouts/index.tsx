@@ -14,6 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { useIsOnline } from "@/hooks/useIsOnline";
 import type { Language } from "@/i18n";
 import { newId } from "@/lib/id";
+import { deviceTimeZone } from "@/lib/timeZone";
+import { shiftDays } from "@/lib/workoutDay";
 import { applySetPatch, removeSet } from "./cache";
 import {
   dropWorkoutMutations,
@@ -34,10 +36,12 @@ import {
   getWorkoutExercises,
   getWorkoutHistory,
   HISTORY_PAGE_SIZE,
+  moveFinishedWorkout,
   startWorkout,
   updateWorkoutSet,
   withCompletedAt,
   type WorkoutExercise,
+  type WorkoutRow,
   type HistoryWorkout,
   type WorkoutSet,
   type WorkoutSetPatch,
@@ -427,3 +431,71 @@ export const useDeleteFinishedWorkout = () => {
   });
 };
 
+
+/**
+ * A move of a finished workout: `days` whole days, and the `started_at` the app
+ * saw, so a move sent again after it was saved is refused instead of applied twice.
+ */
+export type MoveFinishedWorkout = { days: number; expectedStartedAt: string };
+
+/**
+ * Moves a finished workout to another day: `days` whole days on the phone's
+ * calendar (negative is back), so its start, end and the time of every set done
+ * keep their time of day and it counts on the new day. Shown at once on the
+ * detail; put back if the move fails. A move refused because the workout was
+ * already moved (`isWorkoutAlreadyMoved`) is put back too, and the workout is
+ * read again when it settles, so the screen shows where it really is. The day it
+ * counts on feeds the history, Progress (streak, week, counts) and the exercise
+ * chart, so they are read again.
+ */
+export const useMoveFinishedWorkout = (workoutId: string, language: Language) => {
+  const qc = useQueryClient();
+  const rowKey = ["workout", workoutId] as const;
+  const exercisesKey = workoutKey(workoutId, language);
+
+  return useMutation({
+    // The days are counted in the JavaScript engine's zone (daysBetween); the
+    // database moves them in deviceTimeZone()'s, expected to be the same one.
+    mutationFn: ({ days, expectedStartedAt }: MoveFinishedWorkout) =>
+      moveFinishedWorkout(workoutId, days, deviceTimeZone(), expectedStartedAt),
+    onMutate: async ({ days }) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: rowKey }),
+        qc.cancelQueries({ queryKey: exercisesKey }),
+      ]);
+      const previousRow = qc.getQueryData<WorkoutRow | null>(rowKey);
+      const previousExercises = qc.getQueryData<WorkoutExercise[]>(exercisesKey);
+      qc.setQueryData<WorkoutRow | null>(
+        rowKey,
+        (data) =>
+          data && {
+            ...data,
+            started_at: shiftDays(data.started_at, days),
+            finished_at: shiftDays(data.finished_at, days),
+          }
+      );
+      qc.setQueryData<WorkoutExercise[]>(
+        exercisesKey,
+        (data) =>
+          data?.map((exercise) => ({
+            ...exercise,
+            sets: exercise.sets.map((set) => ({ ...set, completed_at: shiftDays(set.completed_at, days) })),
+          }))
+      );
+      return { previousRow, previousExercises };
+    },
+    onError: (_error, _move, context) => {
+      if (context?.previousRow !== undefined) qc.setQueryData(rowKey, context.previousRow);
+      if (context?.previousExercises) qc.setQueryData(exercisesKey, context.previousExercises);
+    },
+    onSettled: () =>
+      Promise.all([
+        refreshFinishedWorkouts(qc),
+        qc.invalidateQueries({ queryKey: rowKey }),
+        // Every language's copy of its sets.
+        qc.invalidateQueries({ queryKey: ["workoutExercises", workoutId] }),
+        // The home screen ranks routines by when they were last done.
+        qc.invalidateQueries({ queryKey: ["lastWorkouts"] }),
+      ]),
+  });
+};

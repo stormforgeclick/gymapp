@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -18,19 +18,22 @@ import {
   useDeleteFinishedSet,
   useDeleteFinishedWorkout,
   useEditFinishedSet,
+  useMoveFinishedWorkout,
   useWorkout,
   useWorkoutExercises,
 } from "@/hooks/api/workouts";
 import type { WorkoutSet } from "@/hooks/api/workouts/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { isWorkoutAlreadyMoved } from "@/lib/errors";
 import { capitalize } from "@/lib/text";
-import { workoutDay } from "@/lib/workoutDay";
+import { daysBetween, workoutDay } from "@/lib/workoutDay";
 import { summarizeWorkout } from "@/lib/workoutSummary";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { formatWorkoutDate } from "@/views/History/utils/formatHistory";
 import WorkoutStats from "@/views/WorkoutSummary/components/WorkoutStats";
+import MoveDateSheet from "./components/MoveDateSheet";
 import WorkoutSetList from "./components/WorkoutSetList";
 
 const makeStyles = () => ({
@@ -63,8 +66,9 @@ interface WorkoutDetailScreenProps {
 
 /**
  * One finished workout of the history: its numbers and every set that was logged.
- * In edit mode the weight and reps of each set can be corrected, and a set
- * or the whole workout deleted; nothing can be added (the database refuses it).
+ * In edit mode the weight and reps of each set can be corrected, a set or the
+ * whole workout deleted, and the workout moved to another day (tapping its
+ * date); nothing can be added (the database refuses it).
  */
 const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const { id: workoutId } = useLocalSearchParams<{ id: string }>();
@@ -75,6 +79,7 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const dialog = useDialog();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   const workout = useWorkout(workoutId);
   // get_workout_exercises reads finished workouts too: every set, done or not.
@@ -85,6 +90,7 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const editSet = useEditFinishedSet(workoutId, language);
   const deleteSet = useDeleteFinishedSet(workoutId, language);
   const deleteWorkout = useDeleteFinishedWorkout();
+  const moveWorkout = useMoveFinishedWorkout(workoutId, language);
 
   const row = workout.data;
   const sessions = progress.data;
@@ -165,6 +171,39 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const title =
     day && finishedAt ? formatWorkoutDate(day.toISOString(), dateLocale, now) : t("history.title");
 
+  // A move is sent once: not again until the one on its way is settled.
+  const moveSent = useRef(false);
+
+  // The whole workout moves by the days from the day it shows to the chosen one,
+  // so it shows on that day afterwards. It sends the start it saw, so a repeat
+  // of a move already saved is refused instead of moving it twice.
+  const handleMove = (chosen: Date) => {
+    if (!day || !row || moveSent.current || moveWorkout.isPending) return;
+    moveSent.current = true;
+    const move = { days: daysBetween(day, chosen), expectedStartedAt: row.started_at };
+    moveWorkout.mutate(move, {
+      onSettled: () => {
+        moveSent.current = false;
+      },
+      onSuccess: () =>
+        toast.show(
+          t("history.detail.moved", {
+            date: chosen.toLocaleDateString(dateLocale, { day: "numeric", month: "long" }),
+          })
+        ),
+      onError: (error) => {
+        if (isWorkoutAlreadyMoved(error)) {
+          // Where the workout really is: the hook reads it again too, once settled.
+          workout.refetch();
+          exercises.refetch();
+          toast.show(t("history.detail.alreadyMoved"));
+          return;
+        }
+        toast.show(t("history.detail.moveError"), { tone: "error" });
+      },
+    });
+  };
+
   const renderBody = () => {
     if (isLoading) {
       return (
@@ -241,6 +280,13 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
         overline={routineName ?? (row && finishedAt ? t("history.deletedRoutine") : undefined)}
         onBack={() => router.back()}
         size="headline"
+        {...(editing && summary && day
+          ? {
+              onTitlePress: () => setMoving(true),
+              titleAccessibilityLabel: t("history.detail.dateA11y", { date: title }),
+              titleAccessibilityHint: t("history.detail.dateHint"),
+            }
+          : {})}
         right={
           !summary ? undefined : editing ? (
             <Button label={t("history.detail.done")} size="sm" onPress={() => setEditing(false)} />
@@ -254,6 +300,9 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
         }
       />
       {renderBody()}
+      {moving && day && (
+        <MoveDateSheet currentDay={day} today={now} onConfirm={handleMove} onClose={() => setMoving(false)} />
+      )}
     </ScreenContainer>
   );
 };

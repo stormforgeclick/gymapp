@@ -1,9 +1,9 @@
 import { ReactNode } from "react";
-import { StyleProp, View, ViewStyle } from "react-native";
+import { Pressable, StyleProp, View, ViewStyle } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
 import IconButton from "@/components/ui/IconButton";
-import { Spacing } from "@/constants/theme";
+import { Opacity, Spacing } from "@/constants/theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 
@@ -16,6 +16,10 @@ interface ScreenHeaderProps {
   size?: "display" | "headline";
   /** Lines the title may use before truncating; `\n` in `title` breaks a line. */
   titleLines?: number;
+  /** Makes the title a button, with this label and hint for screen readers. */
+  onTitlePress?: () => void;
+  titleAccessibilityLabel?: string;
+  titleAccessibilityHint?: string;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -42,6 +46,9 @@ const ScreenHeader = ({
   right,
   size = "display",
   titleLines = 2,
+  onTitlePress,
+  titleAccessibilityLabel,
+  titleAccessibilityHint,
   style,
 }: ScreenHeaderProps) => {
   const styles = useThemedStyles(makeStyles);
@@ -64,13 +71,27 @@ const ScreenHeader = ({
             {overline}
           </ThemedText>
         )}
-        <ThemedText
-          type={size}
-          numberOfLines={titleLines}
-          accessibilityRole="header"
-        >
-          {title}
-        </ThemedText>
+        {onTitlePress ? (
+          <Pressable
+            onPress={onTitlePress}
+            accessibilityRole="button"
+            accessibilityLabel={titleAccessibilityLabel ?? title}
+            accessibilityHint={titleAccessibilityHint}
+            style={({ pressed }) => pressed && { opacity: Opacity.pressed }}
+          >
+            <ThemedText type={size} tone="accent" numberOfLines={titleLines}>
+              {title}
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <ThemedText
+            type={size}
+            numberOfLines={titleLines}
+            accessibilityRole="header"
+          >
+            {title}
+          </ThemedText>
+        )}
       </View>
 
       {right}

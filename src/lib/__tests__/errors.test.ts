@@ -3,6 +3,7 @@ import {
   isDuplicateKey,
   isNetworkError,
   isTransientError,
+  isWorkoutAlreadyMoved,
   SignedOutError,
   withStatus,
 } from "../errors";
@@ -144,4 +145,16 @@ describe("errorKind", () => {
       expect(errorKind(error)).toBe("unknown");
     }
   );
+});
+
+describe("isWorkoutAlreadyMoved", () => {
+  it("is true for the database's refusal of a move whose workout starts elsewhere (P0409)", () => {
+    expect(isWorkoutAlreadyMoved({ code: "P0409", message: "workout was already moved" })).toBe(true);
+  });
+
+  it("is false for any other failure", () => {
+    expect(isWorkoutAlreadyMoved({ code: "P0001", message: "A workout cannot be moved to a future day" })).toBe(false);
+    expect(isWorkoutAlreadyMoved(new Error("Network request failed"))).toBe(false);
+    expect(isWorkoutAlreadyMoved(null)).toBe(false);
+  });
 });
