@@ -14,6 +14,7 @@ import {
   useDiscardWorkout,
   useFinishWorkout,
   useUpdateWorkoutSet,
+  useWorkoutExercises,
   useWorkoutSync,
 } from "..";
 import { registerWorkoutOffline, STUCK_AFTER_FAILURES } from "../offline";
@@ -393,6 +394,84 @@ describe("a workout without connection", () => {
         ["update", "workout_sets", "s1", { reps: 9 }],
         ["delete", "workouts", "w1"],
       ]);
+    });
+  });
+
+  // The table is on screen (its query is mounted), so an invalidation reads the workout again.
+  describe("reading the workout again", () => {
+    let reads: number;
+    const finished = { code: "P0001", message: "Finished workout sets cannot be modified" };
+
+    const setupOnScreen = async () => {
+      const hooks = await setup();
+      await renderHook(() => useWorkoutExercises("w1", "es"), { wrapper });
+      // The first read, as the screen opens.
+      await waitFor(() => expect(reads).toBe(1));
+      return hooks;
+    };
+
+    beforeEach(() => {
+      reads = 0;
+      rpc.mockImplementation((name: string, args: { p_id?: string }) => {
+        if (name === "get_workout_exercises") {
+          reads += 1;
+          return answer({ data: [exercise()], error: null });
+        }
+        calls.push(["rpc", name, args]);
+        return answer({ data: args.p_id ?? null, error: null });
+      });
+      client.clear();
+      // Reconnecting reads it again on its own; only the reads after the changes count here.
+      client = new QueryClient({
+        defaultOptions: { queries: { retry: false, refetchOnReconnect: false } },
+      });
+      client.setQueryData(keyEs, [exercise()]);
+    });
+
+    it("does not read the workout again after a change saved at once while online", async () => {
+      const { result } = await setupOnScreen();
+
+      await act(() => result.current.update.mutateAsync({ setId: "s1", patch: { reps: 9 } }));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await act(async () => {});
+
+      expect(calls).toEqual([["update", "workout_sets", "s1", { reps: 9 }]]);
+      expect(reads).toBe(1);
+    });
+
+    it("reads the workout once after a change queued offline is saved", async () => {
+      const { result } = await setupOnScreen();
+      await goOffline();
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+      await act(async () => result.current.update.mutate({ setId: "s2", patch: { reps: 8 } }));
+
+      await goOnline();
+
+      await waitFor(() => expect(calls).toHaveLength(2));
+      await waitFor(() => expect(result.current.sync.pending).toBe(0));
+      await waitFor(() => expect(reads).toBe(2));
+      await act(async () => {});
+      expect(reads).toBe(2);
+    });
+
+    it("reads the workout once after a change that was tried again is saved", async () => {
+      updateErrors = [{ code: "", message: "TypeError: Network request failed" }];
+      const { result } = await setupOnScreen();
+
+      await act(() => result.current.update.mutateAsync({ setId: "s1", patch: { reps: 9 } }));
+
+      expect(calls).toHaveLength(2);
+      await waitFor(() => expect(reads).toBe(2));
+    });
+
+    // After a refusal only the database can be trusted.
+    it("still reads the workout again after a change made online is refused", async () => {
+      updateErrors = [finished];
+      const { result } = await setupOnScreen();
+
+      await act(async () => result.current.update.mutate({ setId: "s1", patch: { reps: 9 } }));
+
+      await waitFor(() => expect(reads).toBe(2));
     });
   });
 

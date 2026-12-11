@@ -19,9 +19,11 @@ import { shiftDays } from "@/lib/workoutDay";
 import { applySetPatch, removeSet } from "./cache";
 import {
   dropWorkoutMutations,
+  hasWaited,
   isPendingWorkoutChange,
   isStuckWorkoutChange,
   isWorkoutChange,
+  watchWaitedChanges,
   watchWorkoutFailures,
   workoutMutations,
   workoutScope,
@@ -263,6 +265,8 @@ export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
   const qc = useQueryClient();
   // Counts the failures toward stuck; `registerWorkoutOffline` already does on the app's client.
   useState(() => watchWorkoutFailures(qc));
+  // Marks the changes that wait (`hasWaited`); the set changes already do on their client.
+  useState(() => watchWaitedChanges(qc));
   const isOnline = useIsOnline();
   const failures = useMutationState<number>({
     filters: { predicate: isPendingWorkoutChange(workoutId) },
@@ -282,39 +286,22 @@ export const useWorkoutSync = (workoutId: string, onRefused?: () => void) => {
   // then was refused is told once its queue is done and the workout is read again.
   // One made online and refused at once only gets the screen's own message.
   const refused = useRef(false);
-  const waited = useRef(new Set<number>());
   const [refusals, setRefusals] = useState(0);
   const onRefusedRef = useRef(onRefused);
   useEffect(() => {
     onRefusedRef.current = onRefused;
   });
-  useEffect(() => {
-    const cache = qc.getMutationCache();
-    const ids = waited.current;
-    // Already waiting when the screen opens: queued before, or restored from the phone.
-    cache
-      .findAll({ predicate: isPendingWorkoutChange(workoutId) })
-      .forEach((mutation) => ids.add(mutation.mutationId));
-    return cache.subscribe((event) => {
-      if (event.type !== "added" && event.type !== "updated") return;
-      const { mutation } = event;
-      if (!isWorkoutChange(workoutId)(mutation)) return;
-      if (event.type === "updated" && event.action.type === "error") {
-        if (ids.delete(mutation.mutationId)) {
-          refused.current = true;
-          setRefusals((count) => count + 1);
-        }
-      } else if (
-        mutation.state.isPaused ||
-        mutation.state.failureCount > 0 ||
-        (event.type === "added" && mutation.state.status === "pending")
-      ) {
-        ids.add(mutation.mutationId);
-      } else if (mutation.state.status === "success") {
-        ids.delete(mutation.mutationId);
-      }
-    });
-  }, [qc, workoutId]);
+  useEffect(
+    () =>
+      qc.getMutationCache().subscribe((event) => {
+        if (event.type !== "updated" || event.action.type !== "error") return;
+        const { mutation } = event;
+        if (!isWorkoutChange(workoutId)(mutation) || !hasWaited(qc, mutation)) return;
+        refused.current = true;
+        setRefusals((count) => count + 1);
+      }),
+    [qc, workoutId]
+  );
   useEffect(() => {
     if (pending > 0 || !refused.current) return;
     refused.current = false;

@@ -103,16 +103,67 @@ export const isWorkoutChange = (workoutId: string) => (mutation: Mutation) =>
 export const isPendingWorkoutChange = (workoutId: string) => (mutation: Mutation) =>
   isWorkoutChange(workoutId)(mutation) && mutation.state.status === "pending";
 
+/** The workout changes of each client that waited, and the workouts with one not yet read again. */
+const waitedChanges = new WeakMap<
+  QueryClient,
+  { changes: WeakSet<Mutation>; workouts: Set<string | undefined> }
+>();
+
 /**
- * Once the last waiting change of the workout is done, saved or refused, its
- * exercises are read again: a read made meanwhile (on reconnecting, on opening
- * the app) may show the database from before the queue went through, and after
- * a refusal only the database can be trusted.
+ * Whether a workout change waited: it was paused (offline, or behind another
+ * change of the workout), tried again, or restored from the phone after a
+ * restart. One saved or refused at once while online did not.
  */
-const refreshWhenDone = (qc: QueryClient, workoutId: string) =>
-  qc.isMutating({ predicate: isWorkoutChange(workoutId) }) <= 1
-    ? qc.invalidateQueries(exercisesOf(workoutId))
-    : undefined;
+export const hasWaited = (qc: QueryClient, mutation: Mutation) =>
+  waitedChanges.get(qc)?.changes.has(mutation) ?? false;
+
+/**
+ * Marks the workout changes that wait (see `hasWaited`). The ones already pending
+ * when it starts count as waiting: they were queued before, or restored from the
+ * phone. Watching a client twice does nothing.
+ */
+export function watchWaitedChanges(qc: QueryClient) {
+  if (waitedChanges.has(qc)) return;
+  const waited = { changes: new WeakSet<Mutation>(), workouts: new Set<string | undefined>() };
+  waitedChanges.set(qc, waited);
+  const mark = (mutation: Mutation) => {
+    waited.changes.add(mutation);
+    waited.workouts.add(mutation.options.scope?.id);
+  };
+  const cache = qc.getMutationCache();
+  cache
+    .getAll()
+    .filter((mutation) => isWorkoutMutation(mutation) && mutation.state.status === "pending")
+    .forEach(mark);
+  cache.subscribe((event) => {
+    if (event.type !== "added" && event.type !== "updated") return;
+    // A refusal counts as a failure too; it does not make the change one that waited.
+    if (event.type === "updated" && event.action.type === "error") return;
+    const { mutation } = event;
+    if (!isWorkoutMutation(mutation)) return;
+    if (
+      mutation.state.isPaused ||
+      mutation.state.failureCount > 0 ||
+      (event.type === "added" && mutation.state.status === "pending")
+    ) {
+      mark(mutation);
+    }
+  });
+}
+
+/**
+ * Once the last change of the workout is done, its exercises are read again if
+ * one of the changes waited (see `hasWaited`): a read made meanwhile (on
+ * reconnecting, on opening the app) may show the database from before the queue
+ * went through. They are read again after a refusal too: then only the database
+ * can be trusted. A change saved at once while online already shows what the
+ * database has, so it reads nothing.
+ */
+function refreshWhenDone(qc: QueryClient, workoutId: string, refused = false) {
+  if (qc.isMutating({ predicate: isWorkoutChange(workoutId) }) > 1) return;
+  const waited = waitedChanges.get(qc)?.workouts.delete(workoutScope(workoutId).id) ?? false;
+  return waited || refused ? qc.invalidateQueries(exercisesOf(workoutId)) : undefined;
+}
 
 /**
  * A failure that can pass (no connection, a server error for a moment, no
@@ -202,8 +253,18 @@ function putBackEdit(qc: QueryClient, workoutId: string, context: EditContext | 
   }
 }
 
+/**
+ * Starts watching which changes of the client wait (`watchWaitedChanges`) before a
+ * set change is built, so even one paused as it starts is seen. It adds no option.
+ */
+const watched = (qc: QueryClient) => {
+  watchWaitedChanges(qc);
+  return {};
+};
+
 export const workoutMutations = {
   updateSet: (qc: QueryClient): MutationOptions<void, Error, UpdateSetVariables, EditContext> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.updateSet,
     mutationFn: withSession(qc, ({ setId, patch }: UpdateSetVariables) => updateWorkoutSet(setId, patch)),
     onMutate: async ({ workoutId, setId, patch }) => {
@@ -217,12 +278,13 @@ export const workoutMutations = {
       return { before: values ? { setId, values } : null };
     },
     onError: (_error, { workoutId }, context) => putBackEdit(qc, workoutId, context),
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
   /** The new set is on the table at once, with the id it will be saved with. */
   addSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, AddSetVariables> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.addSet,
     mutationFn: withSession(qc, ({ id, workoutExerciseId, position, weight, reps }: AddSetVariables) =>
       addWorkoutSet({ id, workoutExerciseId, position, weight, reps })
@@ -246,11 +308,12 @@ export const workoutMutations = {
         exercisesOf(workoutId),
         (data) => data && removeSet(data, id)
       ),
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
   deleteSet: (qc: QueryClient): MutationOptions<void, Error, DeleteSetVariables, DeleteContext> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.deleteSet,
     mutationFn: withSession(qc, ({ setId }: DeleteSetVariables) => deleteWorkoutSet(setId)),
     onMutate: async ({ workoutId, setId }) => {
@@ -272,7 +335,7 @@ export const workoutMutations = {
             : appendSet(data, removed.workoutExerciseId, removed.set))
       );
     },
-    onSettled: (_data, _error, { workoutId }) => refreshWhenDone(qc, workoutId),
+    onSettled: (_data, error, { workoutId }) => refreshWhenDone(qc, workoutId, !!error),
     retry,
   }),
 
@@ -282,6 +345,7 @@ export const workoutMutations = {
    * when the workout was finished in the meantime.
    */
   restoreSet: (qc: QueryClient): MutationOptions<WorkoutSet, Error, RestoreSetVariables> => ({
+    ...watched(qc),
     mutationKey: workoutMutationKeys.restoreSet,
     mutationFn: withSession(qc, ({ workoutId, workoutExerciseId, id, set }: RestoreSetVariables) => {
       // Read now, not when it was deleted: the person may have added a set since.
@@ -421,6 +485,8 @@ export function registerWorkoutOffline(qc: QueryClient, { gcTime }: { gcTime: nu
   qc.setQueryDefaults(["activeWorkout"], { gcTime });
   qc.setQueryDefaults(["workoutExercises"], { gcTime });
   watchWorkoutFailures(qc);
+  // Before the saved changes are read back, so they count as waiting.
+  watchWaitedChanges(qc);
 }
 
 /**
