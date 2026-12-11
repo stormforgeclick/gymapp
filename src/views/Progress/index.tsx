@@ -207,7 +207,8 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
   return (
     <ScreenContainer testID="screen-progress">
       <ScreenHeader
-        title={t("progress.title")}
+        // Tab titles are written in capitals, like RUTINAS or PERFIL.
+        title={t("progress.title").toLocaleUpperCase(language)}
         right={
           <IconButton
             icon="history"

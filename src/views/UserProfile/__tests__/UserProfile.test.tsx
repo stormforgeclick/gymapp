@@ -30,7 +30,8 @@ jest.mock("expo-router", () => ({
   useRouter: () => ({ back: jest.fn(), push: jest.fn() }),
   useLocalSearchParams: () => ({ id: "u-juan" }),
 }));
-jest.mock("@/providers/DialogProvider", () => ({ useDialog: () => ({ show: jest.fn() }) }));
+const mockShow = jest.fn();
+jest.mock("@/providers/DialogProvider", () => ({ useDialog: () => ({ show: mockShow }) }));
 
 jest.mock("@/hooks/api/gymbros", () => ({
   useCancelRequest: jest.fn(),
@@ -64,10 +65,13 @@ const routine = (id: string, splitId: string, splitName: string) => ({
 });
 
 const importMutate = jest.fn();
+const removeMutate = jest.fn();
 const mutation = () => ({ mutate: jest.fn(), isPending: false });
 
 beforeEach(() => {
   importMutate.mockReset();
+  removeMutate.mockReset();
+  mockShow.mockReset();
   (useGymbroProfile as jest.Mock).mockReturnValue({
     data: {
       id: "u-juan",
@@ -95,7 +99,7 @@ beforeEach(() => {
   (useSendGymbroRequest as jest.Mock).mockReturnValue(mutation());
   (useRespondToRequest as jest.Mock).mockReturnValue(mutation());
   (useCancelRequest as jest.Mock).mockReturnValue(mutation());
-  (useRemoveGymbro as jest.Mock).mockReturnValue(mutation());
+  (useRemoveGymbro as jest.Mock).mockReturnValue({ mutate: removeMutate, isPending: false });
 });
 
 const setup = () =>
@@ -181,5 +185,93 @@ describe("UserProfile, saving a whole split", () => {
     await fireEvent.press(button);
 
     expect(importMutate).not.toHaveBeenCalled();
+  });
+});
+
+type DialogAction = { label: string; variant: string; onPress?: () => void };
+type DialogOptions = { title: string; message?: string; actions: DialogAction[] };
+
+/** The options of the n-th dialog shown, and a way to press one of its actions. */
+const dialog = (n: number) => {
+  const options = mockShow.mock.calls[n][0] as DialogOptions;
+  const press = (label: string) => options.actions.find((action) => action.label === label)?.onPress?.();
+  return { options, press };
+};
+
+describe("UserProfile, removing a gymbro", () => {
+  it("keeps the remove action out of the main buttons", async () => {
+    await setup();
+
+    expect(screen.getByLabelText("Gymbro")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Quitar de mis gymbros" })).toBeNull();
+    expect(screen.queryByText("Quitar de mis gymbros")).toBeNull();
+  });
+
+  it("opens a menu from the header, asks to confirm, and only then removes", async () => {
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Opciones de Juan" }));
+
+    expect(mockShow).toHaveBeenCalledTimes(1);
+    const menu = dialog(0);
+    expect(menu.options.actions.map((action) => [action.label, action.variant])).toEqual([
+      ["Quitar de mis gymbros", "destructive"],
+      ["Cancelar", "cancel"],
+    ]);
+    menu.press("Quitar de mis gymbros");
+    expect(removeMutate).not.toHaveBeenCalled();
+
+    expect(mockShow).toHaveBeenCalledTimes(2);
+    const confirm = dialog(1);
+    expect(confirm.options.title).toBe("Quitar gymbro");
+    expect(confirm.options.message).toBe(
+      "¿Quitar a Juan de tus gymbros? Dejarás de ver sus rutinas compartidas."
+    );
+    confirm.press("Quitar de mis gymbros");
+
+    expect(removeMutate).toHaveBeenCalledTimes(1);
+    expect(removeMutate).toHaveBeenCalledWith("u-juan", expect.anything());
+  });
+
+  it("does not remove when the confirmation is cancelled", async () => {
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Opciones de Juan" }));
+    dialog(0).press("Quitar de mis gymbros");
+    dialog(1).press("Cancelar");
+
+    expect(removeMutate).not.toHaveBeenCalled();
+  });
+
+  it("offers no menu when the person is not a gymbro", async () => {
+    (useGymbroProfile as jest.Mock).mockReturnValue({
+      data: {
+        id: "u-juan",
+        user_name: "juan",
+        first_name: "Juan",
+        last_name: null,
+        avatar_url: null,
+        bio: null,
+        relation: "none",
+        friendship_id: null,
+        is_self: false,
+        can_view_full: false,
+      },
+      isLoading: false,
+      isError: false,
+      refetch: jest.fn(),
+    });
+    await setup();
+
+    expect(screen.queryByRole("button", { name: "Opciones de Juan" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Agregar a mis gymbros" })).toBeTruthy();
+  });
+});
+
+describe("UserProfile, title", () => {
+  it("shows the title in capitals, like the other screens", async () => {
+    await setup();
+
+    expect(screen.getByRole("header", { name: "PERFIL" })).toBeTruthy();
   });
 });

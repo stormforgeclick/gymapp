@@ -7,6 +7,7 @@ import { ThemedText } from "@/components/themed-text";
 import Avatar from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import IconButton from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import Section from "@/components/ui/Section";
@@ -186,6 +187,40 @@ const UserProfileScreen = () => {
     );
   };
 
+  // Removing a gymbro is rare and can't be undone, so it waits in the header menu
+  // instead of among the main buttons, and still asks before doing it.
+  const canRemove = !!profile && !profile.is_self && profile.relation === "accepted";
+  const personName = profile ? (displayName(profile) ?? t("profile.noName")) : "";
+
+  const confirmRemove = () => {
+    if (!profile) return;
+    dialog.show({
+      title: t("gymbros.removeConfirmTitle"),
+      message: t("gymbros.removeConfirmMessage", { name: personName }),
+      actions: [
+        { label: t("common.cancel"), variant: "cancel" },
+        {
+          label: t("gymbros.remove"),
+          variant: "destructive",
+          onPress: () =>
+            remove.mutate(profile.id, {
+              onSuccess: () => toast.show(t("gymbros.removed")),
+              onError: showError,
+            }),
+        },
+      ],
+    });
+  };
+
+  const openMenu = () =>
+    dialog.show({
+      title: personName,
+      actions: [
+        { label: t("gymbros.remove"), variant: "destructive", onPress: confirmRemove },
+        { label: t("common.cancel"), variant: "cancel" },
+      ],
+    });
+
   const renderBody = () => {
     if (isLoading) {
       return (
@@ -241,24 +276,6 @@ const UserProfileScreen = () => {
       cancel.mutate(profile.friendship_id!, {
         onSuccess: () => toast.show(t("gymbros.requestCancelled")),
         onError: showError,
-      });
-
-    const confirmRemove = () =>
-      dialog.show({
-        title: t("gymbros.removeConfirmTitle"),
-        message: t("gymbros.removeConfirmMessage", { name }),
-        actions: [
-          { label: t("common.cancel"), variant: "cancel" },
-          {
-            label: t("gymbros.remove"),
-            variant: "destructive",
-            onPress: () =>
-              remove.mutate(profile.id, {
-                onSuccess: () => toast.show(t("gymbros.removed")),
-                onError: showError,
-              }),
-          },
-        ],
       });
 
     const renderActions = () => {
@@ -334,13 +351,6 @@ const UserProfileScreen = () => {
                   {t("gymbros.isGymbro")}
                 </ThemedText>
               </View>
-              <Button
-                label={t("gymbros.remove")}
-                variant="danger"
-                onPress={confirmRemove}
-                loading={remove.isPending}
-                disabled={busy}
-              />
             </>
           );
 
@@ -465,9 +475,20 @@ const UserProfileScreen = () => {
   return (
     <ScreenContainer edges={["top", "bottom"]}>
       <ScreenHeader
-        title={t("gymbros.profileTitle")}
+        // Screen titles are written in capitals, like PERFIL or EDITAR PERFIL.
+        title={t("gymbros.profileTitle").toLocaleUpperCase(language)}
         size="headline"
         onBack={() => router.back()}
+        right={
+          canRemove && (
+            <IconButton
+              icon="dots-vertical"
+              onPress={openMenu}
+              disabled={busy}
+              accessibilityLabel={t("splits.menuA11y", { name: personName })}
+            />
+          )
+        }
       />
       {renderBody()}
     </ScreenContainer>

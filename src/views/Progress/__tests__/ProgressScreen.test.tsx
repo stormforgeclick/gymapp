@@ -163,6 +163,13 @@ describe("ProgressScreen", () => {
     refetch.mockReset();
   });
 
+  it("shows the title in capitals, like the other tabs", async () => {
+    await setup();
+
+    expect(screen.getByRole("header", { name: "PROGRESO" })).toBeTruthy();
+    expect(screen.queryByText("Progreso")).toBeNull();
+  });
+
   it("opens the history of workouts from the header", async () => {
     await setup();
 
