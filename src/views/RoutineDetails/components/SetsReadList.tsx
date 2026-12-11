@@ -5,6 +5,7 @@ import { Spacing } from "@/constants/theme";
 import type { RoutineExerciseSet } from "@/hooks/api/routineExercises/queries";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { repRange } from "@/lib/format";
 
 interface SetsReadListProps {
   sets: RoutineExerciseSet[];
@@ -41,10 +42,7 @@ const SetsReadList = ({ sets, compact = false }: SetsReadListProps) => {
   return (
     <View style={[styles.list, compact && styles.listCompact]}>
       {sets.map((s, i) => {
-        const reps =
-          s.min_reps === s.max_reps
-            ? `${s.min_reps}`
-            : `${s.min_reps}-${s.max_reps}`;
+        const reps = repRange(s.min_reps, s.max_reps);
 
         return (
           <View

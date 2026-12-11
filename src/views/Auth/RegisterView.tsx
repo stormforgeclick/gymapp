@@ -13,6 +13,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { authErrorKey } from "@/lib/authErrors";
+import { openLegal } from "@/lib/legal";
 
 import {
   validateAll,
@@ -231,11 +232,21 @@ export function RegisterView() {
 
           <ThemedText type="label" tone="secondary" style={styles.terms}>
             {t("auth.register.termsPrefix")}{" "}
-            <ThemedText type="label" tone="accent" accessibilityRole="link">
+            <ThemedText
+              type="label"
+              tone="accent"
+              accessibilityRole="link"
+              onPress={() => openLegal("terms", language)}
+            >
               {t("auth.register.terms")}
             </ThemedText>{" "}
             {t("auth.register.and")}{" "}
-            <ThemedText type="label" tone="accent" accessibilityRole="link">
+            <ThemedText
+              type="label"
+              tone="accent"
+              accessibilityRole="link"
+              onPress={() => openLegal("privacy", language)}
+            >
               {t("auth.register.privacy")}
             </ThemedText>
           </ThemedText>

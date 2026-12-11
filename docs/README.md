@@ -15,6 +15,7 @@ Esta carpeta es la guía para quien se incorpora al proyecto. Se mantiene junto 
 | Mandar tu primer PR | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Construir y repartir una versión a testers (mantenedores) | [lanzamiento.md](lanzamiento.md) |
 | Entender por qué se hizo algo de cierta manera | [decisiones.md](decisiones.md) |
+| Publicar o actualizar los términos y la privacidad | [legal.md](legal.md) |
 | Resolver un error raro de instalación, Supabase o npm | [problemas-conocidos.md](problemas-conocidos.md) |
 
 Orden recomendado para tu primer día: **empezar → arquitectura → CONTRIBUTING**. El resto, cuando lo necesites.

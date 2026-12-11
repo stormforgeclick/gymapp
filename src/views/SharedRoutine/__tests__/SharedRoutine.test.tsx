@@ -157,3 +157,22 @@ describe("SharedRoutine, saving a copy", () => {
     expect(importMutate).not.toHaveBeenCalled();
   });
 });
+
+describe("SharedRoutine, planned sets", () => {
+  it("shows a rep range with an en dash", async () => {
+    (useSharedRoutineExercises as jest.Mock).mockReturnValue({
+      data: [
+        makeRoutineExercise({
+          id: "a",
+          name: "sentadilla",
+          sets: [{ id: "s1", position: 1, min_reps: 8, max_reps: 12, weight: null }],
+        }),
+      ],
+      isLoading: false,
+    });
+    await setup();
+
+    expect(screen.getByText("8–12 reps")).toBeTruthy();
+    expect(screen.queryByText("8-12 reps")).toBeNull();
+  });
+});

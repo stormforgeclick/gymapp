@@ -582,6 +582,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"delete_my_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "delete_routine":
 { Args: { "p_id": string }; Returns: string
                            },

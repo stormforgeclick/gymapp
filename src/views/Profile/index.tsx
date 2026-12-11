@@ -28,6 +28,7 @@ import { useT } from "@/i18n";
 import { displayName } from "@/lib/profile";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
+import { privacyOptions } from "./components/privacyOptions";
 import SplitSharingRow from "./components/SplitSharingRow";
 
 const AVATAR_SIZE = 96;
@@ -98,11 +99,6 @@ const ProfileScreen = () => {
   const { data: splits } = useSplits();
   const setSplitPrivacy = useSetSplitPrivacy();
 
-  const privacyOptions: { value: ProfilePrivacy; label: string }[] = [
-    { value: "public", label: t("profile.privacy.public") },
-    { value: "gymbros", label: t("profile.privacy.gymbros") },
-    { value: "private", label: t("profile.privacy.private") },
-  ];
 
   const privacyHelp: Record<ProfilePrivacy, string> = {
     public: t("profile.privacy.publicHelp"),
@@ -279,8 +275,8 @@ const ProfileScreen = () => {
         />
 
         <Section title={t("profile.privacy.title")}>
-          <SegmentedControl
-            options={privacyOptions}
+          <SegmentedControl<ProfilePrivacy>
+            options={privacyOptions(t)}
             value={profile.profile_privacy}
             onChange={changePrivacy}
             accessibilityLabel={t("profile.privacy.a11y")}

@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 
 import { useLogin, useRegister } from "@/hooks/api/auth";
 import { LoginView } from "../LoginView";
@@ -14,7 +16,8 @@ jest.mock("expo-localization", () => ({
 jest.mock("@react-native-async-storage/async-storage", () =>
   jest.requireActual("@react-native-async-storage/async-storage/jest/async-storage-mock")
 );
-jest.mock("expo-router", () => ({ router: { replace: jest.fn() } }));
+jest.mock("expo-router", () => ({ router: { replace: jest.fn(), push: jest.fn() } }));
+jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn(() => Promise.resolve()) }));
 jest.mock("@/hooks/api/auth", () => ({ useLogin: jest.fn(), useRegister: jest.fn() }));
 
 // What Supabase answers: a stable code and an English message.
@@ -66,5 +69,42 @@ describe("auth errors", () => {
       expect(screen.getByText("Algo salió mal. Inténtalo de nuevo.")).toBeTruthy();
       expect(screen.queryByText("Database error saving new user")).toBeNull();
     });
+
+    it("says that the email is not valid", async () => {
+      failWith(useRegister, supabaseError("email_address_invalid", 'Email address "a@b" is invalid'));
+      await render(<RegisterView />);
+
+      expect(screen.getByText("El correo no es válido")).toBeTruthy();
+    });
+  });
+});
+
+describe("auth links", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("opens the terms and the privacy policy from the sign-up footer, in the app's language", async () => {
+    failWith(useRegister, null);
+    await render(<RegisterView />);
+
+    await fireEvent.press(screen.getByText("Términos de uso"));
+    await fireEvent.press(screen.getByText("Política de privacidad"));
+
+    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
+      1,
+      "https://stormforgeclick.github.io/gymapp/legal/terms-es.html"
+    );
+    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
+      2,
+      "https://stormforgeclick.github.io/gymapp/legal/privacy-es.html"
+    );
+  });
+
+  it("goes from log in to the forgotten password screen", async () => {
+    failWith(useLogin, null);
+    await render(<LoginView />);
+
+    await fireEvent.press(screen.getByText("¿Olvidaste tu contraseña?"));
+
+    expect(router.push).toHaveBeenCalledWith("/forgot-password");
   });
 });

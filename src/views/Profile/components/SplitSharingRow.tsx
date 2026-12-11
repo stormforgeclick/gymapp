@@ -8,6 +8,7 @@ import type { Split, SplitPrivacy } from "@/hooks/api/splits/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { privacyOptions } from "./privacyOptions";
 
 interface SplitSharingRowProps {
   split: Split;
@@ -39,11 +40,7 @@ const SplitSharingRow = ({ split, onChange }: SplitSharingRowProps) => {
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
 
-  const options: { value: SplitPrivacy; label: string }[] = [
-    { value: "private", label: t("splits.visibility.private") },
-    { value: "gymbros", label: t("splits.visibility.gymbros") },
-    { value: "public", label: t("splits.visibility.public") },
-  ];
+  const options = privacyOptions(t);
 
   return (
     <View style={styles.card}>
@@ -63,7 +60,7 @@ const SplitSharingRow = ({ split, onChange }: SplitSharingRowProps) => {
         </ThemedText>
       </View>
 
-      <SegmentedControl
+      <SegmentedControl<SplitPrivacy>
         options={options}
         value={split.privacy}
         onChange={onChange}
