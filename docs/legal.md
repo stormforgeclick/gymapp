@@ -36,11 +36,11 @@ Los textos llevan marcadores entre corchetes. Antes de publicarlos como definiti
 
 | Español | Inglés | Qué poner |
 |---|---|---|
-| `[RESPONSABLE]` | `[RESPONSIBLE PARTY]` | Quién ofrece la app y responde por los datos (persona o empresa). |
-| `[CORREO DE CONTACTO]` | `[CONTACT EMAIL]` | Un correo para dudas y peticiones sobre datos. |
-| `[PAÍS/JURISDICCIÓN]` | `[COUNTRY/JURISDICTION]` | La ley que rige los términos y los derechos de privacidad. |
-| `[REGIÓN DE SUPABASE]` | `[SUPABASE REGION]` | La región del proyecto de Supabase (en su panel: Project Settings → General). |
-| `[EDAD MÍNIMA]` | `[MINIMUM AGE]` | La edad mínima para usar la app. |
+| `[RESPONSABLE]` | `[RESPONSIBLE PARTY]` | Quién ofrece la app y responde por los datos (persona o empresa). Completado: Stormforge. |
+| `[CORREO DE CONTACTO]` | `[CONTACT EMAIL]` | Un correo para dudas y peticiones sobre datos. Completado: admin@stormforge.click. |
+| `[PAÍS/JURISDICCIÓN]` | `[COUNTRY/JURISDICTION]` | La ley que rige los términos y los derechos de privacidad. Completado: México. |
+| `[REGIÓN DE SUPABASE]` | `[SUPABASE REGION]` | La región del proyecto de Supabase (en su panel: Project Settings → General). Completado: us-east-1 (Virginia del Norte, EE. UU.). |
+| `[EDAD MÍNIMA]` | `[MINIMUM AGE]` | La edad mínima para usar la app. Completado: 16. |
 
 Quita también el aviso de borrador (el recuadro bajo el título y el comentario al inicio de cada archivo) y actualiza la fecha de «Última actualización» / «Last updated» cada vez que cambie el texto.
 
