@@ -17,7 +17,7 @@ Progress shows a list of muscles with how much each one was trained, how recover
   - Ships by OTA: no native change. A migration is allowed if needed, with a rollback.
   - Copy in es/en (tú).
 
-## Design (proposal, to confirm before implementing)
+## Design (approved by the user, L4)
 
 - **What counts as a set:** a checked set with reps > 0. These are the sets Progress already reads (`get_progress_sessions`).
   - It is dated by `completed_at`, falling back to the workout day.
@@ -33,8 +33,7 @@ Progress shows a list of muscles with how much each one was trained, how recover
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S3, S4 (data + computation) | | |
-| T2 | S2, S5 (screen + copy) | | |
+| T1 | S1–S5 (data, computation, screen) | worker | |
 
 ## Log
 
@@ -44,3 +43,4 @@ Progress shows a list of muscles with how much each one was trained, how recover
   - 40 exercises locally; production likely has more.
   - Primary muscle via `target_id` → `targets`; secondary muscles via `exercise_secondary_muscles` → `muscle_groups` (75 rows locally).
   - Names overlap between the two tables.
+- **L4** (user): "ok x2". This approves the design: the 12-muscle list, primary = 1 set and each secondary = 0.5.
