@@ -8,9 +8,14 @@ import {
   logout,
   register,
   requestPasswordReset,
-  updatePassword,
+  resetPasswordWithLink,
 } from "./queries";
-import type { ChangePasswordInput, LoginCredentials, RegisterCredentials } from "./queries";
+import type {
+  ChangePasswordInput,
+  LoginCredentials,
+  RecoveryTokens,
+  RegisterCredentials,
+} from "./queries";
 
 export { useAuth as useSession };
 
@@ -50,8 +55,10 @@ export function useRequestPasswordReset() {
   });
 }
 
-export function useUpdatePassword() {
+/** Saves the new password of a reset link, then enters the app (see `resetPasswordWithLink`). */
+export function useResetPassword() {
   return useMutation({
-    mutationFn: (password: string) => updatePassword(password),
+    mutationFn: ({ tokens, password }: { tokens: RecoveryTokens; password: string }) =>
+      resetPasswordWithLink(tokens, password),
   });
 }

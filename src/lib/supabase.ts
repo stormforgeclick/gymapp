@@ -14,3 +14,18 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: false,
   },
 });
+
+/**
+ * A client of the same project that keeps its session only in memory and never
+ * refreshes it: what it signs in to does not touch the session of the app
+ * (`supabase`), and goes away with it. For one-off calls with someone else's
+ * tokens, like saving the new password of a reset link.
+ */
+export const createDetachedClient = () =>
+  createClient<Database>(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
