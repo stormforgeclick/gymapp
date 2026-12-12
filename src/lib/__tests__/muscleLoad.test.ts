@@ -1,0 +1,224 @@
+import type { ExerciseMuscles, ProgressSet } from "@/hooks/api/progress/queries";
+import {
+  MUSCLE_BY_NAME,
+  RECOVERY_HOURS,
+  SPIKE_RATIO,
+  VOLUME_HIGH,
+  VOLUME_LOW,
+  loadExerciseIds,
+  muscleForName,
+  muscleLoad,
+  type MuscleLoad,
+} from "@/lib/muscleLoad";
+import { makeProgressSession } from "@/test-utils/factories";
+
+// Sunday 29 Nov 2026 at noon, on the phone's clock.
+const now = new Date(2026, 10, 29, 12);
+const HOUR = 60 * 60 * 1000;
+const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR).toISOString();
+const daysAgo = (days: number) => hoursAgo(days * 24);
+
+const counted = (count: number, completedAt: string | null): ProgressSet[] =>
+  Array.from({ length: count }, () => ({ weight: 60, reps: 10, completed_at: completedAt }));
+
+let workoutCount = 0;
+/** One exercise of one workout, its sets all checked at `completedAt`. */
+const row = (exercise: string, count: number, completedAt: string | null, startedAt = completedAt) => {
+  workoutCount += 1;
+  return makeProgressSession({
+    workout_id: `w-${workoutCount}`,
+    gymbro_exercise_id: exercise,
+    started_at: startedAt ?? daysAgo(100),
+    finished_at: startedAt ?? daysAgo(100),
+    sets: counted(count, completedAt),
+    checked_times: completedAt ? Array.from({ length: count }, () => completedAt) : [],
+  });
+};
+
+const exercises: Record<string, ExerciseMuscles> = {
+  // Chest press: "chest" is the same muscle as "pectorals", so it adds nothing.
+  bench: { target: "pectorals", secondary: ["shoulders", "triceps", "chest"] },
+  // Two secondaries that are the same muscle count once.
+  press: { target: "delts", secondary: ["deltoids", "shoulders", "traps"] },
+  curl: { target: "biceps", secondary: [] },
+  squat: { target: "quads", secondary: ["glutes"] },
+  // Its secondary adds half a set to the biceps.
+  row: { target: "lats", secondary: ["biceps"] },
+  cardio: { target: "cardiovascular system", secondary: ["tail"] },
+};
+
+const byMuscle = (loads: MuscleLoad[]) => Object.fromEntries(loads.map((load) => [load.muscle, load]));
+
+describe("muscleForName", () => {
+  // Every name in the catalog (targets and muscle_groups of the local database and seeds).
+  const catalog = [
+    "abdominals", "abductors", "abs", "adductors", "ankle stabilizers", "ankles", "biceps",
+    "calves", "chest", "core", "deltoids", "delts", "forearms", "glutes", "hamstrings", "hands",
+    "hip flexors", "latissimus dorsi", "lats", "levator scapulae", "lower back", "obliques",
+    "pectorals", "quadriceps", "quads", "rhomboids", "rotator cuff", "serratus anterior",
+    "shoulders", "soleus", "spine", "trapezius", "traps", "triceps", "upper back",
+    "wrist extensors", "wrist flexors", "wrists",
+  ];
+
+  it.each(catalog)("maps %p to one of the twelve muscles", (name) => {
+    expect(muscleForName(name)).toEqual(expect.any(String));
+  });
+
+  it("folds the names the two tables share into the same muscle", () => {
+    expect(muscleForName("traps")).toBe("traps");
+    expect(muscleForName("trapezius")).toBe("traps");
+    expect(muscleForName("quads")).toBe(muscleForName("quadriceps"));
+    expect(muscleForName("delts")).toBe(muscleForName("shoulders"));
+    expect(muscleForName("abs")).toBe(muscleForName("abdominals"));
+    expect(muscleForName("lats")).toBe("back");
+    expect(muscleForName("upper back")).toBe("back");
+    expect(muscleForName("rhomboids")).toBe("back");
+    expect(muscleForName("lower back")).toBe("back");
+  });
+
+  it("reads the name whatever its case or spaces", () => {
+    expect(muscleForName("  Upper Back ")).toBe("back");
+  });
+
+  it("leaves out the cardiovascular system and names it does not know", () => {
+    expect(muscleForName("cardiovascular system")).toBeNull();
+    expect(muscleForName("tail")).toBeNull();
+    expect(MUSCLE_BY_NAME["cardiovascular system"]).toBeNull();
+  });
+});
+
+describe("muscleLoad", () => {
+  it("counts 1 for the primary muscle and 0.5 for each distinct secondary one", () => {
+    const { muscles } = muscleLoad([row("bench", 2, hoursAgo(60)), row("press", 2, hoursAgo(60))], exercises, now);
+    const load = byMuscle(muscles);
+
+    expect(load.chest.weeklySets).toBe(2);
+    // 2 from the press (primary) + 1 from the bench (secondary); deltoids and shoulders count once.
+    expect(load.shoulders.weeklySets).toBe(3);
+    expect(load.triceps.weeklySets).toBe(1);
+    expect(load.traps.weeklySets).toBe(1);
+  });
+
+  it("counts the last 7 × 24 h: a set exactly 7 days old is out", () => {
+    const { muscles } = muscleLoad(
+      [row("curl", 1, daysAgo(7)), row("curl", 2, new Date(now.getTime() - 7 * 24 * HOUR + 60_000).toISOString())],
+      exercises,
+      now
+    );
+
+    expect(byMuscle(muscles).biceps.weeklySets).toBe(2);
+  });
+
+  it.each([
+    [9, true, 9.5, "low"],
+    [10, false, 10, "inRange"],
+    [20, false, 20, "inRange"],
+    [20, true, 20.5, "high"],
+  ])("with %p sets of curls (and a row: %p) it is %p sets, %p", (curls, withRow, sets, state) => {
+    const rows = [row("curl", curls as number, hoursAgo(60))];
+    if (withRow) rows.push(row("row", 1, hoursAgo(60)));
+
+    const biceps = byMuscle(muscleLoad(rows, exercises, now).muscles).biceps;
+
+    expect(biceps.weeklySets).toBe(sets);
+    expect(biceps.volumeState).toBe(state);
+  });
+
+  it("names its thresholds", () => {
+    expect([VOLUME_LOW, VOLUME_HIGH, RECOVERY_HOURS, SPIKE_RATIO]).toEqual([10, 20, 48, 1.5]);
+  });
+
+  it("is recovering 47 h after the last set but not 49 h after", () => {
+    const at47 = byMuscle(muscleLoad([row("curl", 1, hoursAgo(47))], exercises, now).muscles).biceps;
+    const at49 = byMuscle(muscleLoad([row("curl", 1, hoursAgo(49))], exercises, now).muscles).biceps;
+
+    expect(at47).toMatchObject({ hoursSinceLast: 47, recovering: true });
+    expect(at49).toMatchObject({ hoursSinceLast: 49, recovering: false });
+  });
+
+  it("takes the last set of the muscle, primary or secondary", () => {
+    const biceps = byMuscle(
+      muscleLoad([row("curl", 1, hoursAgo(100)), row("row", 1, hoursAgo(10))], exercises, now).muscles
+    ).biceps;
+
+    expect(biceps.hoursSinceLast).toBe(10);
+  });
+
+  // The four weeks before this one have 4 sets each: an average of 4.
+  const history = () => [1, 2, 3, 4].map((week) => row("curl", 4, daysAgo(week * 7 + 1)));
+
+  it("is no spike at exactly 1.5 times the average of the 4 weeks before", () => {
+    const biceps = byMuscle(muscleLoad([...history(), row("curl", 6, hoursAgo(60))], exercises, now).muscles).biceps;
+
+    expect(biceps.weeklySets).toBe(6);
+    expect(biceps.spike).toBe(false);
+  });
+
+  it("is a spike above 1.5 times the average of the 4 weeks before", () => {
+    const biceps = byMuscle(muscleLoad([...history(), row("curl", 7, hoursAgo(60))], exercises, now).muscles).biceps;
+
+    expect(biceps.weeklySets).toBe(7);
+    expect(biceps.spike).toBe(true);
+  });
+
+  it("averages over all 4 weeks, also the empty ones", () => {
+    // 8 sets three weeks ago: an average of 2, so 3 sets now are not a spike and 4 are.
+    const old = () => row("curl", 8, daysAgo(22));
+
+    expect(byMuscle(muscleLoad([old(), row("curl", 3, hoursAgo(60))], exercises, now).muscles).biceps.spike).toBe(false);
+    expect(byMuscle(muscleLoad([old(), row("curl", 4, hoursAgo(60))], exercises, now).muscles).biceps.spike).toBe(true);
+  });
+
+  it("is no spike without sets in the 4 weeks before: a first week is not a spike", () => {
+    const biceps = byMuscle(muscleLoad([row("curl", 25, hoursAgo(60))], exercises, now).muscles).biceps;
+
+    expect(biceps.spike).toBe(false);
+    expect(biceps.volumeState).toBe("high");
+  });
+
+  it("leaves out the names it does not know, and counts them", () => {
+    const { muscles, ignored } = muscleLoad([row("cardio", 2, hoursAgo(60))], exercises, now);
+
+    expect(muscles).toEqual([]);
+    expect(ignored).toEqual({ "cardiovascular system": 2, tail: 2 });
+  });
+
+  it("dates a set without a time on the day of its workout", () => {
+    // Started 30 h ago, logged before set times were kept.
+    const biceps = byMuscle(muscleLoad([row("curl", 3, null, hoursAgo(30))], exercises, now).muscles).biceps;
+
+    expect(biceps).toMatchObject({ weeklySets: 3, hoursSinceLast: 30, recovering: true });
+  });
+
+  it("lists the muscles trained in the last 28 days, the most sets first", () => {
+    const { muscles } = muscleLoad(
+      [row("curl", 2, daysAgo(20)), row("squat", 4, hoursAgo(60)), row("bench", 3, daysAgo(29))],
+      exercises,
+      now
+    );
+
+    expect(muscles.map((load) => [load.muscle, load.weeklySets])).toEqual([
+      ["quads", 4],
+      ["glutes", 2],
+      ["biceps", 0],
+    ]);
+  });
+
+  it("skips the exercises whose muscles it does not have", () => {
+    expect(muscleLoad([row("unknown", 3, hoursAgo(60))], exercises, now)).toEqual({ muscles: [], ignored: {} });
+  });
+});
+
+describe("loadExerciseIds", () => {
+  it("lists once each exercise with a set in the 5 weeks the load looks at", () => {
+    const rows = [
+      row("curl", 1, hoursAgo(60)),
+      row("curl", 1, daysAgo(10)),
+      row("squat", 1, daysAgo(34)),
+      row("bench", 1, daysAgo(35)),
+      row("press", 1, null, hoursAgo(30)),
+    ];
+
+    expect(loadExerciseIds(rows, now)).toEqual(["curl", "squat", "press"]);
+  });
+});

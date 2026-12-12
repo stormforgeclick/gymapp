@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 
-import type { ProgressSession, ProgressSet } from "@/hooks/api/progress/queries";
+import type { ExerciseMuscles, ProgressSession, ProgressSet } from "@/hooks/api/progress/queries";
 import { useActiveSplit, useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useActiveWorkout, useLastWorkouts } from "@/hooks/api/workouts";
-import { useProgressSessions } from "@/hooks/api/progress";
+import { useExerciseMuscles, useProgressSessions } from "@/hooks/api/progress";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
 import { makeProgressSession } from "@/test-utils/factories";
 import ProgressScreen from "..";
@@ -22,7 +22,10 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 
-jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
+jest.mock("@/hooks/api/progress", () => ({
+  useProgressSessions: jest.fn(),
+  useExerciseMuscles: jest.fn(),
+}));
 jest.mock("@/hooks/api/splits", () => ({
   useActiveSplit: jest.fn(),
   useActiveSplitRoutines: jest.fn(),
@@ -125,6 +128,8 @@ type Setup = {
   activeWorkout?: { id: string } | null;
   loading?: boolean;
   error?: boolean;
+  /** The catalog muscles of each exercise (null: not loaded); none by default, so muscle load stays hidden. */
+  muscles?: Record<string, ExerciseMuscles> | null;
 };
 
 const setup = async ({
@@ -135,7 +140,9 @@ const setup = async ({
   activeWorkout = null,
   loading = false,
   error = false,
+  muscles = {},
 }: Setup = {}) => {
+  (useExerciseMuscles as jest.Mock).mockReturnValue({ data: muscles ?? undefined });
   (useProgressSessions as jest.Mock).mockReturnValue({
     data: loading || error ? undefined : data,
     isLoading: loading,
@@ -463,6 +470,91 @@ describe("ProgressScreen", () => {
       await fireEvent.press(screen.getByRole("button", { name: "Semana del 9 nov: 1 entrenamiento" }));
 
       expect(screen.getAllByText("Semana del 9 nov: 1 entrenamiento").length).toBeGreaterThan(0);
+    });
+  });
+
+  describe("muscle load", () => {
+    const HOUR = 60 * 60 * 1000;
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR).toISOString();
+    const checked = (workout: string, exercise: string, count: number, time: string) =>
+      makeProgressSession({
+        workout_id: workout,
+        gymbro_exercise_id: exercise,
+        name: exercise,
+        started_at: time,
+        finished_at: time,
+        sets: Array.from({ length: count }, () => ({ weight: 50, reps: 8, completed_at: time })),
+        checked_times: Array.from({ length: count }, () => time),
+      });
+
+    const catalog: Record<string, ExerciseMuscles> = {
+      squat: { target: "quads", secondary: ["glutes", "quadriceps"] },
+      bench: { target: "pectorals", secondary: ["triceps"] },
+      curl: { target: "biceps", secondary: [] },
+    };
+    // Legs a lot 60 h ago, chest 20 h ago (still recovering), and biceps well
+    // above the 4 weeks before (0.5 a week on average).
+    const loadSessions = [
+      checked("old-curl", "curl", 2, hoursAgo(15 * 24)),
+      checked("legs", "squat", 22, hoursAgo(60)),
+      checked("arms", "curl", 2, hoursAgo(60)),
+      checked("chest", "bench", 3, hoursAgo(20)),
+    ];
+
+    const rows = () => screen.getAllByTestId("muscle-load-row");
+
+    it("lists the muscles trained, the most sets this week first, each read as one label", async () => {
+      await setup({ sessions: loadSessions, muscles: catalog });
+
+      expect(screen.getByRole("header", { name: "Carga por músculo" })).toBeTruthy();
+      expect(screen.getByText("Estimación a partir de las series que registraste.")).toBeTruthy();
+      expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+        "Cuádriceps: 22 series esta semana. Mucho.",
+        "Glúteos: 11 series esta semana. En rango.",
+        "Pecho: 3 series esta semana. Poco. Recuperándose, hace 20 h.",
+        "Bíceps: 2 series esta semana. Poco. Subiste rápido.",
+        "Tríceps: 1,5 series esta semana. Poco. Recuperándose, hace 20 h.",
+      ]);
+    });
+
+    it("shows on each row its sets, its state and its note", async () => {
+      await setup({ sessions: loadSessions, muscles: catalog });
+      const [quads, glutes, chest, biceps, triceps] = rows();
+
+      expect(within(quads).getByText("Cuádriceps")).toBeTruthy();
+      expect(within(quads).getByText("22 series")).toBeTruthy();
+      expect(within(quads).getByText("Mucho")).toBeTruthy();
+      expect(within(glutes).getByText("En rango")).toBeTruthy();
+      expect(within(chest).getByText("Poco")).toBeTruthy();
+      expect(within(chest).getByText("Recuperándose · hace 20 h")).toBeTruthy();
+      expect(within(biceps).getByText("Subiste rápido")).toBeTruthy();
+      expect(within(biceps).queryByText(/Recuperándose/)).toBeNull();
+      // One decimal only for a half set.
+      expect(within(triceps).getByText("1,5 series")).toBeTruthy();
+      expect(screen.queryByText(/sobreentrenad/i)).toBeNull();
+    });
+
+    it("asks for the muscles of the exercises of the last 5 weeks only", async () => {
+      await setup({
+        sessions: [...loadSessions, checked("long-ago", "press", 3, hoursAgo(40 * 24))],
+        muscles: catalog,
+      });
+
+      const ids = (useExerciseMuscles as jest.Mock).mock.calls.at(-1)?.[0];
+      expect([...ids].sort()).toEqual(["bench", "curl", "squat"]);
+    });
+
+    it("is hidden when nothing was trained in the last 28 days", async () => {
+      await setup({ sessions: [checked("old", "squat", 5, hoursAgo(29 * 24))], muscles: catalog });
+
+      expect(screen.queryByText("Carga por músculo")).toBeNull();
+      expect(screen.queryAllByTestId("muscle-load-row")).toHaveLength(0);
+    });
+
+    it("is hidden while the muscles of the exercises are not there", async () => {
+      await setup({ sessions: loadSessions, muscles: null });
+
+      expect(screen.queryByText("Carga por músculo")).toBeNull();
     });
   });
 });

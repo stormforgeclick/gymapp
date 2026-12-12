@@ -9,7 +9,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import { Spacing } from "@/constants/theme";
-import { useProgressSessions } from "@/hooks/api/progress";
+import { useExerciseMuscles, useProgressSessions } from "@/hooks/api/progress";
 import { useActiveSplit, useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useActiveWorkout, useLastWorkouts } from "@/hooks/api/workouts";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -28,11 +28,13 @@ import {
   type PersonalRecord,
   type Range,
 } from "@/lib/progress";
+import { loadExerciseIds, muscleLoad } from "@/lib/muscleLoad";
 import { suggestRoutine } from "@/lib/suggestRoutine";
 import { weekDays, weekStreak, weeklyCounts, weeklyGoal } from "@/lib/weeks";
 import ExercisePickerSheet from "./components/ExercisePickerSheet";
 import ExerciseProgressCard from "./components/ExerciseProgressCard";
 import HistoryLink from "./components/HistoryLink";
+import MuscleLoadCard from "./components/MuscleLoadCard";
 import ProgressSkeleton from "./components/ProgressSkeleton";
 import RecentRecords from "./components/RecentRecords";
 import WeekCard from "./components/WeekCard";
@@ -80,6 +82,8 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
   const trained = useMemo(() => trainedExercises(data ?? []), [data]);
   const records = useMemo(() => personalRecords(data ?? []), [data]);
   const dates = useMemo(() => workoutDates(data ?? []), [data]);
+  // Only the muscles of what was trained in the weeks muscle load looks at.
+  const { data: exerciseMuscles } = useExerciseMuscles(loadExerciseIds(data ?? [], now));
 
   const activeId =
     exerciseId && trained.some((exercise) => exercise.exerciseId === exerciseId)
@@ -159,6 +163,8 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
     const counts = weeklyCounts(dates, now, WEEKS_SHOWN);
     const goal = activeSplit && routines ? weeklyGoal(routines) || null : null;
     const exerciseName = trained.find((exercise) => exercise.exerciseId === activeId)?.name ?? "";
+    // Hidden until the muscles arrive, and when nothing was trained in 28 days.
+    const loads = exerciseMuscles ? muscleLoad(data, exerciseMuscles, now).muscles : [];
 
     return (
       <>
@@ -200,6 +206,8 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
         <RecentRecords records={recentRecords(records, now)} onSelect={showRecord} />
 
         <WeeklyChartCard counts={counts} />
+
+        {loads.length > 0 && <MuscleLoadCard loads={loads} />}
       </>
     );
   };
