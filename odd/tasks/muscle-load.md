@@ -33,7 +33,7 @@ Progress shows a list of muscles with how much each one was trained, how recover
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1–S5 (data, computation, screen) | worker | |
+| T1 | S1–S5 (data, computation, screen) | worker | see L5 |
 
 ## Log
 
@@ -44,3 +44,10 @@ Progress shows a list of muscles with how much each one was trained, how recover
   - Primary muscle via `target_id` → `targets`; secondary muscles via `exercise_secondary_muscles` → `muscle_groups` (75 rows locally).
   - Names overlap between the two tables.
 - **L4** (user): "ok x2". This approves the design: the 12-muscle list, primary = 1 set and each secondary = 0.5.
+- **L5** (evidence):
+  - `src/lib/muscleLoad.ts`: a pure function with named thresholds; 59 tests.
+  - The muscles come from a direct, public-read catalog query: `gymbro_exercises` → `targets` and `exercise_secondary_muscles` → `muscle_groups`, by `name_en`, chunked, with a 24 h cache. No migration.
+  - `MuscleLoadCard` is the last section of Progress.
+  - Map: 39 catalog names into 12 muscles; the cardiovascular system and unknown names are ignored.
+  - RED is recorded by the worker.
+  - Coverage run: 95 suites / 1203 tests; tsc and lint clean; fingerprint `145189db…` unchanged.

@@ -6,7 +6,7 @@ Supabase (Postgres 17). El esquema vive en el repo, se levanta en tu equipo con 
 
 - **Casi todo va por funciones RPC** (`supabase.rpc("get_routines", …)`): validan quién llama (`auth.uid()`) y devuelven solo lo permitido. La app usa 37: crear y mover rutinas, empezar y terminar entrenamientos, agregar un ejercicio a un entrenamiento en curso, solicitudes de gymbros, progreso, catálogo, etc. Las que necesitan saltarse RLS (gymbros y perfiles o rutinas de otras personas, importar una rutina, empezar y terminar un entreno) son `SECURITY DEFINER`; las demás son `SECURITY INVOKER` y dejan que las políticas de RLS decidan, como `get_workout_exercises`, `get_progress_sessions` y `add_workout_exercise`. La lista exacta está en `src/hooks/api/*/queries.ts`.
 - **Algunas tablas se leen y escriben directo**, protegidas por RLS: `custom_users` (tu perfil), `friendships` (cancelar una solicitud y contar las pendientes), `workouts` y `workout_sets` (entrenamiento en curso), `routine_exercises` (cambiar un ejercicio de tu rutina), más el bucket de Storage `avatars` y Supabase Auth.
-- **Nadie llama a las tablas del catálogo ni a las de entrenadores** desde la app.
+- **Del catálogo, la app solo lee directo los músculos de los ejercicios**: `gymbro_exercises` con `targets` (músculo principal) y `exercise_secondary_muscles` → `muscle_groups` (secundarios), en inglés, para la carga por músculo de Progreso (`getExerciseMuscles`). Son tablas de lectura pública; no cambia el esquema. Nadie escribe en el catálogo ni llama a las tablas de entrenadores desde la app.
 - Los tipos TypeScript de todo esto se generan en `src/types/database.ts` (ver [Tipos](#tipos-generados)).
 
 ## El modelo

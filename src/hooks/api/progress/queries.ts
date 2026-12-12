@@ -46,3 +46,50 @@ export async function getProgressSessions(
   // The generated types call every column of a TABLE result non-null and `sets` plain Json.
   return (data ?? []) as ProgressSession[];
 }
+
+/**
+ * The muscles of one catalog exercise, by their English names: its primary
+ * muscle (`targets`) and its secondary ones (`exercise_secondary_muscles`).
+ */
+export type ExerciseMuscles = { target: string | null; secondary: string[] };
+
+// Each id is ~37 characters of the address; 100 keep a request well under URL limits.
+const MUSCLES_CHUNK = 100;
+
+/**
+ * The muscles of the given catalog exercises, by id, read straight from the
+ * public catalog (`gymbro_exercises` → `targets`, `exercise_secondary_muscles`
+ * → `muscle_groups`). English names, so any exercise maps the same way
+ * (`muscleForName`). Exercises the catalog does not have are missing.
+ */
+export async function getExerciseMuscles(
+  ids: readonly string[]
+): Promise<Record<string, ExerciseMuscles>> {
+  const chunks: string[][] = [];
+  for (let start = 0; start < ids.length; start += MUSCLES_CHUNK) {
+    chunks.push(ids.slice(start, start + MUSCLES_CHUNK));
+  }
+
+  const answers = await Promise.all(
+    chunks.map((chunk) =>
+      supabase
+        .from("gymbro_exercises")
+        .select("id, targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))")
+        .in("id", chunk)
+    )
+  );
+
+  const muscles: Record<string, ExerciseMuscles> = {};
+  for (const { data, error } of answers) {
+    if (error) throw error;
+    for (const exercise of data ?? []) {
+      muscles[exercise.id] = {
+        target: exercise.targets?.name_en ?? null,
+        secondary: exercise.exercise_secondary_muscles.flatMap((row) =>
+          row.muscle_groups?.name_en ? [row.muscle_groups.name_en] : []
+        ),
+      };
+    }
+  }
+  return muscles;
+}
