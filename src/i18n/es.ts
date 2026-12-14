@@ -757,6 +757,7 @@ export const es = {
         quads: "Cuádriceps",
         hamstrings: "Isquiotibiales",
         glutes: "Glúteos",
+        adductors: "Aductores",
         calves: "Pantorrillas",
         traps: "Trapecios",
       },

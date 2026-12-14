@@ -12,18 +12,20 @@ const from = supabase.from as unknown as jest.Mock;
 const select = jest.fn();
 const inFilter = jest.fn();
 
-const SELECT = "id, targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))";
+const SELECT =
+  "id, exercise_names(name_en), targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))";
 
 // What PostgREST answers for the catalog rows, embedded tables included.
 const bench = {
   id: "bench",
+  exercise_names: { name_en: "barbell bench press" },
   targets: { name_en: "pectorals" },
   exercise_secondary_muscles: [
     { muscle_groups: { name_en: "shoulders" } },
     { muscle_groups: { name_en: "triceps" } },
   ],
 };
-const plank = { id: "plank", targets: null, exercise_secondary_muscles: [{ muscle_groups: null }] };
+const plank = { id: "plank", exercise_names: null, targets: null, exercise_secondary_muscles: [{ muscle_groups: null }] };
 
 beforeEach(() => {
   from.mockReset().mockReturnValue({ select });
@@ -32,12 +34,12 @@ beforeEach(() => {
 });
 
 describe("getExerciseMuscles", () => {
-  it("reads the primary and secondary muscle names of the exercises it is given", async () => {
+  it("reads the English name and the primary and secondary muscle names of the exercises it is given", async () => {
     inFilter.mockResolvedValue({ data: [bench, plank], error: null });
 
     await expect(getExerciseMuscles(["bench", "plank"])).resolves.toEqual({
-      bench: { target: "pectorals", secondary: ["shoulders", "triceps"] },
-      plank: { target: null, secondary: [] },
+      bench: { name: "barbell bench press", target: "pectorals", secondary: ["shoulders", "triceps"] },
+      plank: { name: null, target: null, secondary: [] },
     });
     expect(from).toHaveBeenCalledWith("gymbro_exercises");
     expect(select).toHaveBeenCalledWith(SELECT);
@@ -85,7 +87,7 @@ describe("useExerciseMuscles", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(result.current.data).toEqual({
-      bench: { target: "pectorals", secondary: ["shoulders", "triceps"] },
+      bench: { name: "barbell bench press", target: "pectorals", secondary: ["shoulders", "triceps"] },
     });
   });
 

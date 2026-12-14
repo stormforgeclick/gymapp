@@ -749,6 +749,7 @@ export const en: Translations = {
         quads: "Quads",
         hamstrings: "Hamstrings",
         glutes: "Glutes",
+        adductors: "Adductors",
         calves: "Calves",
         traps: "Traps",
       },

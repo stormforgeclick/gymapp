@@ -1,4 +1,5 @@
 import type { ExerciseMuscles, ProgressSession } from "@/hooks/api/progress/queries";
+import { correctionFor } from "@/lib/muscleCorrections";
 import { workoutDays } from "@/lib/progress";
 
 /**
@@ -7,11 +8,14 @@ import { workoutDays } from "@/lib/progress";
  * logged sets, not a diagnosis.
  *
  * - A set gives its exercise's primary muscle 1 and each distinct secondary
- *   muscle 0.5; a secondary that is the primary muscle adds nothing. This
- *   week's sets are split into direct (as primary) and indirect (as secondary).
+ *   muscle 0.5 (0.25 when a correction marks it minor); a secondary that is the
+ *   primary muscle adds nothing. This week's sets are split into direct (as
+ *   primary) and indirect (as secondary).
+ * - The catalog's muscles are corrected first, by the exercise's English name
+ *   (`correctionFor` in `muscleCorrections`).
  * - A set counts when it was checked (`completed_at`), or on its workout's day
  *   (`workoutDays`) when it has no time. Everything uses the phone's clock.
- * - The catalog names (targets and muscle_groups, in English) fold into twelve
+ * - The catalog names (targets and muscle_groups, in English) fold into thirteen
  *   muscles; any other name is left out and counted in `ignored`.
  */
 
@@ -26,6 +30,7 @@ export type Muscle =
   | "quads"
   | "hamstrings"
   | "glutes"
+  | "adductors"
   | "calves"
   | "traps";
 
@@ -67,15 +72,16 @@ export const SPIKE_RATIO = 1.5;
 export const SPIKE_WEEKS = 4;
 /** Muscles with a set in this many days are listed. */
 export const SHOWN_DAYS = 28;
-/** What one set gives its primary muscle, and each secondary one. */
+/** What one set gives its primary muscle, each secondary one, and each minor secondary one. */
 export const PRIMARY_SET = 1;
 export const SECONDARY_SET = 0.5;
+export const MINOR_SECONDARY_SET = 0.25;
 
 const HOUR_MS = 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
 
 /**
- * The catalog names, English and lower case, folded into the twelve muscles.
+ * The catalog names, English and lower case, folded into the thirteen muscles.
  * Both tables are covered: `targets` (pectorals, delts, quads, traps, abs…) and
  * `muscle_groups` (chest, shoulders, quadriceps, trapezius, abdominals…). Null
  * is left out on purpose.
@@ -119,7 +125,8 @@ export const MUSCLE_BY_NAME: Readonly<Record<string, Muscle | null>> = {
 
   glutes: "glutes",
   abductors: "glutes",
-  adductors: "glutes",
+
+  adductors: "adductors",
 
   calves: "calves",
   soleus: "calves",
@@ -143,6 +150,47 @@ export function volumeState(weeklySets: number): VolumeState {
   if (weeklySets < VOLUME_LOW) return "low";
   if (weeklySets > VOLUME_HIGH) return "high";
   return "inRange";
+}
+
+/** What one set of an exercise gives one muscle; `primary` marks its direct part. */
+export type MuscleShare = { muscle: Muscle; amount: number; primary: boolean };
+
+/**
+ * What one set of the exercise gives each muscle, the primary first, after its
+ * correction (`correctionFor`), and the catalog names it used that fold into
+ * no muscle.
+ */
+function sharesOf(exercise: ExerciseMuscles): { shares: MuscleShare[]; unknown: string[] } {
+  const correction = correctionFor(exercise);
+  const unknown: string[] = [];
+  const fold = (name: string) => {
+    const muscle = muscleForName(name);
+    if (muscle === null) unknown.push(name);
+    return muscle;
+  };
+
+  const primary = correction ? correction.primary : exercise.target ? fold(exercise.target) : null;
+  const secondary = correction
+    ? correction.secondary.map(({ muscle, minor }) => ({
+        muscle,
+        amount: minor ? MINOR_SECONDARY_SET : SECONDARY_SET,
+      }))
+    : exercise.secondary.flatMap((name) => {
+        const muscle = fold(name);
+        return muscle ? [{ muscle, amount: SECONDARY_SET }] : [];
+      });
+
+  const shares: MuscleShare[] = primary ? [{ muscle: primary, amount: PRIMARY_SET, primary: true }] : [];
+  // A secondary that is the primary muscle, or one already there, adds nothing.
+  for (const { muscle, amount } of secondary) {
+    if (!shares.some((share) => share.muscle === muscle)) shares.push({ muscle, amount, primary: false });
+  }
+  return { shares, unknown };
+}
+
+/** What one set of the exercise gives each muscle, the primary first, after its correction. */
+export function muscleShares(exercise: ExerciseMuscles): MuscleShare[] {
+  return sharesOf(exercise).shares;
 }
 
 /** Sets per 7-day window (0 is this week), this week's direct part, and the last set's time. */
@@ -184,19 +232,7 @@ export function muscleLoad(
     const muscles = exercises[row.gymbro_exercise_id];
     if (!muscles) continue;
 
-    const names = [muscles.target, ...muscles.secondary].filter((name): name is string => !!name);
-    const unknown = names.filter((name) => muscleForName(name) === null);
-    const primary = muscles.target ? muscleForName(muscles.target) : null;
-    const secondary = new Set(
-      muscles.secondary.flatMap((name) => {
-        const muscle = muscleForName(name);
-        return muscle && muscle !== primary ? [muscle] : [];
-      })
-    );
-    const shares: [Muscle, number][] = [
-      ...(primary ? [[primary, PRIMARY_SET] as [Muscle, number]] : []),
-      ...[...secondary].map((muscle): [Muscle, number] => [muscle, SECONDARY_SET]),
-    ];
+    const { shares, unknown } = sharesOf(muscles);
 
     for (const set of row.sets) {
       if (!(set.reps > 0)) continue;
@@ -206,11 +242,11 @@ export function muscleLoad(
       // A set from a clock ahead of this one counts as now.
       const window = Math.floor(Math.max(0, nowMs - at) / WEEK_MS);
 
-      for (const [muscle, amount] of shares) {
+      for (const { muscle, amount, primary } of shares) {
         const tally = tallies.get(muscle) ?? { windows: [], direct: 0, last: -Infinity };
         tally.windows[window] = (tally.windows[window] ?? 0) + amount;
-        // The secondaries never include the primary, so this is its direct part.
-        if (window === 0 && muscle === primary) tally.direct += amount;
+        // Each muscle has one share, so the primary one is its direct part.
+        if (window === 0 && primary) tally.direct += amount;
         tally.last = Math.max(tally.last, at);
         tallies.set(muscle, tally);
       }
