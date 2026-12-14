@@ -703,7 +703,12 @@ export const es = {
       state: { low: "Poco", inRange: "En rango", high: "Mucho" },
       recovering: "Recuperándose · hace {hours} h",
       spike: "Subiste rápido",
+      direct: "{sets} directas",
+      indirect: "{sets} indirectas",
+      split: "{direct} · {indirect}",
       a11y: "{muscle}: {sets} esta semana",
+      a11yWithSplit: "{muscle}: {sets} esta semana, {split}",
+      a11ySplit: "{direct} y {indirect}",
       a11yRecovering: "Recuperándose, hace {hours} h",
       names: {
         chest: "Pecho",

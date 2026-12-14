@@ -509,11 +509,11 @@ describe("ProgressScreen", () => {
       expect(screen.getByRole("header", { name: "Carga por músculo" })).toBeTruthy();
       expect(screen.getByText("Estimación a partir de las series que registraste.")).toBeTruthy();
       expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
-        "Cuádriceps: 22 series esta semana. Mucho.",
-        "Glúteos: 11 series esta semana. En rango.",
-        "Pecho: 3 series esta semana. Poco. Recuperándose, hace 20 h.",
-        "Bíceps: 2 series esta semana. Poco. Subiste rápido.",
-        "Tríceps: 1,5 series esta semana. Poco. Recuperándose, hace 20 h.",
+        "Cuádriceps: 22 series esta semana, 22 directas. Mucho.",
+        "Glúteos: 11 series esta semana, 11 indirectas. En rango.",
+        "Pecho: 3 series esta semana, 3 directas. Poco. Recuperándose, hace 20 h.",
+        "Bíceps: 2 series esta semana, 2 directas. Poco. Subiste rápido.",
+        "Tríceps: 1,5 series esta semana, 1,5 indirectas. Poco. Recuperándose, hace 20 h.",
       ]);
     });
 
@@ -525,6 +525,9 @@ describe("ProgressScreen", () => {
       expect(within(quads).getByText("22 series")).toBeTruthy();
       expect(within(quads).getByText("Mucho")).toBeTruthy();
       expect(within(glutes).getByText("En rango")).toBeTruthy();
+      // Only from secondary muscles: no direct part.
+      expect(within(glutes).getByText("11 indirectas")).toBeTruthy();
+      expect(within(glutes).queryByText(/\bdirectas/)).toBeNull();
       expect(within(chest).getByText("Poco")).toBeTruthy();
       expect(within(chest).getByText("Recuperándose · hace 20 h")).toBeTruthy();
       expect(within(biceps).getByText("Subiste rápido")).toBeTruthy();
@@ -532,6 +535,43 @@ describe("ProgressScreen", () => {
       // One decimal only for a half set.
       expect(within(triceps).getByText("1,5 series")).toBeTruthy();
       expect(screen.queryByText(/sobreentrenad/i)).toBeNull();
+    });
+
+    describe("direct and indirect sets", () => {
+      const splitCatalog: Record<string, ExerciseMuscles> = {
+        press: { target: "delts", secondary: [] },
+        dip: { target: "triceps", secondary: ["shoulders"] },
+      };
+      const splitSessions = [
+        checked("shoulders", "press", 19, hoursAgo(60)),
+        checked("dips", "dip", 21, hoursAgo(60)),
+      ];
+
+      it("shows where the sets come from: direct and indirect", async () => {
+        await setup({ sessions: splitSessions, muscles: splitCatalog });
+        const [shoulders] = rows();
+
+        expect(within(shoulders).getByText("Hombros")).toBeTruthy();
+        expect(within(shoulders).getByText("29,5 series")).toBeTruthy();
+        expect(within(shoulders).getByText("19 directas · 10,5 indirectas")).toBeTruthy();
+      });
+
+      it("shows only the direct sets when there are no indirect ones", async () => {
+        await setup({ sessions: splitSessions, muscles: splitCatalog });
+        const [, triceps] = rows();
+
+        expect(within(triceps).getByText("21 directas")).toBeTruthy();
+        expect(within(triceps).queryByText(/indirectas/)).toBeNull();
+      });
+
+      it("reads the split in each row's label", async () => {
+        await setup({ sessions: splitSessions, muscles: splitCatalog });
+
+        expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+          "Hombros: 29,5 series esta semana, 19 directas y 10,5 indirectas. Mucho.",
+          "Tríceps: 21 series esta semana, 21 directas. Mucho.",
+        ]);
+      });
     });
 
     it("asks for the muscles of the exercises of the last 5 weeks only", async () => {
