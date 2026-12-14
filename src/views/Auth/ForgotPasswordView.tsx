@@ -10,7 +10,6 @@ import TextField from "@/components/ui/TextField";
 import { Spacing } from "@/constants/theme";
 import { useRequestPasswordReset } from "@/hooks/api/auth";
 import { useT, type TranslationKey } from "@/i18n";
-import { authErrorKey } from "@/lib/authErrors";
 
 import { validators } from "./validators";
 
@@ -21,10 +20,11 @@ const styles = {
 
 /**
  * "¿Olvidaste tu contraseña?": emails a link that opens the app on the new
- * password screen. Whatever the server answers about the account, it says the
- * same, so it can't be used to find out which emails have an account. Only when
- * the project could not send any email (its limit, or an address its email
- * service won't send to) does it say so, because "we sent it" would be false.
+ * password screen. Whatever the server answers, it says the same, so it can't
+ * be used to find out which emails have an account: the server only tries to
+ * send for an email with an account, so even an error about sending (its limit,
+ * or an address its email service won't send to) would tell. The answer says to
+ * try again later when nothing arrives.
  */
 export function ForgotPasswordView() {
   const { t } = useT();
@@ -41,16 +41,7 @@ export function ForgotPasswordView() {
     setEmailError(error);
     if (error) return;
 
-    requestReset(trimmed, {
-      onSuccess: () => setSent(true),
-      onError: (failure) => {
-        if (authErrorKey(failure) === "auth.errors.emailSendFailed") {
-          setEmailError("auth.errors.emailSendFailed");
-        } else {
-          setSent(true);
-        }
-      },
-    });
+    requestReset(trimmed, { onSettled: () => setSent(true) });
   }
 
   return (
