@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
+
+import { useMyProfile } from "@/hooks/api/profile";
+import { useT } from "@/i18n";
+import { success } from "@/lib/haptics";
+import { cancelRestNotification, scheduleRestNotification } from "@/lib/restNotifications";
+import {
+  DEFAULT_REST_TIMER_SECONDS,
+  adjustEndsAt,
+  clampRestSeconds,
+  computeRemainingSeconds,
+  formatRestTime,
+} from "@/lib/restTimer";
+
+export type RestTimerStatus = "idle" | "resting" | "ready";
+
+export type UseRestTimerOptions = {
+  /** Overrides the user's profile default rest duration (clamped to 15..600s). */
+  defaultSeconds?: number;
+  notificationTitle?: string;
+  notificationBody?: string;
+  channelName?: string;
+  /** Called once when the countdown reaches zero. */
+  onComplete?: () => void;
+};
+
+export type UseRestTimerResult = {
+  status: RestTimerStatus;
+  defaultSeconds: number;
+  totalSeconds: number;
+  remainingSeconds: number;
+  formatted: string;
+  start: (seconds?: number) => void;
+  adjust: (deltaSeconds: number) => void;
+  skip: () => void;
+  acknowledge: () => void;
+  reset: () => void;
+};
+
+const TICK_INTERVAL_MS = 250;
+
+/**
+ * Reusable countdown hook for rest periods between sets.
+ *
+ * Uses wall-clock timestamps (`endsAt`) so backgrounding or locking the phone
+ * keeps the remaining time accurate, and schedules an OS notification with
+ * sound/vibration so the user is alerted outside the app as well.
+ */
+export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult {
+  const { data: profile } = useMyProfile();
+  const { t } = useT();
+
+  const resolvedDefaultSeconds = clampRestSeconds(
+    options?.defaultSeconds ?? profile?.rest_timer_seconds ?? DEFAULT_REST_TIMER_SECONDS
+  );
+  const notificationTitle =
+    options?.notificationTitle ?? t("workout.rest.notificationTitle");
+  const notificationBody =
+    options?.notificationBody ?? t("workout.rest.notificationBody");
+  const channelName = options?.channelName ?? t("workout.rest.channelName");
+
+  const [status, setStatus] = useState<RestTimerStatus>("idle");
+  const [totalSeconds, setTotalSeconds] = useState(resolvedDefaultSeconds);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+
+  const endsAtRef = useRef<number | null>(null);
+  const notificationIdRef = useRef<string | null>(null);
+  const scheduleSeqRef = useRef(0);
+  const onCompleteRef = useRef(options?.onComplete);
+  useEffect(() => {
+    onCompleteRef.current = options?.onComplete;
+  }, [options?.onComplete]);
+
+  const cancelPendingNotification = useCallback(() => {
+    scheduleSeqRef.current += 1;
+    const id = notificationIdRef.current;
+    notificationIdRef.current = null;
+    if (id) void cancelRestNotification(id);
+  }, []);
+
+  const scheduleFor = useCallback(
+    (seconds: number) => {
+      cancelPendingNotification();
+      const seq = scheduleSeqRef.current;
+      void scheduleRestNotification({
+        seconds,
+        title: notificationTitle,
+        body: notificationBody,
+        channelName,
+      }).then((id) => {
+        if (!id) return;
+        if (seq !== scheduleSeqRef.current) {
+          void cancelRestNotification(id);
+          return;
+        }
+        notificationIdRef.current = id;
+      });
+    },
+    [cancelPendingNotification, channelName, notificationBody, notificationTitle]
+  );
+
+  const finishCountdown = useCallback(() => {
+    scheduleSeqRef.current += 1;
+    endsAtRef.current = null;
+    notificationIdRef.current = null;
+    setRemainingSeconds(0);
+    setStatus("ready");
+    success();
+    onCompleteRef.current?.();
+  }, []);
+
+  const syncRemaining = useCallback(() => {
+    const endsAt = endsAtRef.current;
+    if (endsAt === null) return;
+    const next = computeRemainingSeconds(endsAt, Date.now());
+    if (next <= 0) {
+      finishCountdown();
+    } else {
+      setRemainingSeconds(next);
+    }
+  }, [finishCountdown]);
+
+  useEffect(() => {
+    if (status !== "resting") return;
+
+    const timer = setInterval(syncRemaining, TICK_INTERVAL_MS);
+    const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
+      if (nextState === "active") syncRemaining();
+    });
+
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [status, syncRemaining]);
+
+  useEffect(() => {
+    return () => {
+      cancelPendingNotification();
+    };
+  }, [cancelPendingNotification]);
+
+  const start = useCallback(
+    (seconds?: number) => {
+      const duration = clampRestSeconds(seconds ?? resolvedDefaultSeconds);
+      endsAtRef.current = Date.now() + duration * 1000;
+      setTotalSeconds(duration);
+      setRemainingSeconds(duration);
+      setStatus("resting");
+      scheduleFor(duration);
+    },
+    [resolvedDefaultSeconds, scheduleFor]
+  );
+
+  const adjust = useCallback(
+    (deltaSeconds: number) => {
+      if (status !== "resting" || endsAtRef.current === null) return;
+      const now = Date.now();
+      const nextEndsAt = adjustEndsAt(endsAtRef.current, deltaSeconds, now);
+      const nextRemaining = computeRemainingSeconds(nextEndsAt, now);
+
+      if (nextRemaining <= 0) {
+        cancelPendingNotification();
+        finishCountdown();
+        return;
+      }
+
+      endsAtRef.current = nextEndsAt;
+      setRemainingSeconds(nextRemaining);
+      setTotalSeconds((prev) => Math.max(prev, nextRemaining));
+      scheduleFor(nextRemaining);
+    },
+    [cancelPendingNotification, finishCountdown, scheduleFor, status]
+  );
+
+  const skip = useCallback(() => {
+    cancelPendingNotification();
+    endsAtRef.current = null;
+    setRemainingSeconds(0);
+    setStatus("idle");
+  }, [cancelPendingNotification]);
+
+  const acknowledge = useCallback(() => {
+    if (status !== "ready") return;
+    setRemainingSeconds(0);
+    setStatus("idle");
+  }, [status]);
+
+  const reset = skip;
+
+  return {
+    status,
+    defaultSeconds: resolvedDefaultSeconds,
+    totalSeconds,
+    remainingSeconds,
+    formatted: formatRestTime(remainingSeconds),
+    start,
+    adjust,
+    skip,
+    acknowledge,
+    reset,
+  };
+}

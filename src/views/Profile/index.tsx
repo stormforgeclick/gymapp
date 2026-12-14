@@ -26,9 +26,11 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { displayName } from "@/lib/profile";
+import { DEFAULT_REST_TIMER_SECONDS } from "@/lib/restTimer";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
 import { privacyOptions } from "./components/privacyOptions";
+import RestTimerSection from "./components/RestTimerSection";
 import SplitSharingRow from "./components/SplitSharingRow";
 
 const AVATAR_SIZE = 96;
@@ -166,6 +168,15 @@ const ProfileScreen = () => {
       }
     );
 
+  const changeRestTimer = (seconds: number) =>
+    updateProfile.mutate(
+      { rest_timer_seconds: seconds },
+      {
+        onError: () =>
+          toast.show(t("profile.restTimer.saveError"), { tone: "error" }),
+      }
+    );
+
   const changeSplitPrivacy = (id: string, privacy: SplitPrivacy) =>
     setSplitPrivacy.mutate(
       { id, privacy },
@@ -272,6 +283,11 @@ const ProfileScreen = () => {
           variant="outline"
           leftIcon="pencil-outline"
           onPress={editProfile}
+        />
+
+        <RestTimerSection
+          seconds={profile.rest_timer_seconds ?? DEFAULT_REST_TIMER_SECONDS}
+          onChange={changeRestTimer}
         />
 
         <Section title={t("profile.privacy.title")}>

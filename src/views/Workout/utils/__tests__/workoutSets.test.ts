@@ -1,5 +1,12 @@
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
-import { countSets, isExerciseComplete, nextSetDefaults } from "../workoutSets";
+import {
+  buildCompleteSetPatch,
+  countSets,
+  getActiveSetIndex,
+  isExerciseComplete,
+  nextSetDefaults,
+  resolveSetPlaceholders,
+} from "../workoutSets";
 
 describe("countSets", () => {
   it("counts zero for a workout without exercises", () => {
@@ -116,5 +123,71 @@ describe("isExerciseComplete", () => {
     });
 
     expect(isExerciseComplete(exercise)).toBe(true);
+  });
+});
+
+describe("resolveSetPlaceholders", () => {
+  it("inherits planned reps or done reps into later sets without a plan", () => {
+    const sets = [
+      makeSet({ id: "s1", target_min_reps: 8, target_max_reps: 12 }),
+      makeSet({ id: "s2", target_min_reps: null, target_max_reps: null, reps: null }),
+      makeSet({ id: "s3", target_min_reps: null, target_max_reps: null, reps: 10 }),
+      makeSet({ id: "s4", target_min_reps: null, target_max_reps: null, reps: null }),
+    ];
+
+    expect(resolveSetPlaceholders(sets)).toEqual([
+      { min: 8, max: 12 },
+      { min: 8, max: 12 },
+      { min: 10, max: null },
+      { min: 10, max: null },
+    ]);
+  });
+});
+
+describe("getActiveSetIndex", () => {
+  it("returns the first uncompleted set index or -1 when all are done", () => {
+    const pending = makeWorkoutExercise({
+      sets: [
+        makeSet({ id: "s1", completed: true }),
+        makeSet({ id: "s2", completed: false }),
+        makeSet({ id: "s3", completed: false }),
+      ],
+    });
+    const done = makeWorkoutExercise({
+      sets: [makeSet({ id: "s1", completed: true })],
+    });
+
+    expect(getActiveSetIndex(pending)).toBe(1);
+    expect(getActiveSetIndex(done)).toBe(-1);
+  });
+});
+
+describe("buildCompleteSetPatch", () => {
+  it("falls back to placeholder reps when reps are empty", () => {
+    const set = makeSet({ completed: false, weight: 60, reps: null });
+
+    expect(buildCompleteSetPatch(set, 10)).toEqual({ completed: true, reps: 10 });
+  });
+
+  it("saves typed weight and reps from draft", () => {
+    const set = makeSet({ completed: false, weight: 60, reps: null });
+
+    expect(
+      buildCompleteSetPatch(set, 10, { weightText: "62.5", repsText: "12" })
+    ).toEqual({
+      completed: true,
+      weight: 62.5,
+      reps: 12,
+    });
+  });
+
+  it("does not re-send unchanged weight or reps", () => {
+    const set = makeSet({ completed: false, weight: 60, reps: 8 });
+
+    expect(
+      buildCompleteSetPatch(set, 10, { weightText: "60", repsText: "8" })
+    ).toEqual({
+      completed: true,
+    });
   });
 });

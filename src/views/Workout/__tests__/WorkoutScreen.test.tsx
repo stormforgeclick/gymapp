@@ -59,6 +59,11 @@ jest.mock("@/providers/ToastProvider", () => ({ useToast: () => ({ show: mockSho
 const mockShowDialog = jest.fn();
 jest.mock("@/providers/DialogProvider", () => ({ useDialog: () => ({ show: mockShowDialog }) }));
 
+jest.mock("@/hooks/api/profile", () => ({ useMyProfile: jest.fn(() => ({ data: { rest_timer_seconds: 90 } })) }));
+jest.mock("@/lib/restNotifications", () => ({
+  scheduleRestNotification: jest.fn(() => Promise.resolve("notif-1")),
+  cancelRestNotification: jest.fn(() => Promise.resolve()),
+}));
 jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
 jest.mock("@/hooks/api/workouts", () => ({
@@ -157,6 +162,7 @@ const setup = async ({
   sync = { isOnline: true, pending: 0, uploading: false },
 }: Setup = {}) => {
   const mutations = {
+    updateSet: mutation(),
     finish: mutation(finish),
     remove: mutation(remove),
     restore: mutation(),
@@ -174,7 +180,7 @@ const setup = async ({
     isError: false,
     refetch: jest.fn(),
   });
-  (useUpdateWorkoutSet as jest.Mock).mockReturnValue(mutation());
+  (useUpdateWorkoutSet as jest.Mock).mockReturnValue(mutations.updateSet);
   (useAddWorkoutSet as jest.Mock).mockReturnValue(mutation());
   (useDeleteWorkoutSet as jest.Mock).mockReturnValue(mutations.remove);
   (useRestoreWorkoutSet as jest.Mock).mockReturnValue(mutations.restore);
@@ -657,6 +663,149 @@ describe("WorkoutScreen", () => {
       await fireEvent.press(removeButton(2));
 
       expect(mockShowToast).toHaveBeenCalledWith("No se pudo guardar el cambio", { tone: "error" });
+    });
+  });
+
+  describe("guided set-by-set rest flow", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    const showData = (data: WorkoutExercise[]) =>
+      (useWorkoutExercises as jest.Mock).mockReturnValue({
+        data,
+        isLoading: false,
+        isError: false,
+        refetch: jest.fn(),
+      });
+
+    it("completes set 1, stays on the same exercise, and starts the rest countdown", async () => {
+      const sets = [
+        makeSet({ id: "s1", position: 1, weight: 60, reps: null, target_min_reps: 10 }),
+        makeSet({ id: "s2", position: 2, weight: 60, reps: null, target_min_reps: 10 }),
+        makeSet({ id: "s3", position: 3, weight: 60, reps: null, target_min_reps: 10 }),
+      ];
+      const { updateSet, view } = await setup({ exercises: [bench(sets)] });
+
+      await fireEvent.changeText(screen.getByLabelText("Repeticiones de la serie 1"), "12");
+      showData([
+        bench([
+          { ...sets[0], reps: 12, completed: true },
+          sets[1],
+          sets[2],
+        ]),
+      ]);
+      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/3  →" }));
+      await view.rerender(<WorkoutScreen />);
+
+      expect(updateSet.mutate).toHaveBeenCalledWith(
+        { setId: "s1", patch: { completed: true, reps: 12 } },
+        expect.anything()
+      );
+      expect(screen.getByText("EJERCICIO 1 DE 1")).toBeTruthy();
+      expect(screen.getByText("Descanso")).toBeTruthy();
+      expect(screen.getByText("1:30")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Iniciar serie 2" })).toBeTruthy();
+    });
+
+    it("adjusts (-15s / +15s) and skips the rest timer", async () => {
+      const sets = [
+        makeSet({ id: "s1", position: 1, target_min_reps: 8 }),
+        makeSet({ id: "s2", position: 2, target_min_reps: 8 }),
+      ];
+      const { view } = await setup({ exercises: [bench(sets)] });
+
+      showData([bench([{ ...sets[0], reps: 8, completed: true }, sets[1]])]);
+      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
+      await view.rerender(<WorkoutScreen />);
+
+      expect(screen.getByText("1:30")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Restar 15 segundos al descanso" }));
+      expect(screen.getByText("1:15")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Sumar 15 segundos al descanso" }));
+      expect(screen.getByText("1:30")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Omitir descanso" }));
+      expect(screen.queryByText("Descanso")).toBeNull();
+      expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
+    });
+
+    it("shows the ready banner when rest ends and starts the next set on press", async () => {
+      const sets = [
+        makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
+        makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
+        makeSet({ id: "s3", position: 3, target_min_reps: 10 }),
+      ];
+      const { view } = await setup({ exercises: [bench(sets)] });
+
+      showData([bench([{ ...sets[0], reps: 10, completed: true }, sets[1], sets[2]])]);
+      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/3  →" }));
+      await view.rerender(<WorkoutScreen />);
+
+      await act(async () => {
+        jest.advanceTimersByTime(90_000);
+      });
+
+      expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+      expect(screen.getByText("Listo para la serie 2")).toBeTruthy();
+
+      await fireEvent.press(screen.getByRole("button", { name: "Iniciar serie 2" }));
+      expect(screen.queryByText("¡Descanso terminado!")).toBeNull();
+      expect(screen.getByRole("button", { name: "Siguiente · Serie 2/3  →" })).toBeTruthy();
+    });
+
+    it("advances directly to the next exercise on the last set without starting a rest timer", async () => {
+      const firstSets = [
+        makeSet({ id: "s1", position: 1, completed: true, reps: 10 }),
+        makeSet({ id: "s2", position: 2, completed: false, target_min_reps: 10 }),
+      ];
+      const second = makeWorkoutExercise({
+        id: "we-2",
+        gymbro_exercise_id: "ge-2",
+        position: 2,
+        name: "sentadilla",
+        sets: [makeSet({ id: "s3", position: 1, completed: false, target_min_reps: 8 })],
+      });
+      const { updateSet, view } = await setup({ exercises: [bench(firstSets), second] });
+
+      showData([
+        bench([firstSets[0], { ...firstSets[1], reps: 10, completed: true }]),
+        second,
+      ]);
+      await fireEvent.press(screen.getByRole("button", { name: "Siguiente ejercicio  →" }));
+      await view.rerender(<WorkoutScreen />);
+
+      expect(updateSet.mutate).toHaveBeenCalledWith(
+        { setId: "s2", patch: { completed: true, reps: 10 } },
+        expect.anything()
+      );
+      expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
+      expect(screen.getByText("Sentadilla")).toBeTruthy();
+      expect(screen.queryByText("Descanso")).toBeNull();
+    });
+
+    it("finishes the workout directly when completing the last set of the last exercise", async () => {
+      const sets = [
+        makeSet({ id: "s1", position: 1, completed: true, reps: 10 }),
+        makeSet({ id: "s2", position: 2, completed: false, target_min_reps: 10 }),
+      ];
+      const { finish, updateSet } = await setup({ exercises: [bench(sets)] });
+
+      await fireEvent.press(screen.getAllByRole("button", { name: "Terminar" })[1]);
+
+      expect(updateSet.mutate).toHaveBeenCalledWith(
+        { setId: "s2", patch: { completed: true, reps: 10 } },
+        expect.anything()
+      );
+      expect(mockShowDialog).not.toHaveBeenCalled();
+      expect(finish.mutate).toHaveBeenCalledWith("w1", expect.anything());
     });
   });
 });

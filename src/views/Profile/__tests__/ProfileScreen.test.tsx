@@ -60,6 +60,7 @@ beforeEach(() => {
       avatar_url: null,
       bio: null,
       profile_privacy: "gymbros",
+      rest_timer_seconds: 90,
     },
     isLoading: false,
     isError: false,
@@ -107,5 +108,27 @@ describe("ProfileScreen, privacy selectors", () => {
     const splitGroup = screen.getByLabelText("Quién puede ver las rutinas de PPL");
     await fireEvent.press(within(splitGroup).getByRole("radio", { name: "Privado" }));
     expect(splitMutate).toHaveBeenCalledWith({ id: "s1", privacy: "private" }, expect.anything());
+  });
+});
+
+describe("ProfileScreen, rest timer setting", () => {
+  it("shows the saved rest duration and saves preset and stepper changes", async () => {
+    await setup();
+
+    expect(screen.getByText("Descanso entre series")).toBeTruthy();
+
+    const presets = screen.getByLabelText("Tiempos rápidos de descanso");
+    expect(within(presets).getByRole("radio", { name: "1:30" }).props.accessibilityState).toEqual({
+      checked: true,
+    });
+
+    await fireEvent.press(within(presets).getByRole("radio", { name: "2:00" }));
+    expect(updateMutate).toHaveBeenCalledWith({ rest_timer_seconds: 120 }, expect.anything());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Sumar 15 segundos de descanso" }));
+    expect(updateMutate).toHaveBeenCalledWith({ rest_timer_seconds: 105 }, expect.anything());
+
+    await fireEvent.press(screen.getByRole("button", { name: "Restar 15 segundos de descanso" }));
+    expect(updateMutate).toHaveBeenCalledWith({ rest_timer_seconds: 75 }, expect.anything());
   });
 });

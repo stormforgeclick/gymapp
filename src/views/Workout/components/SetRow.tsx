@@ -19,6 +19,7 @@ import { useT } from "@/i18n";
 import { tapLight } from "@/lib/haptics";
 import { parseNumber } from "@/lib/numbers";
 import { formatLastTime, type LastTimeSet } from "../utils/lastTime";
+import type { SetDraft } from "../utils/workoutSets";
 
 interface SetRowProps {
   set: WorkoutSet;
@@ -30,7 +31,10 @@ interface SetRowProps {
   placeholderMaxReps?: number | null;
   /** What this set did last time, or null when there is nothing to show. */
   previous: LastTimeSet | null;
+  /** True when this is the next uncompleted set guided by the primary button. */
+  isActive?: boolean;
   onChange: (patch: WorkoutSetPatch) => void;
+  onDraftChange?: (draft: Required<SetDraft>) => void;
   /** When given, the row is in removing mode: a delete button takes the check's place. */
   onRemove?: () => void;
   /** Keeps the delete button off, e.g. for the only set of an exercise. */
@@ -60,6 +64,11 @@ const makeStyles = (c: ThemeColors) => ({
   },
   rowDone: {
     backgroundColor: c.surfaceElevated,
+  },
+  rowActive: {
+    backgroundColor: c.surfaceElevated,
+    borderLeftWidth: 3,
+    borderLeftColor: c.primary,
   },
   number: {
     width: COLUMN_NUMBER_WIDTH,
@@ -110,7 +119,9 @@ const SetRow = ({
   placeholderReps,
   placeholderMaxReps = null,
   previous,
+  isActive = false,
   onChange,
+  onDraftChange,
   onRemove,
   removeDisabled = false,
 }: SetRowProps) => {
@@ -133,6 +144,16 @@ const SetRow = ({
     setSyncedReps(set.reps);
     setRepsText(format(set.reps));
   }
+
+  const handleWeightChange = (text: string) => {
+    setWeightText(text);
+    onDraftChange?.({ weightText: text, repsText });
+  };
+
+  const handleRepsChange = (text: string) => {
+    setRepsText(text);
+    onDraftChange?.({ weightText, repsText: text });
+  };
 
   const commitWeight = () => {
     const value = parseNumber(weightText);
@@ -177,8 +198,19 @@ const SetRow = ({
   };
 
   return (
-    <View style={[styles.row, set.completed && styles.rowDone]}>
-      <ThemedText type="bodyStrong" tabular style={styles.number}>
+    <View
+      style={[
+        styles.row,
+        set.completed && styles.rowDone,
+        isActive && !set.completed && styles.rowActive,
+      ]}
+    >
+      <ThemedText
+        type="bodyStrong"
+        tone={isActive && !set.completed ? "accent" : "default"}
+        tabular
+        style={styles.number}
+      >
         {number}
       </ThemedText>
 
@@ -215,7 +247,7 @@ const SetRow = ({
       <TextInput
         style={styles.input}
         value={weightText}
-        onChangeText={setWeightText}
+        onChangeText={handleWeightChange}
         onBlur={commitWeight}
         keyboardType="decimal-pad"
         selectTextOnFocus
@@ -227,7 +259,7 @@ const SetRow = ({
       <TextInput
         style={styles.input}
         value={repsText}
-        onChangeText={setRepsText}
+        onChangeText={handleRepsChange}
         onBlur={commitReps}
         keyboardType="number-pad"
         selectTextOnFocus

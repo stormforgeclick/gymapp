@@ -25,7 +25,7 @@ auth.users ─1:1─ custom_users (perfil, privacidad, split activo)
 
 | Tabla | Qué guarda | Quién la escribe |
 |---|---|---|
-| `custom_users` | Perfil: nombre, `user_name`, avatar, idioma, privacidad, split activo | El trigger `on_auth_user_created` al registrarse; la app para editar |
+| `custom_users` | Perfil: nombre, `user_name`, avatar, idioma, privacidad, descanso por defecto (`rest_timer_seconds`), split activo | El trigger `on_auth_user_created` al registrarse; la app para editar |
 | `friendships` | Solicitud entre dos personas y su estado (`pending`, `accepted`, `rejected`, `blocked`) | RPC `send_gymbro_request`, `respond_to_friendship`, `remove_gymbro` |
 | `splits` | Plan: nombre, privacidad, `archived_at` | RPC `create_split`, `rename_split`, `set_split_privacy`, `archive_split`… |
 | `routines`, `routine_exercises`, `routine_exercise_sets` | El plan en detalle | RPC `create_routine`, `add_routine_exercises`, `replace_routine_exercise_sets`, `reorder_routine_exercises`… |

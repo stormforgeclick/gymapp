@@ -21,14 +21,14 @@ export type Database = {
                   ]
                 },"custom_users": {
                   Row: {
-                    "active_split_id": string | null,"avatar_url": string | null,"bio": string | null,"created_at": string,"first_name": string | null,"id": string,"language": string,"last_name": string | null,"profile_privacy": Database["public"]['Enums']["profile_privacy"],"updated_at": string,"user_name": string | null
+                    "active_split_id": string | null,"avatar_url": string | null,"bio": string | null,"created_at": string,"first_name": string | null,"id": string,"language": string,"last_name": string | null,"profile_privacy": Database["public"]['Enums']["profile_privacy"],"rest_timer_seconds": number,"updated_at": string,"user_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active_split_id"?: string | null,"avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"first_name"?: string | null,"id": string,"language"?: string,"last_name"?: string | null,"profile_privacy"?: Database["public"]['Enums']["profile_privacy"],"updated_at"?: string,"user_name"?: string | null
+                    "active_split_id"?: string | null,"avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"first_name"?: string | null,"id": string,"language"?: string,"last_name"?: string | null,"profile_privacy"?: Database["public"]['Enums']["profile_privacy"],"rest_timer_seconds"?: number,"updated_at"?: string,"user_name"?: string | null
                   }
                   Update: {
-                    "active_split_id"?: string | null,"avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"first_name"?: string | null,"id"?: string,"language"?: string,"last_name"?: string | null,"profile_privacy"?: Database["public"]['Enums']["profile_privacy"],"updated_at"?: string,"user_name"?: string | null
+                    "active_split_id"?: string | null,"avatar_url"?: string | null,"bio"?: string | null,"created_at"?: string,"first_name"?: string | null,"id"?: string,"language"?: string,"last_name"?: string | null,"profile_privacy"?: Database["public"]['Enums']["profile_privacy"],"rest_timer_seconds"?: number,"updated_at"?: string,"user_name"?: string | null
                   }
                   Relationships: [
                     {

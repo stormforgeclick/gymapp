@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MutableRefObject } from "react";
 import { View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
@@ -13,6 +13,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { pairWithLastTime, type LastTimeSet } from "../utils/lastTime";
+import { resolveSetPlaceholders, type SetDraft } from "../utils/workoutSets";
 import SetRow, {
   COLUMN_CHECK_WIDTH,
   COLUMN_NUMBER_WIDTH,
@@ -23,13 +24,12 @@ interface SetsTableProps {
   exercise: WorkoutExercise;
   /** The sets done last time with this exercise, or null when there is none to show. */
   lastSets: LastTimeSet[] | null;
+  activeSetIndex?: number;
+  draftsRef?: MutableRefObject<Record<string, Required<SetDraft>>>;
   onUpdateSet: (setId: string, patch: WorkoutSetPatch) => void;
   onAddSet: () => void;
   onRemoveSet: (setId: string) => void;
 }
-
-/** The planned reps a row hints at. */
-type Plan = { min: number | null; max: number | null };
 
 const makeStyles = (c: ThemeColors) => ({
   card: {
@@ -79,6 +79,8 @@ const makeStyles = (c: ThemeColors) => ({
 const SetsTable = ({
   exercise,
   lastSets,
+  activeSetIndex = -1,
+  draftsRef,
   onUpdateSet,
   onAddSet,
   onRemoveSet,
@@ -95,19 +97,7 @@ const SetsTable = ({
   // An exercise keeps at least one set.
   const canRemove = exercise.sets.length > 1;
 
-  // Sets added during the workout have no planned reps, so they inherit the
-  // hint from the set above: its planned range, or else the reps it did.
-  const placeholders: Plan[] = [];
-  let fallback: Plan = { min: null, max: null };
-  for (const set of exercise.sets) {
-    // `!=` on purpose: a missing field (undefined) inherits too, as a null one.
-    if (set.target_min_reps != null) {
-      fallback = { min: set.target_min_reps, max: set.target_max_reps ?? null };
-    } else if (set.reps != null) {
-      fallback = { min: set.reps, max: null };
-    }
-    placeholders.push(fallback);
-  }
+  const placeholders = resolveSetPlaceholders(exercise.sets);
   const previous = pairWithLastTime(exercise.sets, lastSets);
 
   return (
@@ -136,7 +126,15 @@ const SetsTable = ({
           placeholderReps={placeholders[index].min}
           placeholderMaxReps={placeholders[index].max}
           previous={previous[index]}
+          isActive={index === activeSetIndex}
           onChange={(patch) => onUpdateSet(set.id, patch)}
+          onDraftChange={
+            draftsRef
+              ? (draft) => {
+                  draftsRef.current[set.id] = draft;
+                }
+              : undefined
+          }
           onRemove={removing ? () => canRemove && onRemoveSet(set.id) : undefined}
           removeDisabled={!canRemove}
         />

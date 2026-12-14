@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -42,6 +43,7 @@ import type {
   WorkoutExercise,
   WorkoutSetPatch,
 } from "@/hooks/api/workouts/queries";
+import { useRestTimer } from "@/hooks/useRestTimer";
 import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
@@ -52,11 +54,20 @@ import { useToast } from "@/providers/ToastProvider";
 import ExercisePickerSheet from "@/views/RoutineDetails/components/ExercisePickerSheet";
 import ExerciseTabs from "./components/ExerciseTabs";
 import ProgressBar from "./components/ProgressBar";
+import RestTimerCard from "./components/RestTimerCard";
 import SetsTable from "./components/SetsTable";
 import SyncStatus from "./components/SyncStatus";
 import { getResumeIndex } from "./utils/getResumeIndex";
 import { lastSessionSets } from "./utils/lastTime";
-import { countSets, isExerciseComplete, nextSetDefaults } from "./utils/workoutSets";
+import {
+  buildCompleteSetPatch,
+  countSets,
+  getActiveSetIndex,
+  isExerciseComplete,
+  nextSetDefaults,
+  resolveSetPlaceholders,
+  type SetDraft,
+} from "./utils/workoutSets";
 
 const GIF_SIZE = 180;
 
@@ -187,6 +198,8 @@ const WorkoutScreen = () => {
   // null until the data arrives, so the workout opens where it was left off.
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  const setDraftsRef = useRef<Record<string, Required<SetDraft>>>({});
+  const restTimer = useRestTimer();
 
   if (selectedIndex === null && exerciseData) {
     setSelectedIndex(getResumeIndex(exerciseData));
@@ -217,6 +230,13 @@ const WorkoutScreen = () => {
   const index = Math.min(selectedIndex ?? 0, Math.max(exercises.length - 1, 0));
   const exercise: WorkoutExercise | undefined = exercises[index];
   const isLastExercise = index >= exercises.length - 1;
+  const activeSetIndex = exercise ? getActiveSetIndex(exercise) : -1;
+  const activeSet = activeSetIndex >= 0 && exercise ? exercise.sets[activeSetIndex] : null;
+  const activeSetNumber = activeSetIndex >= 0 ? activeSetIndex + 1 : null;
+  const remainingInExercise = exercise
+    ? exercise.sets.filter((set) => !set.completed).length
+    : 0;
+  const isLastSetOfExercise = remainingInExercise === 1;
   const lastSets = useMemo(
     () =>
       exercise && progressSessions
@@ -239,12 +259,29 @@ const WorkoutScreen = () => {
     toast.show(t("workout.toast.saveError"), { tone: "error" });
 
   const leave = () => {
+    restTimer.reset();
     if (router.canGoBack()) router.back();
     else router.replace("/(tabs)");
   };
 
-  const handleUpdateSet = (setId: string, patch: WorkoutSetPatch) =>
+  const handleSelectExercise = (nextIndex: number) => {
+    restTimer.reset();
+    setSelectedIndex(nextIndex);
+  };
+
+  const handleUpdateSet = (setId: string, patch: WorkoutSetPatch) => {
+    if (patch.completed === undefined && "weight" in patch && "reps" in patch) {
+      delete setDraftsRef.current[setId];
+    }
+    if (patch.completed === true && exercise) {
+      if (isLastSetOfExercise && activeSet?.id === setId) {
+        restTimer.reset();
+      } else if (restTimer.status === "ready") {
+        restTimer.acknowledge();
+      }
+    }
     updateSet.mutate({ setId, patch }, { onError: showSaveError });
+  };
 
   const handleAddSet = () => {
     if (!exercise) return;
@@ -292,7 +329,10 @@ const WorkoutScreen = () => {
     // Offline it is added once the connection returns; the picker closes meanwhile.
     if (!sync.isOnline) {
       addExercise.mutate(gymbroExerciseId, {
-        onSuccess: (id) => setPendingSelectId(id),
+        onSuccess: (id) => {
+          restTimer.reset();
+          setPendingSelectId(id);
+        },
         onError: () => toast.show(t("workout.toast.addExerciseError"), { tone: "error" }),
       });
       toast.show(t("workout.toast.addExerciseQueued"));
@@ -300,6 +340,7 @@ const WorkoutScreen = () => {
     }
     try {
       const id = await addExercise.mutateAsync(gymbroExerciseId);
+      restTimer.reset();
       setPendingSelectId(id);
       toast.show(t("workout.toast.exerciseAdded"));
     } catch (error) {
@@ -322,7 +363,8 @@ const WorkoutScreen = () => {
     if (!sync.isOnline) toast.show(t("workout.toast.swapExerciseQueued"));
   };
 
-  const finish = () =>
+  const finish = () => {
+    restTimer.reset();
     finishWorkout.mutate(workoutId, {
       // The summary takes the workout's place, so going back cannot reopen it.
       onSuccess: () => {
@@ -331,14 +373,15 @@ const WorkoutScreen = () => {
       },
       onError: showSaveError,
     });
+  };
 
-  const handleFinish = () => {
+  const handleFinish = (completingCount = 0) => {
     // The summary needs the database; what was logged stays on the phone meanwhile.
     if (!sync.isOnline) {
       toast.show(t("workout.finishOffline"));
       return;
     }
-    const pending = total - done;
+    const pending = Math.max(0, total - done - completingCount);
     if (pending === 0) {
       finish();
       return;
@@ -395,10 +438,59 @@ const WorkoutScreen = () => {
       ],
     });
 
-  const handleNext = () => {
-    if (isLastExercise) handleFinish();
-    else setSelectedIndex(index + 1);
+  const handlePrimaryAction = () => {
+    if (restTimer.status === "resting") {
+      tapLight();
+      restTimer.skip();
+      return;
+    }
+    if (restTimer.status === "ready") {
+      tapLight();
+      restTimer.acknowledge();
+      return;
+    }
+
+    if (activeSet && exercise) {
+      Keyboard.dismiss();
+      const placeholder = resolveSetPlaceholders(exercise.sets)[activeSetIndex]?.min ?? null;
+      const patch = buildCompleteSetPatch(
+        activeSet,
+        placeholder,
+        setDraftsRef.current[activeSet.id]
+      );
+      delete setDraftsRef.current[activeSet.id];
+      updateSet.mutate({ setId: activeSet.id, patch }, { onError: showSaveError });
+      tapLight();
+
+      if (!isLastSetOfExercise) {
+        restTimer.start();
+      } else if (!isLastExercise) {
+        restTimer.reset();
+        setSelectedIndex(index + 1);
+      } else {
+        handleFinish(1);
+      }
+      return;
+    }
+
+    if (isLastExercise) {
+      handleFinish();
+    } else {
+      restTimer.reset();
+      setSelectedIndex(index + 1);
+    }
   };
+
+  const primaryLabel =
+    restTimer.status === "resting" || restTimer.status === "ready"
+      ? activeSetNumber !== null
+        ? t("workout.startSet", { n: activeSetNumber })
+        : t("workout.nextExercise")
+      : activeSet && !isLastSetOfExercise
+        ? `${t("workout.nextSet", { n: activeSetIndex + 1, total: exercise.sets.length })}  →`
+        : !isLastExercise
+          ? `${t("workout.nextExercise")}  →`
+          : t("workout.finish");
 
   const renderBody = () => {
     if (isLoading) {
@@ -445,7 +537,7 @@ const WorkoutScreen = () => {
             complete: isExerciseComplete(item),
           }))}
           selectedIndex={index}
-          onSelect={setSelectedIndex}
+          onSelect={handleSelectExercise}
           color={color}
         />
 
@@ -507,6 +599,8 @@ const WorkoutScreen = () => {
           <SetsTable
             exercise={exercise}
             lastSets={lastSets}
+            activeSetIndex={activeSetIndex}
+            draftsRef={setDraftsRef}
             onUpdateSet={handleUpdateSet}
             onAddSet={handleAddSet}
             onRemoveSet={handleRemoveSet}
@@ -521,10 +615,23 @@ const WorkoutScreen = () => {
           />
         </ScrollView>
 
+        {restTimer.status !== "idle" && (
+          <RestTimerCard
+            status={restTimer.status}
+            remainingSeconds={restTimer.remainingSeconds}
+            totalSeconds={restTimer.totalSeconds}
+            formatted={restTimer.formatted}
+            nextSetNumber={activeSetNumber}
+            color={color}
+            onAdjust={restTimer.adjust}
+            onSkip={restTimer.skip}
+          />
+        )}
+
         <Button
-          label={isLastExercise ? t("workout.finish") : `${t("workout.next")}  →`}
+          label={primaryLabel}
           color={color}
-          onPress={handleNext}
+          onPress={handlePrimaryAction}
           loading={isLastExercise && finishWorkout.isPending}
           disabled={finishWorkout.isPending}
         />
@@ -556,7 +663,7 @@ const WorkoutScreen = () => {
           variant="outline"
           size="sm"
           fullWidth={false}
-          onPress={handleFinish}
+          onPress={() => handleFinish()}
           loading={finishWorkout.isPending}
           disabled={total === 0}
         />

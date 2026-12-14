@@ -56,6 +56,7 @@
       ],
       "expo-web-browser",
       "expo-localization",
+      "expo-notifications",
       [
         "@sentry/react-native/expo",
         {

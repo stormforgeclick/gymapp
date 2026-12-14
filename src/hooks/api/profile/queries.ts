@@ -11,12 +11,13 @@ export type Profile = {
   bio: string | null;
   avatar_url: string | null;
   profile_privacy: ProfilePrivacy;
+  rest_timer_seconds: number;
 };
 
 export type ProfilePatch = Partial<Omit<Profile, "id">>;
 
 const PROFILE_COLUMNS =
-  "id, user_name, first_name, last_name, bio, avatar_url, profile_privacy";
+  "id, user_name, first_name, last_name, bio, avatar_url, profile_privacy, rest_timer_seconds";
 
 const AVATAR_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
