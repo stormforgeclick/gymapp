@@ -35,7 +35,7 @@ Branch `feat/muscle-corrections` from main 225d041. Follows `odd/tasks/muscle-lo
 | ID | Specs | Route | Commit |
 |---|---|---|---|
 | T1 | S1–S6 | worker | 3195b1a (front version, superseded by T2) |
-| T2 | S1–S7 | worker | — |
+| T2 | S1–S7 | worker | 3c9b841 |
 
 ## Log
 
