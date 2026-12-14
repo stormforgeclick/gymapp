@@ -1,10 +1,12 @@
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 
 import {
   REST_CHANNEL_ID,
   cancelRestNotification,
   configureRestNotifications,
+  enableRestAlerts,
+  getRestAlertsPermission,
   scheduleRestNotification,
 } from "../restNotifications";
 
@@ -39,10 +41,12 @@ beforeEach(() => {
   (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValue({ status: "granted" });
   (Notifications.scheduleNotificationAsync as jest.Mock).mockResolvedValue("notif-123");
   (Notifications.cancelScheduledNotificationAsync as jest.Mock).mockResolvedValue(undefined);
+  jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
 });
 
 afterEach(() => {
   setOS(originalOS);
+  jest.restoreAllMocks();
 });
 
 describe("restNotifications", () => {
@@ -96,19 +100,27 @@ describe("restNotifications", () => {
     });
   });
 
-  it("requests permissions on iOS without creating an Android channel, and returns null if denied", async () => {
+  it("never shows the permission prompt while scheduling: returns null unless already granted", async () => {
     setOS("ios");
-    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ status: "undetermined" });
-    (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValue({ status: "denied" });
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+      status: "undetermined",
+      canAskAgain: true,
+    });
 
     await expect(scheduleRestNotification(baseInput)).resolves.toBeNull();
     expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
-    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
 
-    (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValue({ status: "granted" });
-    await expect(scheduleRestNotification(baseInput)).resolves.toBe("notif-123");
-    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(1);
+    setOS("android");
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+      status: "denied",
+      canAskAgain: false,
+    });
+    await expect(scheduleRestNotification(baseInput)).resolves.toBeNull();
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledTimes(1);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
   });
 
   it("catches native scheduling failures and returns null", async () => {
@@ -129,5 +141,98 @@ describe("restNotifications", () => {
 
     (Notifications.cancelScheduledNotificationAsync as jest.Mock).mockRejectedValue(new Error("gone"));
     await expect(cancelRestNotification("notif-123")).resolves.toBeUndefined();
+  });
+
+  describe("rest alerts permission", () => {
+    it("reports granted, askable, blocked, and unsupported on web or native failure", async () => {
+      await expect(getRestAlertsPermission()).resolves.toBe("granted");
+
+      (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "undetermined",
+        canAskAgain: true,
+      });
+      await expect(getRestAlertsPermission()).resolves.toBe("askable");
+
+      (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "denied",
+        canAskAgain: false,
+      });
+      await expect(getRestAlertsPermission()).resolves.toBe("blocked");
+
+      (Notifications.getPermissionsAsync as jest.Mock).mockRejectedValue(new Error("no module"));
+      await expect(getRestAlertsPermission()).resolves.toBe("unsupported");
+
+      setOS("web");
+      await expect(getRestAlertsPermission()).resolves.toBe("unsupported");
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    });
+
+    it("does nothing when alerts are already granted", async () => {
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("granted");
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+      expect(Linking.openSettings).not.toHaveBeenCalled();
+    });
+
+    it("creates the Android channel and then asks when the OS can still ask", async () => {
+      (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "undetermined",
+        canAskAgain: true,
+      });
+      const order: string[] = [];
+      (Notifications.setNotificationChannelAsync as jest.Mock).mockImplementation(async () => {
+        order.push("channel");
+        return null;
+      });
+      (Notifications.requestPermissionsAsync as jest.Mock).mockImplementation(async () => {
+        order.push("request");
+        return { status: "granted", canAskAgain: true };
+      });
+
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("granted");
+      expect(order).toEqual(["channel", "request"]);
+      expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith(
+        REST_CHANNEL_ID,
+        expect.objectContaining({ name: "Descanso" })
+      );
+      expect(Linking.openSettings).not.toHaveBeenCalled();
+    });
+
+    it("asks on iOS without a channel and reports the answer", async () => {
+      setOS("ios");
+      (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "undetermined",
+        canAskAgain: true,
+      });
+      (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "denied",
+        canAskAgain: false,
+      });
+
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("blocked");
+      expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+      expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens the system settings when the OS can no longer ask", async () => {
+      (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+        status: "denied",
+        canAskAgain: false,
+      });
+
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("blocked");
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+      expect(Linking.openSettings).toHaveBeenCalledTimes(1);
+    });
+
+    it("is unsupported on web and when the native module fails", async () => {
+      setOS("web");
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("unsupported");
+      expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled();
+
+      setOS("android");
+      (Notifications.getPermissionsAsync as jest.Mock).mockRejectedValue(new Error("no module"));
+      await expect(enableRestAlerts("Descanso")).resolves.toBe("unsupported");
+      expect(Linking.openSettings).not.toHaveBeenCalled();
+    });
   });
 });
