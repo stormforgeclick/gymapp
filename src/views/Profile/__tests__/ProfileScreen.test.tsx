@@ -1,4 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
+import * as Notifications from "expo-notifications";
+import { AppState, type AppStateStatus, Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
@@ -38,6 +40,17 @@ jest.mock("@/hooks/api/splits", () => ({
   useSetSplitPrivacy: jest.fn(),
   useSplits: jest.fn(),
 }));
+jest.mock("expo-notifications", () => ({
+  AndroidImportance: { HIGH: 6 },
+  setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
+  getPermissionsAsync: jest.fn(() => Promise.resolve({ status: "granted", canAskAgain: true })),
+  requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: "granted", canAskAgain: true })),
+}));
+
+const originalOS = Platform.OS;
+const setOS = (os: typeof Platform.OS) => {
+  Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+};
 
 const metrics = {
   frame: { x: 0, y: 0, width: 360, height: 800 },
@@ -73,6 +86,16 @@ beforeEach(() => {
     data: [{ id: "s1", name: "PPL", privacy: "public", routines: 3 }],
   });
   (useSetSplitPrivacy as jest.Mock).mockReturnValue({ mutate: splitMutate, isPending: false });
+  (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({
+    status: "granted",
+    canAskAgain: true,
+  });
+  (Notifications.requestPermissionsAsync as jest.Mock).mockClear();
+  (Notifications.setNotificationChannelAsync as jest.Mock).mockClear();
+});
+
+afterEach(() => {
+  setOS(originalOS);
 });
 
 const setup = () =>
@@ -130,5 +153,88 @@ describe("ProfileScreen, rest timer setting", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Restar 15 segundos de descanso" }));
     expect(updateMutate).toHaveBeenCalledWith({ rest_timer_seconds: 75 }, expect.anything());
+  });
+});
+
+describe("ProfileScreen, rest alerts", () => {
+  let openSettings: jest.SpyInstance;
+  let appStateListeners: ((state: AppStateStatus) => void)[] = [];
+
+  beforeEach(() => {
+    setOS("android");
+    openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+    appStateListeners = [];
+    jest.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+      appStateListeners.push(listener);
+      return {
+        remove: jest.fn(() => {
+          appStateListeners = appStateListeners.filter((item) => item !== listener);
+        }),
+      };
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const permission = (status: string, canAskAgain: boolean) =>
+    (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ status, canAskAgain });
+
+  it("shows that alerts are on, without a button, when permission is granted", async () => {
+    await setup();
+
+    expect(await screen.findByText("Alertas de descanso")).toBeTruthy();
+    expect(screen.getByText("Activadas")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Activar alertas" })).toBeNull();
+  });
+
+  it("asks for permission, after creating the Android channel, when the OS can still ask", async () => {
+    permission("undetermined", true);
+    (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValueOnce({
+      status: "granted",
+      canAskAgain: true,
+    });
+    await setup();
+
+    expect(await screen.findByText("Desactivadas")).toBeTruthy();
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Activar alertas" }));
+
+    expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledTimes(1);
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+    expect(openSettings).not.toHaveBeenCalled();
+    expect(await screen.findByText("Activadas")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Activar alertas" })).toBeNull();
+  });
+
+  it("opens the system settings when the OS can no longer ask, and re-checks on return", async () => {
+    permission("denied", false);
+    await setup();
+
+    await fireEvent.press(await screen.findByRole("button", { name: "Activar alertas" }));
+
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(screen.getByText("Desactivadas")).toBeTruthy();
+
+    permission("granted", true);
+    await act(async () => {
+      appStateListeners.forEach((listener) => listener("active"));
+    });
+
+    expect(screen.getByText("Activadas")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Activar alertas" })).toBeNull();
+  });
+
+  it("shows no alerts row on web", async () => {
+    setOS("web");
+    permission("denied", false);
+    await setup();
+
+    expect(screen.getByText("Descanso entre series")).toBeTruthy();
+    expect(screen.queryByText("Alertas de descanso")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Activar alertas" })).toBeNull();
   });
 });

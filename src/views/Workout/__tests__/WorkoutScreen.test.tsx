@@ -17,6 +17,7 @@ import {
   useWorkoutSync,
 } from "@/hooks/api/workouts";
 import type { WorkoutExercise } from "@/hooks/api/workouts/queries";
+import { enableRestAlerts, getRestAlertsPermission } from "@/lib/restNotifications";
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import WorkoutScreen from "..";
 
@@ -63,6 +64,8 @@ jest.mock("@/hooks/api/profile", () => ({ useMyProfile: jest.fn(() => ({ data: {
 jest.mock("@/lib/restNotifications", () => ({
   scheduleRestNotification: jest.fn(() => Promise.resolve("notif-1")),
   cancelRestNotification: jest.fn(() => Promise.resolve()),
+  getRestAlertsPermission: jest.fn(() => Promise.resolve("granted")),
+  enableRestAlerts: jest.fn(() => Promise.resolve("granted")),
 }));
 jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
@@ -670,7 +673,56 @@ describe("WorkoutScreen", () => {
     beforeEach(() => {
       jest.useFakeTimers();
       jest.setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
+      (getRestAlertsPermission as jest.Mock).mockResolvedValue("granted");
+      (enableRestAlerts as jest.Mock).mockResolvedValue("granted");
     });
+
+    const ALARM_OFF = "La alarma no sonará: activa las notificaciones.";
+
+    const startResting = async () => {
+      const sets = [
+        makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
+        makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
+      ];
+      const { view } = await setup({ exercises: [bench(sets)] });
+      showData([bench([{ ...sets[0], reps: 10, completed: true }, sets[1]])]);
+      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
+      await view.rerender(<WorkoutScreen />);
+    };
+
+    it.each(["blocked", "askable"])(
+      "warns that the alarm won't ring when permission is %s, enables alerts on press, and keeps counting",
+      async (permission) => {
+        (getRestAlertsPermission as jest.Mock).mockResolvedValue(permission);
+        await startResting();
+
+        expect(await screen.findByText(ALARM_OFF)).toBeTruthy();
+        expect(screen.getByText("1:30")).toBeTruthy();
+
+        await act(async () => {
+          jest.advanceTimersByTime(15_000);
+        });
+        expect(screen.getByText("1:15")).toBeTruthy();
+
+        await fireEvent.press(screen.getByRole("button", { name: "Activar alertas" }));
+        expect(enableRestAlerts).toHaveBeenCalledWith("Descanso entre series");
+        expect(screen.queryByText(ALARM_OFF)).toBeNull();
+        expect(screen.getByText("1:15")).toBeTruthy();
+      }
+    );
+
+    it.each(["granted", "unsupported"])(
+      "shows no alarm notice when permission is %s",
+      async (permission) => {
+        (getRestAlertsPermission as jest.Mock).mockResolvedValue(permission);
+        await startResting();
+        await act(async () => {});
+
+        expect(screen.getByText("1:30")).toBeTruthy();
+        expect(screen.queryByText(ALARM_OFF)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Activar alertas" })).toBeNull();
+      }
+    );
 
     afterEach(() => {
       jest.useRealTimers();

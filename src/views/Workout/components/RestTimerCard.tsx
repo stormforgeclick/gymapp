@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { ThemedText } from "@/components/themed-text";
 import Button from "@/components/ui/Button";
 import { IconSize, Radius, Spacing, type ThemeColors } from "@/constants/theme";
+import { useRestAlertsPermission } from "@/hooks/useRestAlertsPermission";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { REST_TIMER_STEP_SECONDS } from "@/lib/restTimer";
@@ -61,6 +62,14 @@ const makeStyles = (c: ThemeColors) => ({
   actionButton: {
     flex: 1,
   },
+  alarmOff: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    gap: Spacing.two,
+  },
+  alarmOffText: {
+    flex: 1,
+  },
 });
 
 const RestTimerCard = ({
@@ -75,6 +84,9 @@ const RestTimerCard = ({
 }: RestTimerCardProps) => {
   const styles = useThemedStyles(makeStyles);
   const { t } = useT();
+  const { permission, enable } = useRestAlertsPermission();
+  // The countdown works regardless; this only warns that no alarm will ring (never on web).
+  const alarmOff = permission === "askable" || permission === "blocked";
 
   if (status === "ready") {
     return (
@@ -158,6 +170,29 @@ const RestTimerCard = ({
           onPress={onSkip}
         />
       </View>
+
+      {alarmOff && (
+        <View style={styles.alarmOff} accessibilityLiveRegion="polite">
+          <MaterialCommunityIcons
+            name="bell-off-outline"
+            size={IconSize.sm}
+            color={color}
+          />
+          <ThemedText type="caption" tone="secondary" style={styles.alarmOffText}>
+            {t("workout.rest.alarmOff")}
+          </ThemedText>
+          <Button
+            label={t("workout.rest.enableAlerts")}
+            accessibilityHint={
+              permission === "blocked" ? t("workout.rest.openSettingsHint") : undefined
+            }
+            variant="ghost"
+            size="sm"
+            fullWidth={false}
+            onPress={() => void enable()}
+          />
+        </View>
+      )}
     </View>
   );
 };

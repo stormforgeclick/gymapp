@@ -1,5 +1,5 @@
 import * as Notifications from "expo-notifications";
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
 
 export const REST_CHANNEL_ID = "rest-timer";
 
@@ -19,6 +19,61 @@ export function configureRestNotifications(): void {
   });
 }
 
+/** Android 13+ requires a channel before requesting permissions or scheduling. */
+async function ensureRestChannel(channelName: string): Promise<void> {
+  if (Platform.OS !== "android") return;
+  await Notifications.setNotificationChannelAsync(REST_CHANNEL_ID, {
+    name: channelName,
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: "default",
+    vibrationPattern: [0, 250, 250, 250],
+  });
+}
+
+/**
+ * Whether rest-complete alerts can ring: `granted`, `askable` (the OS can still show its
+ * prompt), `blocked` (only the system settings can enable them), or `unsupported` (web).
+ */
+export type RestAlertsPermission = "granted" | "askable" | "blocked" | "unsupported";
+
+const toRestAlertsPermission = ({
+  status,
+  canAskAgain,
+}: Notifications.NotificationPermissionsStatus): RestAlertsPermission => {
+  if (status === "granted") return "granted";
+  return canAskAgain ? "askable" : "blocked";
+};
+
+/** Reads the notification permission without prompting. */
+export async function getRestAlertsPermission(): Promise<RestAlertsPermission> {
+  if (Platform.OS === "web") return "unsupported";
+  try {
+    return toRestAlertsPermission(await Notifications.getPermissionsAsync());
+  } catch {
+    return "unsupported";
+  }
+}
+
+/**
+ * Turns rest alerts on: shows the OS prompt when it can still ask, otherwise opens the
+ * system settings (the caller re-checks when the app returns to the foreground).
+ */
+export async function enableRestAlerts(channelName: string): Promise<RestAlertsPermission> {
+  if (Platform.OS === "web") return "unsupported";
+  try {
+    const current = toRestAlertsPermission(await Notifications.getPermissionsAsync());
+    if (current === "granted") return current;
+    if (current === "askable") {
+      await ensureRestChannel(channelName);
+      return toRestAlertsPermission(await Notifications.requestPermissionsAsync());
+    }
+    await Linking.openSettings();
+    return current;
+  } catch {
+    return "unsupported";
+  }
+}
+
 export type ScheduleRestNotificationInput = {
   seconds: number;
   title: string;
@@ -29,7 +84,8 @@ export type ScheduleRestNotificationInput = {
 /**
  * Schedules a local system notification with sound and vibration for when the rest
  * countdown ends (so it fires even if the screen locks or the user switches apps).
- * Returns the scheduled notification ID, or `null` when unavailable or denied.
+ * Returns the scheduled notification ID, or `null` when unavailable or not yet granted
+ * (it never shows the permission prompt).
  */
 export async function scheduleRestNotification({
   seconds,
@@ -42,22 +98,11 @@ export async function scheduleRestNotification({
   try {
     configureRestNotifications();
 
-    if (Platform.OS === "android") {
-      // Android 13+ requires creating at least one channel before requesting permissions.
-      await Notifications.setNotificationChannelAsync(REST_CHANNEL_ID, {
-        name: channelName,
-        importance: Notifications.AndroidImportance.HIGH,
-        sound: "default",
-        vibrationPattern: [0, 250, 250, 250],
-      });
-    }
+    await ensureRestChannel(channelName);
 
+    // Never prompt here (mid-workout): the user grants alerts from Profile or the rest card.
     const current = await Notifications.getPermissionsAsync();
-    const status =
-      current.status === "granted"
-        ? current.status
-        : (await Notifications.requestPermissionsAsync()).status;
-    if (status !== "granted") return null;
+    if (current.status !== "granted") return null;
 
     return await Notifications.scheduleNotificationAsync({
       content: {
