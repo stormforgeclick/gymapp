@@ -386,3 +386,26 @@ select c.gymbro_exercise_id, mg.id, f.weight
     ('back_pull', 'forearms', 0.25)
   ) as f (family, muscle, weight) on f.family = c.family
   join public.muscle_groups mg on mg.name_en = f.muscle;
+
+-- The inserts above match catalog names exactly and skip what doesn't match;
+-- a name missing from this catalog must stop the migration instead of
+-- silently leaving exercises uncorrected or without a secondary.
+do $$
+declare
+  missing text;
+begin
+  select string_agg(n, ', ') into missing
+    from unnest(array['adductors', 'biceps', 'delts', 'hamstrings', 'lats', 'quads', 'triceps', 'upper back']) as n
+   where not exists (select 1 from public.targets t where t.name_en = n);
+  if missing is not null then
+    raise exception 'exercise muscle corrections: catalog targets not found: %', missing;
+  end if;
+
+  select string_agg(n, ', ') into missing
+    from unnest(array['glutes', 'hamstrings', 'lower back', 'traps', 'forearms', 'biceps']) as n
+   where not exists (select 1 from public.muscle_groups mg where mg.name_en = n);
+  if missing is not null then
+    raise exception 'exercise muscle corrections: catalog muscle groups not found: %', missing;
+  end if;
+end;
+$$;

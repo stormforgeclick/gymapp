@@ -99,7 +99,7 @@ export async function getExerciseMuscles(
   for (const { data, error } of answers) {
     if (error) throw error;
     for (const exercise of data ?? []) {
-      // The generated types call every column of a view nullable and `secondary` plain Json.
+      // `secondary` is plain Json in the generated types; skip a row without an id defensively.
       if (!exercise.gymbro_exercise_id) continue;
       muscles[exercise.gymbro_exercise_id] = {
         target: exercise.target ?? null,
