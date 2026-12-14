@@ -50,16 +50,19 @@ export async function getProgressSessions(
 /**
  * The muscles of one catalog exercise, by their English names: its primary
  * muscle (`targets`) and its secondary ones (`exercise_secondary_muscles`).
+ * `name` is its English catalog name (`exercise_names.name_en`), which muscle
+ * load uses to correct those muscles (`correctionFor`); without it they count
+ * as the catalog says.
  */
-export type ExerciseMuscles = { target: string | null; secondary: string[] };
+export type ExerciseMuscles = { name?: string | null; target: string | null; secondary: string[] };
 
 // Each id is ~37 characters of the address; 100 keep a request well under URL limits.
 const MUSCLES_CHUNK = 100;
 
 /**
  * The muscles of the given catalog exercises, by id, read straight from the
- * public catalog (`gymbro_exercises` → `targets`, `exercise_secondary_muscles`
- * → `muscle_groups`). English names, so any exercise maps the same way
+ * public catalog (`gymbro_exercises` → `exercise_names`, `targets`,
+ * `exercise_secondary_muscles` → `muscle_groups`). English names, so any exercise maps the same way
  * (`muscleForName`). Exercises the catalog does not have are missing.
  */
 export async function getExerciseMuscles(
@@ -74,7 +77,9 @@ export async function getExerciseMuscles(
     chunks.map((chunk) =>
       supabase
         .from("gymbro_exercises")
-        .select("id, targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))")
+        .select(
+          "id, exercise_names(name_en), targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))"
+        )
         .in("id", chunk)
     )
   );
@@ -84,6 +89,7 @@ export async function getExerciseMuscles(
     if (error) throw error;
     for (const exercise of data ?? []) {
       muscles[exercise.id] = {
+        name: exercise.exercise_names?.name_en ?? null,
         target: exercise.targets?.name_en ?? null,
         secondary: exercise.exercise_secondary_muscles.flatMap((row) =>
           row.muscle_groups?.name_en ? [row.muscle_groups.name_en] : []

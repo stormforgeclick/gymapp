@@ -574,6 +574,29 @@ describe("ProgressScreen", () => {
       });
     });
 
+    it("lists the adductors on their own and corrects the catalog muscles by the exercise's name", async () => {
+      await setup({
+        sessions: [checked("legs", "adduction", 12, hoursAgo(60)), checked("legs", "legPress", 6, hoursAgo(60))],
+        muscles: {
+          adduction: { name: "cable hip adduction", target: "adductors", secondary: ["glutes", "quadriceps"] },
+          legPress: {
+            name: "sled 45в° leg press",
+            target: "glutes",
+            secondary: ["quadriceps", "hamstrings", "calves"],
+          },
+        },
+      });
+      const [adductors] = rows();
+
+      expect(within(adductors).getByText("Aductores")).toBeTruthy();
+      expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+        "Aductores: 12 series esta semana, 12 directas. En rango.",
+        "Cuádriceps: 6 series esta semana, 6 directas. Poco.",
+        "Glúteos: 3 series esta semana, 3 indirectas. Poco.",
+        "Isquiotibiales: 1,5 series esta semana, 1,5 indirectas. Poco.",
+      ]);
+    });
+
     it("asks for the muscles of the exercises of the last 5 weeks only", async () => {
       await setup({
         sessions: [...loadSessions, checked("long-ago", "press", 3, hoursAgo(40 * 24))],

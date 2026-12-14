@@ -60,7 +60,7 @@ describe("muscleForName", () => {
     "wrist extensors", "wrist flexors", "wrists",
   ];
 
-  it.each(catalog)("maps %p to one of the twelve muscles", (name) => {
+  it.each(catalog)("maps %p to one of the thirteen muscles", (name) => {
     expect(muscleForName(name)).toEqual(expect.any(String));
   });
 
@@ -78,6 +78,11 @@ describe("muscleForName", () => {
 
   it("reads the name whatever its case or spaces", () => {
     expect(muscleForName("  Upper Back ")).toBe("back");
+  });
+
+  it("counts the adductors as their own muscle, not as glutes; the abductors stay in glutes", () => {
+    expect(muscleForName("adductors")).toBe("adductors");
+    expect(muscleForName("abductors")).toBe("glutes");
   });
 
   it("leaves out the cardiovascular system and names it does not know", () => {
@@ -244,6 +249,60 @@ describe("muscleLoad", () => {
       ).biceps;
 
       expect(biceps).toMatchObject({ weeklySets: 1, directSets: 1, indirectSets: 0 });
+    });
+  });
+
+  describe("with the corrections", () => {
+    const corrected: Record<string, ExerciseMuscles> = {
+      legPress: { name: "sled 45в° leg press", target: "glutes", secondary: ["quadriceps", "hamstrings", "calves"] },
+      seatedRow: { name: "cable seated row", target: "upper back", secondary: ["biceps", "forearms"] },
+      adduction: { name: "cable hip adduction", target: "adductors", secondary: ["glutes", "quadriceps"] },
+      stretch: { name: "assisted side lying adductor stretch", target: "adductors", secondary: ["hamstrings", "glutes"] },
+    };
+
+    it("counts the corrected muscles: the primary as direct, 0.5 and 0.25 secondaries as indirect", () => {
+      const load = byMuscle(muscleLoad([row("legPress", 4, hoursAgo(60))], corrected, now).muscles);
+
+      expect(load.quads).toMatchObject({ weeklySets: 4, directSets: 4, indirectSets: 0 });
+      expect(load.glutes).toMatchObject({ weeklySets: 2, directSets: 0, indirectSets: 2 });
+      expect(load.hamstrings).toMatchObject({ weeklySets: 1, directSets: 0, indirectSets: 1 });
+      expect(load.calves).toBeUndefined();
+    });
+
+    it("adds a quarter set per minor secondary, and direct + indirect is still the weekly sets", () => {
+      const { muscles } = muscleLoad(
+        [row("seatedRow", 3, hoursAgo(60)), row("curl", 2, hoursAgo(10))],
+        { ...exercises, ...corrected },
+        now
+      );
+      const load = byMuscle(muscles);
+
+      expect(load.back).toMatchObject({ weeklySets: 3, directSets: 3, indirectSets: 0 });
+      expect(load.biceps).toMatchObject({ weeklySets: 3.5, directSets: 2, indirectSets: 1.5 });
+      expect(load.forearms).toMatchObject({ weeklySets: 0.75, directSets: 0, indirectSets: 0.75, volumeState: "low" });
+      for (const muscle of muscles) expect(muscle.directSets + muscle.indirectSets).toBe(muscle.weeklySets);
+    });
+
+    it("lists the adductors like any other muscle: range, recovery and spike", () => {
+      const history = [1, 2, 3, 4].map((week) => row("adduction", 2, daysAgo(week * 7 + 1)));
+      const { muscles } = muscleLoad(
+        [...history, row("adduction", 8, hoursAgo(20)), row("stretch", 4, hoursAgo(30))],
+        corrected,
+        now
+      );
+      const load = byMuscle(muscles);
+
+      expect(load.adductors).toMatchObject({
+        weeklySets: 12,
+        directSets: 12,
+        indirectSets: 0,
+        volumeState: "inRange",
+        hoursSinceLast: 20,
+        recovering: true,
+        spike: true,
+      });
+      // The stretch keeps its catalog secondaries: only those reach the glutes.
+      expect(load.glutes).toMatchObject({ weeklySets: 2, indirectSets: 2 });
     });
   });
 
