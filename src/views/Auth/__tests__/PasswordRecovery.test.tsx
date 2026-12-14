@@ -4,7 +4,7 @@ import * as Linking from "expo-linking";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 
-import { supabase } from "@/lib/supabase";
+import { createDetachedClient, supabase } from "@/lib/supabase";
 import { ForgotPasswordView } from "../ForgotPasswordView";
 import { ResetPasswordView } from "../ResetPasswordView";
 
@@ -20,6 +20,7 @@ jest.mock("@/lib/supabase", () => ({
       signOut: jest.fn(),
     },
   },
+  createDetachedClient: jest.fn(),
 }));
 // The device language decides the texts; fix it so the test does not depend on the machine.
 jest.mock("expo-localization", () => ({
@@ -33,12 +34,16 @@ jest.mock("expo-linking", () => ({
   createURL: jest.fn((path: string) => `gymbroapp-dev://${path}`),
   useLinkingURL: jest.fn(),
 }));
-jest.mock("expo-router", () => ({ router: { replace: jest.fn(), push: jest.fn(), back: jest.fn() } }));
+jest.mock("expo-router", () => ({
+  router: { replace: jest.fn(), push: jest.fn(), back: jest.fn(), canGoBack: jest.fn() },
+}));
 const mockToast = jest.fn();
 jest.mock("@/providers/ToastProvider", () => ({ useToast: () => ({ show: mockToast }) }));
 
 const auth = supabase.auth as unknown as Record<string, jest.Mock>;
 const useURL = Linking.useLinkingURL as jest.Mock;
+// The client that only lives while the new password is saved.
+const detached = { setSession: jest.fn(), updateUser: jest.fn() };
 
 // An access token as Supabase signs it: only its payload (the user) matters here.
 const token = (sub: string) =>
@@ -55,6 +60,14 @@ beforeEach(() => {
   auth.signOut.mockResolvedValue({ error: null });
   // The server recognizes the link's token as Ana's.
   auth.getUser.mockResolvedValue({ data: { user: { id: "u1", email: "ana@example.com" } }, error: null });
+  auth.setSession.mockResolvedValue({ data: { session: {} }, error: null });
+  (createDetachedClient as jest.Mock).mockReturnValue({ auth: detached });
+  detached.setSession.mockImplementation(async (tokens: object) => ({
+    data: { session: { ...tokens, user: { id: "u1" } } },
+    error: null,
+  }));
+  detached.updateUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+  (router.canGoBack as jest.Mock).mockReturnValue(true);
 });
 afterEach(() => client.clear());
 
@@ -107,50 +120,147 @@ describe("reset password from the link", () => {
     await fireEvent.changeText(screen.getByTestId("reset-confirm"), confirm);
     await fireEvent.press(screen.getByText("Guardar contraseña"));
   };
+  const implicitLink = (sub: string) =>
+    `gymbroapp-dev://reset-password#access_token=${token(sub)}&expires_in=3600&refresh_token=RT&token_type=bearer&type=recovery`;
+  const expectMainSessionUntouched = () => {
+    expect(auth.setSession).not.toHaveBeenCalled();
+    expect(auth.signOut).not.toHaveBeenCalled();
+  };
 
-  it("takes the session from the link, saves the new password and enters the app", async () => {
-    useURL.mockReturnValue(
-      `gymbroapp-dev://reset-password#access_token=${token("u1")}&expires_in=3600&refresh_token=RT&token_type=bearer&type=recovery`
-    );
-    auth.setSession.mockResolvedValue({ data: { session: {} }, error: null });
-    auth.updateUser.mockResolvedValue({ data: {}, error: null });
+  it("opening a valid link only says whose password it sets: the session of the app is untouched", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "someone-else" } } }, error: null });
 
     await wrap(<ResetPasswordView />);
     expect(screen.getByText("NUEVA CONTRASEÑA")).toBeTruthy();
     expect(await screen.findByText("Nueva contraseña para ana@example.com")).toBeTruthy();
+
+    expect(auth.getUser).toHaveBeenCalledWith(token("u1"));
+    expectMainSessionUntouched();
+  });
+
+  it("leaving the screen without saving changes nothing", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+
+    const view = await wrap(<ResetPasswordView />);
+    await screen.findByTestId("reset-password");
+    await view.unmount();
+
+    expectMainSessionUntouched();
+    expect(detached.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("cancel goes back and changes nothing", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+
+    await wrap(<ResetPasswordView />);
+    await screen.findByTestId("reset-password");
+    await fireEvent.press(screen.getByText("Cancelar"));
+
+    expect(router.back).toHaveBeenCalled();
+    expectMainSessionUntouched();
+  });
+
+  it("cancel with nowhere to go back to goes to the log in when signed out", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+    (router.canGoBack as jest.Mock).mockReturnValue(false);
+
+    await wrap(<ResetPasswordView />);
+    await screen.findByTestId("reset-password");
+    await fireEvent.press(screen.getByText("Cancelar"));
+
+    expect(router.replace).toHaveBeenCalledWith("/login");
+    expect(router.back).not.toHaveBeenCalled();
+    expectMainSessionUntouched();
+  });
+
+  it("cancel is there also when the link is not valid", async () => {
+    useURL.mockReturnValue("gymbroapp://reset-password#error=access_denied&error_code=otp_expired");
+
+    await wrap(<ResetPasswordView />);
+    await screen.findByText("El enlace no es válido o ya caducó. Pide uno nuevo desde el inicio de sesión.");
+    await fireEvent.press(screen.getByText("Cancelar"));
+
+    expect(router.back).toHaveBeenCalled();
+  });
+
+  it("a password the server refuses shows the error and changes nothing", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "someone-else" } } }, error: null });
+    detached.updateUser.mockResolvedValue({
+      data: { user: null },
+      error: Object.assign(new Error("Password is known to be weak"), { code: "weak_password" }),
+    });
+
+    await wrap(<ResetPasswordView />);
+    await typeNewPassword("password123");
+
+    expect(
+      await screen.findByText("La contraseña es muy débil o muy común. Prueba con una más larga y difícil de adivinar.")
+    ).toBeTruthy();
+    expect(detached.updateUser).toHaveBeenCalledWith({ password: "password123" });
+    expectMainSessionUntouched();
+    expect(router.replace).not.toHaveBeenCalled();
+    // The person can fix it and try again.
+    expect(screen.getByTestId("reset-password")).toBeTruthy();
+  });
+
+  it("saves the new password, then enters the app with the link's session", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+
+    await wrap(<ResetPasswordView />);
+    expect(await screen.findByText("Nueva contraseña para ana@example.com")).toBeTruthy();
     await typeNewPassword("nueva-clave-1");
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/(tabs)"));
+    expect(detached.setSession).toHaveBeenCalledWith({ access_token: token("u1"), refresh_token: "RT" });
+    expect(detached.updateUser).toHaveBeenCalledWith({ password: "nueva-clave-1" });
+    expect(auth.updateUser).not.toHaveBeenCalled();
     expect(auth.setSession).toHaveBeenCalledWith({ access_token: token("u1"), refresh_token: "RT" });
-    expect(auth.updateUser).toHaveBeenCalledWith({ password: "nueva-clave-1" });
+    expect(detached.updateUser.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.setSession.mock.invocationCallOrder[0]
+    );
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(mockToast).toHaveBeenCalledWith("Contraseña actualizada", { tone: "success" });
   });
 
-  it("exchanges the code of a link of the PKCE flow", async () => {
+  it("after saving, signs out on this phone a different account that was signed in, then enters", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "someone-else" } } }, error: null });
+
+    await wrap(<ResetPasswordView />);
+    await typeNewPassword("nueva-clave-1");
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/(tabs)"));
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(detached.updateUser.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.signOut.mock.invocationCallOrder[0]
+    );
+    expect(auth.signOut.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.setSession.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("exchanges the code of a link of the PKCE flow, and signs out its session if left unsaved", async () => {
     useURL.mockReturnValue("gymbroapp-dev://reset-password?code=abc123");
     auth.exchangeCodeForSession.mockResolvedValue({
-      data: { session: {}, user: { id: "u1", email: "ana@example.com" } },
+      data: {
+        session: { access_token: "PA", refresh_token: "PR", user: { id: "u1" } },
+        user: { id: "u1", email: "ana@example.com" },
+      },
       error: null,
     });
 
-    await wrap(<ResetPasswordView />);
+    const view = await wrap(<ResetPasswordView />);
 
     await waitFor(() => expect(auth.exchangeCodeForSession).toHaveBeenCalledWith("abc123"));
     expect(await screen.findByTestId("reset-password")).toBeTruthy();
     expect(screen.getByText("Nueva contraseña para ana@example.com")).toBeTruthy();
-  });
 
-  // A link of someone else's account is noticed before choosing a password for it.
-  it("says which account the new password is for", async () => {
-    useURL.mockReturnValue(`gymbroapp://reset-password#access_token=${token("u2")}&refresh_token=RT&type=recovery`);
-    auth.getUser.mockResolvedValue({ data: { user: { id: "u2", email: "otra@example.com" } }, error: null });
-    auth.setSession.mockResolvedValue({ data: { session: {} }, error: null });
-
-    await wrap(<ResetPasswordView />);
-
-    expect(await screen.findByText("Nueva contraseña para otra@example.com")).toBeTruthy();
-    expect(auth.getUser).toHaveBeenCalledWith(token("u2"));
+    // Nobody was signed in before the exchange; now the link's account is.
+    auth.getSession.mockResolvedValue({ data: { session: { user: { id: "u1" } } }, error: null });
+    await view.unmount();
+    await waitFor(() => expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" }));
   });
 
   it("says that a link the server does not accept is not valid, and signs nobody out", async () => {
@@ -166,8 +276,7 @@ describe("reset password from the link", () => {
     expect(
       await screen.findByText("El enlace no es válido o ya caducó. Pide uno nuevo desde el inicio de sesión.")
     ).toBeTruthy();
-    expect(auth.signOut).not.toHaveBeenCalled();
-    expect(auth.setSession).not.toHaveBeenCalled();
+    expectMainSessionUntouched();
   });
 
   it("says that a link that expired is not valid, and sets no session", async () => {
@@ -180,13 +289,12 @@ describe("reset password from the link", () => {
     expect(
       await screen.findByText("El enlace no es válido o ya caducó. Pide uno nuevo desde el inicio de sesión.")
     ).toBeTruthy();
-    expect(auth.setSession).not.toHaveBeenCalled();
+    expectMainSessionUntouched();
     expect(screen.queryByTestId("reset-password")).toBeNull();
   });
 
   it("checks the new password before saving it", async () => {
-    useURL.mockReturnValue(`gymbroapp://reset-password#access_token=${token("u1")}&refresh_token=RT&type=recovery`);
-    auth.setSession.mockResolvedValue({ data: { session: {} }, error: null });
+    useURL.mockReturnValue(implicitLink("u1"));
 
     await wrap(<ResetPasswordView />);
     await typeNewPassword("corta");
@@ -194,6 +302,7 @@ describe("reset password from the link", () => {
     await typeNewPassword("nueva-clave-1", "nueva-clave-2");
     expect(screen.getByText("Las contraseñas no coinciden")).toBeTruthy();
 
+    expect(detached.updateUser).not.toHaveBeenCalled();
     expect(auth.updateUser).not.toHaveBeenCalled();
   });
 });
