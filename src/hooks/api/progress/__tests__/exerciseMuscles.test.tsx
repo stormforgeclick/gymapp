@@ -12,20 +12,27 @@ const from = supabase.from as unknown as jest.Mock;
 const select = jest.fn();
 const inFilter = jest.fn();
 
-const SELECT =
-  "id, exercise_names(name_en), targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))";
+const SELECT = "gymbro_exercise_id, target, secondary";
 
-// What PostgREST answers for the catalog rows, embedded tables included.
+// What PostgREST answers for rows of the view exercise_muscles.
 const bench = {
-  id: "bench",
-  exercise_names: { name_en: "barbell bench press" },
-  targets: { name_en: "pectorals" },
-  exercise_secondary_muscles: [
-    { muscle_groups: { name_en: "shoulders" } },
-    { muscle_groups: { name_en: "triceps" } },
+  gymbro_exercise_id: "bench",
+  target: "pectorals",
+  secondary: [
+    { muscle: "shoulders", weight: 0.5 },
+    { muscle: "triceps", weight: 0.5 },
   ],
 };
-const plank = { id: "plank", exercise_names: null, targets: null, exercise_secondary_muscles: [{ muscle_groups: null }] };
+// A corrected leg press: a minor secondary weighs 0.25.
+const legPress = {
+  gymbro_exercise_id: "legPress",
+  target: "quads",
+  secondary: [
+    { muscle: "glutes", weight: 0.5 },
+    { muscle: "hamstrings", weight: 0.25 },
+  ],
+};
+const plank = { gymbro_exercise_id: "plank", target: null, secondary: null };
 
 beforeEach(() => {
   from.mockReset().mockReturnValue({ select });
@@ -34,16 +41,34 @@ beforeEach(() => {
 });
 
 describe("getExerciseMuscles", () => {
-  it("reads the English name and the primary and secondary muscle names of the exercises it is given", async () => {
-    inFilter.mockResolvedValue({ data: [bench, plank], error: null });
+  it("reads the primary muscle and the weighted secondary ones of the exercises from the view", async () => {
+    inFilter.mockResolvedValue({ data: [bench, legPress, plank], error: null });
 
-    await expect(getExerciseMuscles(["bench", "plank"])).resolves.toEqual({
-      bench: { name: "barbell bench press", target: "pectorals", secondary: ["shoulders", "triceps"] },
-      plank: { name: null, target: null, secondary: [] },
+    await expect(getExerciseMuscles(["bench", "legPress", "plank"])).resolves.toEqual({
+      bench: { target: "pectorals", secondary: bench.secondary },
+      legPress: { target: "quads", secondary: legPress.secondary },
+      plank: { target: null, secondary: [] },
     });
-    expect(from).toHaveBeenCalledWith("gymbro_exercises");
+    expect(from).toHaveBeenCalledWith("exercise_muscles");
     expect(select).toHaveBeenCalledWith(SELECT);
-    expect(inFilter).toHaveBeenCalledWith("id", ["bench", "plank"]);
+    expect(inFilter).toHaveBeenCalledWith("gymbro_exercise_id", ["bench", "legPress", "plank"]);
+  });
+
+  it("leaves out a secondary without a muscle name or a weight", async () => {
+    inFilter.mockResolvedValue({
+      data: [
+        {
+          gymbro_exercise_id: "odd",
+          target: "lats",
+          secondary: [{ muscle: "biceps", weight: 0.5 }, { muscle: null, weight: 0.5 }, { muscle: "forearms" }, "traps"],
+        },
+      ],
+      error: null,
+    });
+
+    await expect(getExerciseMuscles(["odd"])).resolves.toEqual({
+      odd: { target: "lats", secondary: [{ muscle: "biceps", weight: 0.5 }] },
+    });
   });
 
   it("asks for nothing when there are no exercises", async () => {
@@ -58,8 +83,8 @@ describe("getExerciseMuscles", () => {
     await getExerciseMuscles(ids);
 
     expect(inFilter).toHaveBeenCalledTimes(2);
-    expect(inFilter).toHaveBeenNthCalledWith(1, "id", ids.slice(0, 100));
-    expect(inFilter).toHaveBeenNthCalledWith(2, "id", ids.slice(100));
+    expect(inFilter).toHaveBeenNthCalledWith(1, "gymbro_exercise_id", ids.slice(0, 100));
+    expect(inFilter).toHaveBeenNthCalledWith(2, "gymbro_exercise_id", ids.slice(100));
   });
 
   it("throws the error the database answers", async () => {
@@ -86,9 +111,7 @@ describe("useExerciseMuscles", () => {
     const { result } = await renderHook(() => useExerciseMuscles(["bench"]), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
-    expect(result.current.data).toEqual({
-      bench: { name: "barbell bench press", target: "pectorals", secondary: ["shoulders", "triceps"] },
-    });
+    expect(result.current.data).toEqual({ bench: { target: "pectorals", secondary: bench.secondary } });
   });
 
   it("does not ask while there are no exercises", async () => {
