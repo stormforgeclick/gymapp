@@ -76,6 +76,23 @@ describe("auth errors", () => {
 
       expect(screen.getByText("El correo no es válido")).toBeTruthy();
     });
+
+    // The confirmation email could not go out (the project's hourly email limit, or an address
+    // its email service won't send to): it is not the person trying too often.
+    it.each(["over_email_send_rate_limit", "email_address_not_authorized"])(
+      "says the confirmation email could not be sent, not that there were too many attempts (%s)",
+      async (code) => {
+        failWith(useRegister, supabaseError(code, "Email rate limit exceeded"));
+        await render(<RegisterView />);
+
+        expect(
+          screen.getByText("No pudimos enviar el correo. Intenta de nuevo en un rato.")
+        ).toBeTruthy();
+        expect(
+          screen.queryByText("Demasiados intentos. Espera un momento y vuelve a intentarlo.")
+        ).toBeNull();
+      }
+    );
   });
 });
 

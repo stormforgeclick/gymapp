@@ -106,6 +106,26 @@ describe("forgot password", () => {
     expect(screen.queryByText("User not found")).toBeNull();
   });
 
+  // Not about the account: the project could not send any email (its hourly limit, or an
+  // address its email service won't send to). Saying "we sent it" would be false.
+  it.each(["over_email_send_rate_limit", "email_address_not_authorized"])(
+    "says the email could not be sent when the server can't send it (%s)",
+    async (code) => {
+      auth.resetPasswordForEmail.mockResolvedValue({
+        data: null,
+        error: Object.assign(new Error("Email rate limit exceeded"), { code, status: 429 }),
+      });
+
+      await ask("ana@example.com");
+
+      await waitFor(() =>
+        expect(screen.getByText("No pudimos enviar el correo. Intenta de nuevo en un rato.")).toBeTruthy()
+      );
+      expect(screen.queryByText(NEUTRAL)).toBeNull();
+      expect(screen.getByText("Enviar enlace")).toBeTruthy();
+    }
+  );
+
   it("asks for a valid email before sending anything", async () => {
     await ask("ana");
 
