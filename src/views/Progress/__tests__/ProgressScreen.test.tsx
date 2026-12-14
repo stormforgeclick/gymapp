@@ -487,9 +487,11 @@ describe("ProgressScreen", () => {
         checked_times: Array.from({ length: count }, () => time),
       });
 
+    /** Secondary muscles as the view returns them for an uncorrected exercise: 0.5 each. */
+    const half = (...muscles: string[]) => muscles.map((muscle) => ({ muscle, weight: 0.5 }));
     const catalog: Record<string, ExerciseMuscles> = {
-      squat: { target: "quads", secondary: ["glutes", "quadriceps"] },
-      bench: { target: "pectorals", secondary: ["triceps"] },
+      squat: { target: "quads", secondary: half("glutes", "quadriceps") },
+      bench: { target: "pectorals", secondary: half("triceps") },
       curl: { target: "biceps", secondary: [] },
     };
     // Legs a lot 60 h ago, chest 20 h ago (still recovering), and biceps well
@@ -540,7 +542,7 @@ describe("ProgressScreen", () => {
     describe("direct and indirect sets", () => {
       const splitCatalog: Record<string, ExerciseMuscles> = {
         press: { target: "delts", secondary: [] },
-        dip: { target: "triceps", secondary: ["shoulders"] },
+        dip: { target: "triceps", secondary: half("shoulders") },
       };
       const splitSessions = [
         checked("shoulders", "press", 19, hoursAgo(60)),
@@ -574,15 +576,19 @@ describe("ProgressScreen", () => {
       });
     });
 
-    it("lists the adductors on their own and corrects the catalog muscles by the exercise's name", async () => {
+    it("lists the adductors on their own and counts the muscles and weights the database gives", async () => {
       await setup({
         sessions: [checked("legs", "adduction", 12, hoursAgo(60)), checked("legs", "legPress", 6, hoursAgo(60))],
+        // As the view returns two corrected exercises: an adduction alone, a leg press
+        // with the glutes at 0.5 and the hamstrings at 0.25.
         muscles: {
-          adduction: { name: "cable hip adduction", target: "adductors", secondary: ["glutes", "quadriceps"] },
+          adduction: { target: "adductors", secondary: [] },
           legPress: {
-            name: "sled 45в° leg press",
-            target: "glutes",
-            secondary: ["quadriceps", "hamstrings", "calves"],
+            target: "quads",
+            secondary: [
+              { muscle: "glutes", weight: 0.5 },
+              { muscle: "hamstrings", weight: 0.25 },
+            ],
           },
         },
       });

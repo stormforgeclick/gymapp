@@ -1,5 +1,4 @@
 import type { ExerciseMuscles, ProgressSession } from "@/hooks/api/progress/queries";
-import { correctionFor } from "@/lib/muscleCorrections";
 import { workoutDays } from "@/lib/progress";
 
 /**
@@ -8,11 +7,11 @@ import { workoutDays } from "@/lib/progress";
  * logged sets, not a diagnosis.
  *
  * - A set gives its exercise's primary muscle 1 and each distinct secondary
- *   muscle 0.5 (0.25 when a correction marks it minor); a secondary that is the
- *   primary muscle adds nothing. This week's sets are split into direct (as
- *   primary) and indirect (as secondary).
- * - The catalog's muscles are corrected first, by the exercise's English name
- *   (`correctionFor` in `muscleCorrections`).
+ *   muscle its weight from the database (0.5, or 0.25 for a minor one); a
+ *   secondary that is the primary muscle adds nothing. This week's sets are
+ *   split into direct (as primary) and indirect (as secondary).
+ * - The muscles come already corrected from the database (the view
+ *   `exercise_muscles`, see `getExerciseMuscles`); this module only counts.
  * - A set counts when it was checked (`completed_at`), or on its workout's day
  *   (`workoutDays`) when it has no time. Everything uses the phone's clock.
  * - The catalog names (targets and muscle_groups, in English) fold into thirteen
@@ -72,10 +71,8 @@ export const SPIKE_RATIO = 1.5;
 export const SPIKE_WEEKS = 4;
 /** Muscles with a set in this many days are listed. */
 export const SHOWN_DAYS = 28;
-/** What one set gives its primary muscle, each secondary one, and each minor secondary one. */
+/** What one set gives its primary muscle; each secondary one gets its weight from the database. */
 export const PRIMARY_SET = 1;
-export const SECONDARY_SET = 0.5;
-export const MINOR_SECONDARY_SET = 0.25;
 
 const HOUR_MS = 60 * 60 * 1000;
 const WEEK_MS = 7 * 24 * HOUR_MS;
@@ -156,12 +153,10 @@ export function volumeState(weeklySets: number): VolumeState {
 export type MuscleShare = { muscle: Muscle; amount: number; primary: boolean };
 
 /**
- * What one set of the exercise gives each muscle, the primary first, after its
- * correction (`correctionFor`), and the catalog names it used that fold into
- * no muscle.
+ * What one set of the exercise gives each muscle, the primary first, and the
+ * catalog names it used that fold into no muscle.
  */
 function sharesOf(exercise: ExerciseMuscles): { shares: MuscleShare[]; unknown: string[] } {
-  const correction = correctionFor(exercise);
   const unknown: string[] = [];
   const fold = (name: string) => {
     const muscle = muscleForName(name);
@@ -169,28 +164,18 @@ function sharesOf(exercise: ExerciseMuscles): { shares: MuscleShare[]; unknown: 
     return muscle;
   };
 
-  const primary = correction ? correction.primary : exercise.target ? fold(exercise.target) : null;
-  const secondary = correction
-    ? correction.secondary.map(({ muscle, minor }) => ({
-        muscle,
-        amount: minor ? MINOR_SECONDARY_SET : SECONDARY_SET,
-      }))
-    : exercise.secondary.flatMap((name) => {
-        const muscle = fold(name);
-        return muscle ? [{ muscle, amount: SECONDARY_SET }] : [];
-      });
+  const primary = exercise.target ? fold(exercise.target) : null;
+  const secondary = exercise.secondary.flatMap(({ muscle: name, weight }) => {
+    const muscle = fold(name);
+    return muscle ? [{ muscle, amount: weight }] : [];
+  });
 
   const shares: MuscleShare[] = primary ? [{ muscle: primary, amount: PRIMARY_SET, primary: true }] : [];
-  // A secondary that is the primary muscle, or one already there, adds nothing.
+  // A secondary that is the primary muscle, or one already there (the first weight wins), adds nothing.
   for (const { muscle, amount } of secondary) {
     if (!shares.some((share) => share.muscle === muscle)) shares.push({ muscle, amount, primary: false });
   }
   return { shares, unknown };
-}
-
-/** What one set of the exercise gives each muscle, the primary first, after its correction. */
-export function muscleShares(exercise: ExerciseMuscles): MuscleShare[] {
-  return sharesOf(exercise).shares;
 }
 
 /** Sets per 7-day window (0 is this week), this week's direct part, and the last set's time. */

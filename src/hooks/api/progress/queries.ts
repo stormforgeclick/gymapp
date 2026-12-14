@@ -47,23 +47,36 @@ export async function getProgressSessions(
   return (data ?? []) as ProgressSession[];
 }
 
+/** A secondary muscle of an exercise, by its English catalog name, and what one set gives it. */
+export type SecondaryMuscle = { muscle: string; weight: number };
+
 /**
- * The muscles of one catalog exercise, by their English names: its primary
- * muscle (`targets`) and its secondary ones (`exercise_secondary_muscles`).
- * `name` is its English catalog name (`exercise_names.name_en`), which muscle
- * load uses to correct those muscles (`correctionFor`); without it they count
- * as the catalog says.
+ * The muscles of one catalog exercise, by their English names, as the view
+ * `exercise_muscles` returns them: its primary muscle (a catalog target) and its
+ * secondary ones (catalog muscle groups) with their weight, already corrected
+ * by the database where the catalog was wrong (0.5 each, or 0.25 for a minor one).
  */
-export type ExerciseMuscles = { name?: string | null; target: string | null; secondary: string[] };
+export type ExerciseMuscles = { target: string | null; secondary: SecondaryMuscle[] };
+
+const isSecondaryMuscle = (value: unknown): value is SecondaryMuscle => {
+  const entry = value as Partial<SecondaryMuscle> | null;
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    typeof entry.muscle === "string" &&
+    typeof entry.weight === "number" &&
+    Number.isFinite(entry.weight)
+  );
+};
 
 // Each id is ~37 characters of the address; 100 keep a request well under URL limits.
 const MUSCLES_CHUNK = 100;
 
 /**
- * The muscles of the given catalog exercises, by id, read straight from the
- * public catalog (`gymbro_exercises` → `exercise_names`, `targets`,
- * `exercise_secondary_muscles` → `muscle_groups`). English names, so any exercise maps the same way
- * (`muscleForName`). Exercises the catalog does not have are missing.
+ * The muscles of the given catalog exercises, by id, read from the public view
+ * `exercise_muscles` (the catalog with its corrections). English names, so any
+ * exercise maps the same way (`muscleForName`). Exercises the catalog does not
+ * have are missing; a secondary without a name or a weight is left out.
  */
 export async function getExerciseMuscles(
   ids: readonly string[]
@@ -76,11 +89,9 @@ export async function getExerciseMuscles(
   const answers = await Promise.all(
     chunks.map((chunk) =>
       supabase
-        .from("gymbro_exercises")
-        .select(
-          "id, exercise_names(name_en), targets(name_en), exercise_secondary_muscles(muscle_groups(name_en))"
-        )
-        .in("id", chunk)
+        .from("exercise_muscles")
+        .select("gymbro_exercise_id, target, secondary")
+        .in("gymbro_exercise_id", chunk)
     )
   );
 
@@ -88,12 +99,11 @@ export async function getExerciseMuscles(
   for (const { data, error } of answers) {
     if (error) throw error;
     for (const exercise of data ?? []) {
-      muscles[exercise.id] = {
-        name: exercise.exercise_names?.name_en ?? null,
-        target: exercise.targets?.name_en ?? null,
-        secondary: exercise.exercise_secondary_muscles.flatMap((row) =>
-          row.muscle_groups?.name_en ? [row.muscle_groups.name_en] : []
-        ),
+      // `secondary` is plain Json in the generated types; skip a row without an id defensively.
+      if (!exercise.gymbro_exercise_id) continue;
+      muscles[exercise.gymbro_exercise_id] = {
+        target: exercise.target ?? null,
+        secondary: Array.isArray(exercise.secondary) ? exercise.secondary.filter(isSecondaryMuscle) : [],
       };
     }
   }

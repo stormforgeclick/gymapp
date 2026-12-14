@@ -53,6 +53,64 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"exercise_muscle_correction_secondaries": {
+                  Row: {
+                    "gymbro_exercise_id": string,"muscle_group_id": string,"weight": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "gymbro_exercise_id": string,"muscle_group_id": string,"weight": number
+                  }
+                  Update: {
+                    "gymbro_exercise_id"?: string,"muscle_group_id"?: string,"weight"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "exercise_muscle_correction_secondaries_gymbro_exercise_id_fkey"
+      columns: ["gymbro_exercise_id"]
+isOneToOne: false
+      referencedRelation: "exercise_muscle_corrections"
+      referencedColumns: ["gymbro_exercise_id"]
+    },{
+      foreignKeyName: "exercise_muscle_correction_secondaries_muscle_group_id_fkey"
+      columns: ["muscle_group_id"]
+isOneToOne: false
+      referencedRelation: "muscle_groups"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"exercise_muscle_corrections": {
+                  Row: {
+                    "family": string,"gymbro_exercise_id": string,"target_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "family": string,"gymbro_exercise_id": string,"target_id": string
+                  }
+                  Update: {
+                    "family"?: string,"gymbro_exercise_id"?: string,"target_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "exercise_muscle_corrections_gymbro_exercise_id_fkey"
+      columns: ["gymbro_exercise_id"]
+isOneToOne: true
+      referencedRelation: "exercise_muscles"
+      referencedColumns: ["gymbro_exercise_id"]
+    },{
+      foreignKeyName: "exercise_muscle_corrections_gymbro_exercise_id_fkey"
+      columns: ["gymbro_exercise_id"]
+isOneToOne: true
+      referencedRelation: "gymbro_exercises"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "exercise_muscle_corrections_target_id_fkey"
+      columns: ["target_id"]
+isOneToOne: false
+      referencedRelation: "targets"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"exercise_names": {
                   Row: {
                     "id": string,"name_en": string,"name_es": string | null
@@ -80,6 +138,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "exercise_secondary_muscles_exercise_id_fkey"
+      columns: ["exercise_id"]
+isOneToOne: false
+      referencedRelation: "exercise_muscles"
+      referencedColumns: ["gymbro_exercise_id"]
+    },{
       foreignKeyName: "exercise_secondary_muscles_exercise_id_fkey"
       columns: ["exercise_id"]
 isOneToOne: false
@@ -230,6 +294,12 @@ isOneToOne: false
                   }
                   Relationships: [
                     {
+      foreignKeyName: "routine_exercises_gymbro_exercise_id_fkey"
+      columns: ["gymbro_exercise_id"]
+isOneToOne: false
+      referencedRelation: "exercise_muscles"
+      referencedColumns: ["gymbro_exercise_id"]
+    },{
       foreignKeyName: "routine_exercises_gymbro_exercise_id_fkey"
       columns: ["gymbro_exercise_id"]
 isOneToOne: false
@@ -455,6 +525,12 @@ isOneToOne: false
       foreignKeyName: "workout_exercises_gymbro_exercise_id_fkey"
       columns: ["gymbro_exercise_id"]
 isOneToOne: false
+      referencedRelation: "exercise_muscles"
+      referencedColumns: ["gymbro_exercise_id"]
+    },{
+      foreignKeyName: "workout_exercises_gymbro_exercise_id_fkey"
+      columns: ["gymbro_exercise_id"]
+isOneToOne: false
       referencedRelation: "gymbro_exercises"
       referencedColumns: ["id"]
     },{
@@ -520,7 +596,21 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "exercise_muscles": {
+                  Row: {
+                    "corrected": boolean | null,"exercise_id": string,"gymbro_exercise_id": string,"secondary": Json | null,"target": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "gymbro_exercises_exercise_id_fkey"
+      columns: ["exercise_id"]
+isOneToOne: true
+      referencedRelation: "exercises"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "accept_trainer_assignment":

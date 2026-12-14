@@ -35,16 +35,19 @@ const row = (exercise: string, count: number, completedAt: string | null, starte
   });
 };
 
+/** Secondary muscles as the view returns them for an uncorrected exercise: 0.5 each. */
+const half = (...muscles: string[]) => muscles.map((muscle) => ({ muscle, weight: 0.5 }));
+
 const exercises: Record<string, ExerciseMuscles> = {
   // Chest press: "chest" is the same muscle as "pectorals", so it adds nothing.
-  bench: { target: "pectorals", secondary: ["shoulders", "triceps", "chest"] },
+  bench: { target: "pectorals", secondary: half("shoulders", "triceps", "chest") },
   // Two secondaries that are the same muscle count once.
-  press: { target: "delts", secondary: ["deltoids", "shoulders", "traps"] },
+  press: { target: "delts", secondary: half("deltoids", "shoulders", "traps") },
   curl: { target: "biceps", secondary: [] },
-  squat: { target: "quads", secondary: ["glutes"] },
+  squat: { target: "quads", secondary: half("glutes") },
   // Its secondary adds half a set to the biceps.
-  row: { target: "lats", secondary: ["biceps"] },
-  cardio: { target: "cardiovascular system", secondary: ["tail"] },
+  row: { target: "lats", secondary: half("biceps") },
+  cardio: { target: "cardiovascular system", secondary: half("tail") },
 };
 
 const byMuscle = (loads: MuscleLoad[]) => Object.fromEntries(loads.map((load) => [load.muscle, load]));
@@ -252,15 +255,30 @@ describe("muscleLoad", () => {
     });
   });
 
-  describe("with the corrections", () => {
+  describe("with the weights the database gives", () => {
+    // As the view (exercise_muscles) returns corrected exercises: the corrected
+    // primary, and each secondary with its weight (0.5, or 0.25 for a minor one).
     const corrected: Record<string, ExerciseMuscles> = {
-      legPress: { name: "sled 45в° leg press", target: "glutes", secondary: ["quadriceps", "hamstrings", "calves"] },
-      seatedRow: { name: "cable seated row", target: "upper back", secondary: ["biceps", "forearms"] },
-      adduction: { name: "cable hip adduction", target: "adductors", secondary: ["glutes", "quadriceps"] },
-      stretch: { name: "assisted side lying adductor stretch", target: "adductors", secondary: ["hamstrings", "glutes"] },
+      legPress: {
+        target: "quads",
+        secondary: [
+          { muscle: "glutes", weight: 0.5 },
+          { muscle: "hamstrings", weight: 0.25 },
+        ],
+      },
+      seatedRow: {
+        target: "upper back",
+        secondary: [
+          { muscle: "biceps", weight: 0.5 },
+          { muscle: "forearms", weight: 0.25 },
+        ],
+      },
+      adduction: { target: "adductors", secondary: [] },
+      // Not corrected: its catalog secondaries at 0.5.
+      stretch: { target: "adductors", secondary: half("hamstrings", "glutes") },
     };
 
-    it("counts the corrected muscles: the primary as direct, 0.5 and 0.25 secondaries as indirect", () => {
+    it("counts the muscles it is given: the primary as direct, 0.5 and 0.25 secondaries as indirect", () => {
       const load = byMuscle(muscleLoad([row("legPress", 4, hoursAgo(60))], corrected, now).muscles);
 
       expect(load.quads).toMatchObject({ weeklySets: 4, directSets: 4, indirectSets: 0 });
@@ -283,6 +301,23 @@ describe("muscleLoad", () => {
       for (const muscle of muscles) expect(muscle.directSets + muscle.indirectSets).toBe(muscle.weeklySets);
     });
 
+    it("counts a muscle once, with its first weight, and never a secondary that is the primary muscle", () => {
+      const twice: Record<string, ExerciseMuscles> = {
+        press: {
+          target: "quads",
+          secondary: [
+            { muscle: "quadriceps", weight: 0.5 },
+            { muscle: "hamstrings", weight: 0.25 },
+            { muscle: "hamstrings", weight: 0.5 },
+          ],
+        },
+      };
+      const load = byMuscle(muscleLoad([row("press", 4, hoursAgo(60))], twice, now).muscles);
+
+      expect(load.quads).toMatchObject({ weeklySets: 4, directSets: 4, indirectSets: 0 });
+      expect(load.hamstrings).toMatchObject({ weeklySets: 1, directSets: 0, indirectSets: 1 });
+    });
+
     it("lists the adductors like any other muscle: range, recovery and spike", () => {
       const history = [1, 2, 3, 4].map((week) => row("adduction", 2, daysAgo(week * 7 + 1)));
       const { muscles } = muscleLoad(
@@ -301,7 +336,7 @@ describe("muscleLoad", () => {
         recovering: true,
         spike: true,
       });
-      // The stretch keeps its catalog secondaries: only those reach the glutes.
+      // Only the stretch's secondaries reach the glutes.
       expect(load.glutes).toMatchObject({ weeklySets: 2, indirectSets: 2 });
     });
   });
