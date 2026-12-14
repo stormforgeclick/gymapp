@@ -44,6 +44,7 @@ export const en: Translations = {
       userExists: "An account with this email already exists",
       weakPassword: "The password is too weak or too common. Try a longer one that is hard to guess.",
       rateLimit: "Too many attempts. Wait a moment and try again.",
+      emailSendFailed: "We couldn't send the email. Try again in a while.",
       network: "No connection. Check your internet and try again.",
       invalidEmail: "That email isn't valid",
       generic: "Something went wrong. Please try again.",

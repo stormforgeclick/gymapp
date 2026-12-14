@@ -47,6 +47,7 @@ export const es = {
       userExists: "Ya existe una cuenta con este correo",
       weakPassword: "La contraseña es muy débil o muy común. Prueba con una más larga y difícil de adivinar.",
       rateLimit: "Demasiados intentos. Espera un momento y vuelve a intentarlo.",
+      emailSendFailed: "No pudimos enviar el correo. Intenta de nuevo en un rato.",
       network: "No hay conexión. Revisa tu internet e inténtalo de nuevo.",
       invalidEmail: "El correo no es válido",
       generic: "Algo salió mal. Inténtalo de nuevo.",

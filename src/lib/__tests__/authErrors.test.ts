@@ -16,7 +16,9 @@ describe("authErrorKey", () => {
       ["email_exists", "auth.errors.userExists"],
       ["weak_password", "auth.errors.weakPassword"],
       ["over_request_rate_limit", "auth.errors.rateLimit"],
-      ["over_email_send_rate_limit", "auth.errors.rateLimit"],
+      // The project can't send more emails now (or not to that address): not the person's attempts.
+      ["over_email_send_rate_limit", "auth.errors.emailSendFailed"],
+      ["email_address_not_authorized", "auth.errors.emailSendFailed"],
       ["email_address_invalid", "auth.errors.invalidEmail"],
     ])("maps %s", (code, key) => {
       expect(authErrorKey(authError({ code, message: "anything" }))).toBe(key);
@@ -35,7 +37,8 @@ describe("authErrorKey", () => {
       ["Email not confirmed", "auth.errors.emailNotConfirmed"],
       ["User already registered", "auth.errors.userExists"],
       ["Password should be at least 6 characters.", "auth.errors.weakPassword"],
-      ["Email rate limit exceeded", "auth.errors.rateLimit"],
+      ["Email rate limit exceeded", "auth.errors.emailSendFailed"],
+      ["Email address not authorized", "auth.errors.emailSendFailed"],
       ["Request rate limit reached", "auth.errors.rateLimit"],
       ["Network request failed", "auth.errors.network"],
       ["Failed to fetch", "auth.errors.network"],
