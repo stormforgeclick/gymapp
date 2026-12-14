@@ -92,10 +92,23 @@ const MuscleLoadCard = ({ loads }: MuscleLoadCardProps) => {
           count: load.weeklySets,
           sets: formatWeight(load.weeklySets, dateLocale),
         });
+        const direct =
+          load.directSets > 0 &&
+          t("progress.muscles.direct", { sets: formatWeight(load.directSets, dateLocale) });
+        const indirect =
+          load.indirectSets > 0 &&
+          t("progress.muscles.indirect", { sets: formatWeight(load.indirectSets, dateLocale) });
+        // Where the sets come from; only the part that is there when the other is 0.
+        const both = (key: "split" | "a11ySplit") =>
+          direct && indirect
+            ? t(`progress.muscles.${key}`, { direct, indirect })
+            : direct || indirect || "";
         const state = t(`progress.muscles.state.${load.volumeState}`);
         const hours = Math.max(1, Math.floor(load.hoursSinceLast));
         const label = [
-          t("progress.muscles.a11y", { muscle, sets }),
+          direct || indirect
+            ? t("progress.muscles.a11yWithSplit", { muscle, sets, split: both("a11ySplit") })
+            : t("progress.muscles.a11y", { muscle, sets }),
           state,
           load.recovering && t("progress.muscles.a11yRecovering", { hours }),
           load.spike && t("progress.muscles.spike"),
@@ -119,6 +132,11 @@ const MuscleLoadCard = ({ loads }: MuscleLoadCardProps) => {
                 {sets}
               </ThemedText>
             </View>
+            {(direct || indirect) && (
+              <ThemedText type="caption" tone="secondary" tabular numberOfLines={1}>
+                {both("split")}
+              </ThemedText>
+            )}
             <View style={styles.track}>
               <View style={styles.range} />
               <View

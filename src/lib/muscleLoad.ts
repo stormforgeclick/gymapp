@@ -7,7 +7,8 @@ import { workoutDays } from "@/lib/progress";
  * logged sets, not a diagnosis.
  *
  * - A set gives its exercise's primary muscle 1 and each distinct secondary
- *   muscle 0.5; a secondary that is the primary muscle adds nothing.
+ *   muscle 0.5; a secondary that is the primary muscle adds nothing. This
+ *   week's sets are split into direct (as primary) and indirect (as secondary).
  * - A set counts when it was checked (`completed_at`), or on its workout's day
  *   (`workoutDays`) when it has no time. Everything uses the phone's clock.
  * - The catalog names (targets and muscle_groups, in English) fold into twelve
@@ -34,6 +35,10 @@ export type MuscleLoad = {
   muscle: Muscle;
   /** Sets in the last 7 × 24 h; halves come from secondary muscles. */
   weeklySets: number;
+  /** The part of weeklySets from sets where it is the primary muscle. */
+  directSets: number;
+  /** The part of weeklySets from sets where it is a secondary muscle; direct + indirect = weekly. */
+  indirectSets: number;
   volumeState: VolumeState;
   /** Hours from the muscle's last set to now. */
   hoursSinceLast: number;
@@ -140,7 +145,8 @@ export function volumeState(weeklySets: number): VolumeState {
   return "inRange";
 }
 
-type Tally = { windows: number[]; last: number };
+/** Sets per 7-day window (0 is this week), this week's direct part, and the last set's time. */
+type Tally = { windows: number[]; direct: number; last: number };
 
 /** When a set counts: when it was checked, or its workout's day when it has no time. */
 const setTime = (completedAt: string | null | undefined, workoutDay: Date) =>
@@ -201,8 +207,10 @@ export function muscleLoad(
       const window = Math.floor(Math.max(0, nowMs - at) / WEEK_MS);
 
       for (const [muscle, amount] of shares) {
-        const tally = tallies.get(muscle) ?? { windows: [], last: -Infinity };
+        const tally = tallies.get(muscle) ?? { windows: [], direct: 0, last: -Infinity };
         tally.windows[window] = (tally.windows[window] ?? 0) + amount;
+        // The secondaries never include the primary, so this is its direct part.
+        if (window === 0 && muscle === primary) tally.direct += amount;
         tally.last = Math.max(tally.last, at);
         tallies.set(muscle, tally);
       }
@@ -212,7 +220,7 @@ export function muscleLoad(
   const shownSince = nowMs - SHOWN_DAYS * 24 * HOUR_MS;
   const loads = [...tallies]
     .filter(([, tally]) => tally.last > shownSince)
-    .map(([muscle, { windows, last }]): MuscleLoad => {
+    .map(([muscle, { windows, direct, last }]): MuscleLoad => {
       const weeklySets = windows[0] ?? 0;
       let before = 0;
       for (let week = 1; week <= SPIKE_WEEKS; week += 1) before += windows[week] ?? 0;
@@ -221,6 +229,8 @@ export function muscleLoad(
       return {
         muscle,
         weeklySets,
+        directSets: direct,
+        indirectSets: weeklySets - direct,
         volumeState: volumeState(weeklySets),
         hoursSinceLast,
         recovering: hoursSinceLast < RECOVERY_HOURS,

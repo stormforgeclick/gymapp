@@ -695,7 +695,12 @@ export const en: Translations = {
       state: { low: "Low", inRange: "In range", high: "High" },
       recovering: "Recovering · {hours} h ago",
       spike: "You ramped up fast",
+      direct: "{sets} direct",
+      indirect: "{sets} indirect",
+      split: "{direct} · {indirect}",
       a11y: "{muscle}: {sets} this week",
+      a11yWithSplit: "{muscle}: {sets} this week, {split}",
+      a11ySplit: "{direct} and {indirect}",
       a11yRecovering: "Recovering, {hours} h ago",
       names: {
         chest: "Chest",

@@ -204,6 +204,49 @@ describe("muscleLoad", () => {
     ]);
   });
 
+  describe("direct and indirect sets", () => {
+    it("gives a primary-only exercise its sets as direct and none indirect", () => {
+      const biceps = byMuscle(muscleLoad([row("curl", 4, hoursAgo(60))], exercises, now).muscles).biceps;
+
+      expect(biceps).toMatchObject({ weeklySets: 4, directSets: 4, indirectSets: 0 });
+    });
+
+    it("counts a secondary contribution as indirect", () => {
+      const load = byMuscle(muscleLoad([row("squat", 3, hoursAgo(60))], exercises, now).muscles);
+
+      expect(load.glutes).toMatchObject({ weeklySets: 1.5, directSets: 0, indirectSets: 1.5 });
+      expect(load.quads).toMatchObject({ weeklySets: 3, directSets: 3, indirectSets: 0 });
+    });
+
+    it("adds up to the weekly sets", () => {
+      const { muscles } = muscleLoad(
+        [
+          row("curl", 19, hoursAgo(60)),
+          row("row", 21, hoursAgo(30)),
+          row("bench", 3, hoursAgo(20)),
+          row("press", 5, hoursAgo(10)),
+        ],
+        exercises,
+        now
+      );
+
+      expect(byMuscle(muscles).biceps).toMatchObject({ weeklySets: 29.5, directSets: 19, indirectSets: 10.5 });
+      for (const load of muscles) expect(load.directSets + load.indirectSets).toBe(load.weeklySets);
+    });
+
+    it("counts neither for the sets outside the last 7 × 24 h", () => {
+      const biceps = byMuscle(
+        muscleLoad(
+          [row("curl", 4, daysAgo(7)), row("row", 2, daysAgo(10)), row("curl", 1, hoursAgo(60))],
+          exercises,
+          now
+        ).muscles
+      ).biceps;
+
+      expect(biceps).toMatchObject({ weeklySets: 1, directSets: 1, indirectSets: 0 });
+    });
+  });
+
   it("skips the exercises whose muscles it does not have", () => {
     expect(muscleLoad([row("unknown", 3, hoursAgo(60))], exercises, now)).toEqual({ muscles: [], ignored: {} });
   });
