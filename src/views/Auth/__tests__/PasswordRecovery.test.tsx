@@ -72,7 +72,7 @@ beforeEach(() => {
 afterEach(() => client.clear());
 
 const NEUTRAL =
-  "Si hay una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada.";
+  "Si hay una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada y el spam. Si no llega en unos minutos, vuelve a intentarlo más tarde.";
 
 describe("forgot password", () => {
   const ask = async (email: string) => {
@@ -106,10 +106,11 @@ describe("forgot password", () => {
     expect(screen.queryByText("User not found")).toBeNull();
   });
 
-  // Not about the account: the project could not send any email (its hourly limit, or an
-  // address its email service won't send to). Saying "we sent it" would be false.
+  // The server only tries to send for an email that has an account, so an error about sending
+  // (its hourly limit, or an address its email service won't send to) would tell that the
+  // account exists. The neutral answer already says to try again later if nothing arrives.
   it.each(["over_email_send_rate_limit", "email_address_not_authorized"])(
-    "says the email could not be sent when the server can't send it (%s)",
+    "says the same when the server could not send the email (%s)",
     async (code) => {
       auth.resetPasswordForEmail.mockResolvedValue({
         data: null,
@@ -118,11 +119,10 @@ describe("forgot password", () => {
 
       await ask("ana@example.com");
 
-      await waitFor(() =>
-        expect(screen.getByText("No pudimos enviar el correo. Intenta de nuevo en un rato.")).toBeTruthy()
-      );
-      expect(screen.queryByText(NEUTRAL)).toBeNull();
-      expect(screen.getByText("Enviar enlace")).toBeTruthy();
+      await waitFor(() => expect(screen.getByText(NEUTRAL)).toBeTruthy());
+      expect(
+        screen.queryByText("No pudimos enviar el correo. Intenta de nuevo en un rato.")
+      ).toBeNull();
     }
   );
 

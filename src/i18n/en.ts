@@ -61,7 +61,7 @@ export const en: Translations = {
       subtitle: "Type your email and we'll send you a link to create a new password.",
       submit: "Send link",
       sent:
-        "If there is an account with that email, we sent you a link to create a new password. Check your inbox.",
+        "If there is an account with that email, we sent you a link to create a new password. Check your inbox and spam. If it doesn't arrive in a few minutes, try again later.",
       backToLogin: "Back to log in",
     },
     reset: {

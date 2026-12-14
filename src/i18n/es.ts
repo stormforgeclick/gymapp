@@ -64,7 +64,7 @@ export const es = {
       subtitle: "Escribe tu correo y te enviamos un enlace para crear una contraseña nueva.",
       submit: "Enviar enlace",
       sent:
-        "Si hay una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada.",
+        "Si hay una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa tu bandeja de entrada y el spam. Si no llega en unos minutos, vuelve a intentarlo más tarde.",
       backToLogin: "Volver a iniciar sesión",
     },
     reset: {
