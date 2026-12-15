@@ -69,7 +69,8 @@ begin
     select ge.id, mg.id, 0.5 from public.gymbro_exercises ge, public.muscle_groups mg
      where ge.exercise_id = '0047' and mg.name_en = 'shoulders';
     raise exception 'ASSERT FAILED: a no-target correction got a secondary';
-  exception when check_violation then null;
+  exception when check_violation then
+    if sqlerrm not like '%has no target, so it has no secondaries%' then raise; end if;
   end;
   -- ...not by moving one from another exercise...
   begin
@@ -77,14 +78,16 @@ begin
        set gymbro_exercise_id = (select id from public.gymbro_exercises where exercise_id = '0047')
      where gymbro_exercise_id = (select id from public.gymbro_exercises where exercise_id = '0739');
     raise exception 'ASSERT FAILED: a secondary moved to a no-target correction';
-  exception when check_violation then null;
+  exception when check_violation then
+    if sqlerrm not like '%has no target, so it has no secondaries%' then raise; end if;
   end;
   -- ...and a correction with secondaries can't lose its target.
   begin
     update public.exercise_muscle_corrections set target_id = null
      where gymbro_exercise_id = (select id from public.gymbro_exercises where exercise_id = '0739');
     raise exception 'ASSERT FAILED: a correction with secondaries lost its target';
-  exception when check_violation then null;
+  exception when check_violation then
+    if sqlerrm not like '%has secondaries, so it needs a target%' then raise; end if;
   end;
   perform pg_temp.assert_eq('the no-target correction still has no secondaries',
     (select count(*)::text from public.exercise_muscle_correction_secondaries s
