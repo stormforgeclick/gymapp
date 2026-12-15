@@ -54,6 +54,12 @@ describe("getExerciseMuscles", () => {
     expect(inFilter).toHaveBeenCalledWith("gymbro_exercise_id", ["bench", "legPress", "plank"]);
   });
 
+  it("reads an exercise that doesn't count (a no-target correction) as no target and no secondaries", async () => {
+    inFilter.mockResolvedValue({ data: [{ gymbro_exercise_id: "stretch", target: null, secondary: [] }], error: null });
+
+    await expect(getExerciseMuscles(["stretch"])).resolves.toEqual({ stretch: { target: null, secondary: [] } });
+  });
+
   it("leaves out a secondary without a muscle name or a weight", async () => {
     inFilter.mockResolvedValue({
       data: [

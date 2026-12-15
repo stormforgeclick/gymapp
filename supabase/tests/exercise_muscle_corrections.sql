@@ -3,7 +3,8 @@
 -- catalog's muscles of some exercises, and the view exercise_muscles returns, for
 -- every catalog exercise, its primary muscle and its secondary ones with a weight
 -- (catalog secondaries 0.5, corrected ones as stored). Everyone reads; no client
--- writes. Uses the exercises of the local seed (supabase/seed.sql). Needs _helpers.sql.
+-- writes. Uses the exercises of the local seed (supabase/seed.sql), with the
+-- data of the later migrations (the audit, 20261221110000). Needs _helpers.sql.
 do $$
 declare
   a uuid := gen_random_uuid();
@@ -23,8 +24,9 @@ begin
     perform pg_temp.assert_eq('leg press is corrected to quads · glutes 0.5, hamstrings 0.25',
       pg_temp.scalar_as(v_role, format(v_sql, '0739')), 'quads|true|glutes:0.5,hamstrings:0.25');
     -- A row keeps its catalog primary (upper back); the forearms only grip.
-    perform pg_temp.assert_eq('inverted row is corrected to biceps 0.5, forearms 0.25',
-      pg_temp.scalar_as(v_role, format(v_sql, '0499')), 'upper back|true|biceps:0.5,forearms:0.25');
+    -- Since the audit (20261221110000) the rear delts join at 0.25.
+    perform pg_temp.assert_eq('inverted row is corrected to biceps 0.5, forearms 0.25, shoulders 0.25',
+      pg_temp.scalar_as(v_role, format(v_sql, '0499')), 'upper back|true|biceps:0.5,forearms:0.25,shoulders:0.25');
     perform pg_temp.assert_eq('incline curl is corrected to forearms 0.25',
       pg_temp.scalar_as(v_role, format(v_sql, '0318')), 'biceps|true|forearms:0.25');
     -- Corrected with no secondaries at all.
@@ -35,8 +37,9 @@ begin
       pg_temp.scalar_as(v_role, format(v_sql, '0047')), 'pectorals|false|shoulders:0.5,triceps:0.5');
     perform pg_temp.assert_eq('hammer preacher curl keeps the catalog muscles at 0.5',
       pg_temp.scalar_as(v_role, format(v_sql, '1615')), 'biceps|false|forearms:0.5');
-    perform pg_temp.assert_eq('lateral lunge keeps the catalog muscles at 0.5',
-      pg_temp.scalar_as(v_role, format(v_sql, '1410')), 'glutes|false|calves:0.5,hamstrings:0.5,quadriceps:0.5');
+    -- Corrected by the audit (20261221110000).
+    perform pg_temp.assert_eq('lateral lunge is corrected to adductors 0.5, quadriceps 0.5, hamstrings 0.25',
+      pg_temp.scalar_as(v_role, format(v_sql, '1410')), 'glutes|true|adductors:0.5,quadriceps:0.5,hamstrings:0.25');
 
     -- Every catalog exercise is in the view, once.
     perform pg_temp.assert_eq('the view has every catalog exercise once',
@@ -47,11 +50,12 @@ begin
       pg_temp.scalar_as(v_role, format('select gymbro_exercise_id::text from public.exercise_muscles where exercise_id = %L', '0739')),
       (select id::text from public.gymbro_exercises where exercise_id = '0739'));
 
-    -- The corrected exercises of the local seed, read straight from the table.
+    -- The corrected exercises of the local seed, read straight from the table
+    -- (after the audit, 20261221110000: see exercise_muscle_audit_data).
     perform pg_temp.assert_eq('corrected exercises of the local seed',
       pg_temp.scalar_as(v_role, $q$select string_agg(ge.exercise_id, ',' order by ge.exercise_id)
         from public.exercise_muscle_corrections c join public.gymbro_exercises ge on ge.id = c.gymbro_exercise_id$q$),
-      '0318,0322,0337,0454,0499,0739,1320,1344,1683,1742,3162');
+      '0223,0286,0318,0322,0329,0337,0454,0499,0524,0535,0739,0768,0805,0841,0970,0992,1320,1344,1410,1476,1683,1708,1742,2203,3016,3162,3202,3203,3301,3361,3523,3664');
   end loop;
 
   -- No client writes the corrections (anon nor signed in), nor the view.

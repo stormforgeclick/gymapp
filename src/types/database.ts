@@ -81,14 +81,14 @@ isOneToOne: false
                   ]
                 },"exercise_muscle_corrections": {
                   Row: {
-                    "family": string,"gymbro_exercise_id": string,"target_id": string
+                    "family": string,"gymbro_exercise_id": string,"target_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "family": string,"gymbro_exercise_id": string,"target_id": string
+                    "family": string,"gymbro_exercise_id": string,"target_id"?: string | null
                   }
                   Update: {
-                    "family"?: string,"gymbro_exercise_id"?: string,"target_id"?: string
+                    "family"?: string,"gymbro_exercise_id"?: string,"target_id"?: string | null
                   }
                   Relationships: [
                     {

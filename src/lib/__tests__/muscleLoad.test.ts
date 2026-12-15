@@ -341,6 +341,17 @@ describe("muscleLoad", () => {
     });
   });
 
+  it("counts nothing for an exercise that doesn't count: no target and no secondaries", () => {
+    // As the view returns an exercise with a no-target correction (a stretch, mobility).
+    const noLoad: Record<string, ExerciseMuscles> = { ...exercises, stretch: { target: null, secondary: [] } };
+
+    expect(muscleLoad([row("stretch", 5, hoursAgo(10))], noLoad, now)).toEqual({ muscles: [], ignored: {} });
+    // Next to other sets it adds nothing to anyone.
+    const { muscles, ignored } = muscleLoad([row("stretch", 5, hoursAgo(10)), row("curl", 3, hoursAgo(60))], noLoad, now);
+    expect(muscles.map((load) => [load.muscle, load.weeklySets])).toEqual([["biceps", 3]]);
+    expect(ignored).toEqual({});
+  });
+
   it("skips the exercises whose muscles it does not have", () => {
     expect(muscleLoad([row("unknown", 3, hoursAgo(60))], exercises, now)).toEqual({ muscles: [], ignored: {} });
   });
