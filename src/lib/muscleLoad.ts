@@ -11,7 +11,9 @@ import { workoutDays } from "@/lib/progress";
  *   secondary that is the primary muscle adds nothing. This week's sets are
  *   split into direct (as primary) and indirect (as secondary).
  * - The muscles come already corrected from the database (the view
- *   `exercise_muscles`, see `getExerciseMuscles`); this module only counts.
+ *   `exercise_muscles`, see `getExerciseMuscles`); this module only counts. An
+ *   exercise that doesn't count (a correction with no target: stretches,
+ *   mobility) comes with no target and no secondaries, so it adds nothing.
  * - A set counts when it was checked (`completed_at`), or on its workout's day
  *   (`workoutDays`) when it has no time. Everything uses the phone's clock.
  * - The catalog names (targets and muscle_groups, in English) fold into thirteen
