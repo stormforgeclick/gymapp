@@ -18,9 +18,9 @@ Audit inputs (OS temp, generated from production read-only): `%TEMP%\gpOC3j7F\mu
 
 | ID | Specs | Route | Risk | Commit |
 |---|---|---|---|---|
-| T1 | S4, S5, S8 — schema: nullable target + view + adductors group + filter, app test | worker | item 1/3 (prod table + view contract) | — |
-| T2 | S1, S6, S8 — 880 corrections data migration | worker | item 1 (rewrites stored data) | — |
-| T3 | S2, S7, S8 — 21 name fixes migration | worker | item 1 (rewrites catalog names) | — |
+| T1 | S4, S5, S8 — schema: nullable target + view + adductors group + filter, app test | worker | item 1/3 (prod table + view contract) | 668253f |
+| T2 | S1, S6, S8 — 880 corrections data migration | worker | item 1 (rewrites stored data) | 27fb858 |
+| T3 | S2, S7, S8 — 21 name fixes migration | worker | item 1 (rewrites catalog names) | b6ec640 |
 | T4 | S3 — independent verify, PR, native review; production + OTA only after the user's OK | parent | — | — |
 
 ## Log
