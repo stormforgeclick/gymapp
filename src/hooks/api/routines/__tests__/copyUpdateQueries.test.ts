@@ -36,6 +36,23 @@ describe("updateRoutineCopy", () => {
     });
   });
 
+  it("sends back the source time exactly as read, microseconds included", async () => {
+    // The database compares it to the microsecond: a Date (milliseconds) would
+    // make it another version, always refused.
+    const sourceChangedAt = "2026-12-23T10:00:00.123456+00:00";
+    rpc.mockResolvedValueOnce({
+      data: [{ source_routine_id: "src", source_changed_at: sourceChangedAt }],
+      error: null,
+    });
+    const update = await getRoutineCopyUpdate("r1");
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    await updateRoutineCopy({ routineId: "r1", expectedSourceChangedAt: update!.source_changed_at });
+    expect(rpc).toHaveBeenLastCalledWith("update_routine_copy", {
+      p_routine_id: "r1",
+      p_expected_source_changed_at: "2026-12-23T10:00:00.123456+00:00",
+    });
+  });
+
   it("throws what the database says", async () => {
     const error = { code: "PT409", message: "source routine changed again" };
     rpc.mockResolvedValueOnce({ data: null, error });

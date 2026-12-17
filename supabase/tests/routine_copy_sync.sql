@@ -37,6 +37,8 @@ declare
   v_dup_copy uuid;
   v_x uuid;
   v_y uuid;
+  v_finished uuid;
+  v_finished_at timestamptz;
 begin
   select array_agg(id order by id) into g
     from (select id from public.gymbro_exercises order by id limit 4) e;
@@ -108,10 +110,26 @@ begin
   select id into v_copy_e2 from public.routine_exercises where routine_id = v_copy and gymbro_exercise_id = g[2];
   select id into v_copy_e4 from public.routine_exercises where routine_id = v_copy and gymbro_exercise_id = g[4];
   update public.routine_exercises set notes = 'mis notas' where id = v_copy_e1;
+  -- A finished workout, with a set done on each (a finished workout takes no
+  -- new exercises: they go in while open, then it is finished)...
+  insert into public.workouts (user_id, routine_id, started_at) values (b, v_copy, now() - interval '3 days')
+  returning id into v_finished;
+  insert into public.workout_exercises (workout_id, routine_exercise_id, gymbro_exercise_id, position)
+  values (v_finished, v_copy_e1, g[1], 1), (v_finished, v_copy_e2, g[2], 2);
+  insert into public.workout_sets (workout_exercise_id, position, reps, weight, completed)
+  select id, 1, 8, 60, true from public.workout_exercises where workout_id = v_finished;
+  v_finished_at := now() - interval '3 days' + interval '1 hour';
+  update public.workouts set finished_at = v_finished_at where id = v_finished;
+  -- ...and one in progress.
   insert into public.workouts (user_id, routine_id, started_at) values (b, v_copy, now() - interval '1 day')
   returning id into v_workout;
   insert into public.workout_exercises (workout_id, routine_exercise_id, gymbro_exercise_id, position)
   values (v_workout, v_copy_e1, g[1], 1), (v_workout, v_copy_e2, g[2], 2);
+
+  -- The source's time with microseconds, as the database keeps it.
+  update public.routines
+     set content_changed_at = date_trunc('second', now()) - interval '1 minute' + interval '123456 microseconds'
+   where id = v_src;
 
   -- Now the copy has an update, from the author, with the source's time.
   perform pg_temp.assert_eq('the copy has an update from the author',
@@ -158,9 +176,24 @@ begin
     (select string_agg(format('%s:%s:%s', id, position, notes), ',' order by position)
        from public.routine_exercises where routine_id = v_copy), v_before);
 
+  -- The time must come back exactly as read: the same instant cut to
+  -- milliseconds (what a JavaScript Date keeps) is another version, refused.
+  begin
+    perform pg_temp.scalar_as(b, format($q$select public.update_routine_copy(%L, %L)$q$, v_copy,
+      date_trunc('milliseconds', v_seen)));
+    raise exception 'ASSERT FAILED: an update with the time cut to milliseconds went through';
+  exception when sqlstate 'PT409' then null;
+  end;
+
   -- Updated: exactly the source's exercises, order and sets, matched in place.
-  -- Source now: g1 (2 sets), g3; RIR and notes stay out (someone else's).
-  perform pg_temp.scalar_as(b, format($q$select public.update_routine_copy(%L, %L)$q$, v_copy, v_seen));
+  -- Source now: g1 (2 sets), g3; RIR and notes stay out (someone else's). The
+  -- time is sent back as the text the API gave (JSON, as PostgREST writes it).
+  perform pg_temp.assert_eq('the API text of the source time keeps its microseconds',
+    (pg_temp.scalar_as(b, format($q$select to_jsonb(source_changed_at) #>> '{}' from public.get_routine_copy_update(%L)$q$, v_copy))
+      ~ '\.123456')::text, 'true');
+  perform pg_temp.scalar_as(b, format($q$select public.update_routine_copy(%L,
+    (select to_jsonb(source_changed_at) #>> '{}' from public.get_routine_copy_update(%L))::text::timestamptz)$q$,
+    v_copy, v_copy));
   perform pg_temp.assert_eq('the copy has the source''s exercises, order and sets, without notes or RIR',
     (select string_agg(format('%s@%s:%s[%s]', array_position(g, re.gymbro_exercise_id), re.position,
               coalesce(re.notes, '-'),
@@ -179,6 +212,14 @@ begin
        from public.workout_exercises where workout_id = v_workout)
       || '|' || (select (routine_id = v_copy)::text from public.workouts where id = v_workout),
     '1:true,2:null|true');
+  perform pg_temp.assert_eq('a finished workout keeps its data, with the link to the removed exercise nulled',
+    (select string_agg(format('%s:%s:%s/%s', we.position, coalesce((we.routine_exercise_id = v_copy_e1)::text, 'null'),
+                              ws.reps, ws.weight), ',' order by we.position)
+       from public.workout_exercises we join public.workout_sets ws on ws.workout_exercise_id = we.id
+      where we.workout_id = v_finished)
+      || '|' || (select format('%s|%s', (routine_id = v_copy)::text, (finished_at = v_finished_at)::text)
+                   from public.workouts where id = v_finished),
+    '1:true:8/60.00,2:null:8/60.00|true|true');
   perform pg_temp.assert_eq('the copy keeps its own name and color',
     (select format('%s|%s', name, color) from public.routines where id = v_copy), 'Mi push|#abcdef');
   perform pg_temp.assert_eq('the copy is synced to the source''s time, with no update left',

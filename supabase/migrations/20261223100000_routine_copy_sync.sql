@@ -4,7 +4,10 @@
 -- routines.content_changed_at: when the routine's content (its exercises, their
 -- order, their notes and their sets) last changed. Kept by the database: every
 -- insert, delete or change of those columns in routine_exercises and
--- routine_exercise_sets moves it to now() (private.touch_routine_content). An
+-- routine_exercise_sets moves it to now() (private.touch_routine_content), once
+-- per routine and transaction, and always forward: past the time another
+-- transaction left, even one that began later and committed first (so a copy
+-- synced to that later time still learns of this change). An
 -- update that writes the same values is not a change, and neither is
 -- replace_routine_exercise_sets saving the same sets again (redefined here: it
 -- then writes nothing). The routine's own name, color, position or archiving
@@ -28,8 +31,10 @@
 -- update: its source still exists, is still visible to the caller
 -- (private.can_view_routine, the same rule as copying it) and its content
 -- changed after the copy's synced time. With the source's id and time (what
--- update_routine_copy expects) and the author (the source split's owner; the
--- caller for a copy of their own routine). Otherwise no row.
+-- update_routine_copy expects, exactly as read: the same instant cut to
+-- milliseconds is another version) and the author (the source split's owner;
+-- the caller for a copy of their own routine). Otherwise no row. A routine
+-- pointing at itself is no copy: it never has an update.
 --
 -- update_routine_copy(routine, expected source time) (SECURITY DEFINER: it reads
 -- the source) only for the copy's owner. The copy's exercises and sets become
@@ -44,7 +49,17 @@
 -- The expected time is the source's content_changed_at the app saw: if the
 -- source changed since, it is refused with PT409 (HTTP 409, like
 -- move_finished_workout) and nothing changes; if the copy is already synced to
--- it, nothing changes (a repeated call is harmless).
+-- it, nothing changes (a repeated call is harmless). A routine pointing at
+-- itself is refused like a source that is gone (updating it from itself would
+-- remove its sets). The history of a finished workout keeps its data: only its
+-- link to a removed exercise goes null (prevent_finished_workout_exercise_changes
+-- lets that cascade through).
+--
+-- Lock order: every edit of a routine locks (or changes) its exercises, then
+-- their sets, and only then the routine, whose content trigger updates it.
+-- update_routine_copy and reorder_routine_exercises (redefined here, it locked
+-- the routine first) take them in that same order, so an edit of the routine at
+-- the same time waits instead of deadlocking.
 -- Undo: supabase/rollbacks/20261223_undo_routine_copy_sync.sql.
 
 alter table public.routines
@@ -67,11 +82,15 @@ language sql
 security definer
 set search_path to ''
 as $$
-  -- Once per routine and transaction: now() does not move within one.
+  -- Once per routine and transaction (now() does not move within one), and
+  -- always forward: if another transaction that began later left a later time,
+  -- just past it. Waiting for that transaction's lock and then writing keeps
+  -- the routine locked until this one ends, so update_routine_copy cannot sync
+  -- a copy to a time that misses this change.
   update public.routines
-     set content_changed_at = now()
+     set content_changed_at = greatest(now(), content_changed_at + interval '1 microsecond')
    where id = p_routine_id
-     and content_changed_at < now();
+     and content_changed_at is distinct from now();
 $$;
 
 create function private.routine_exercises_touch_content()
@@ -324,6 +343,7 @@ as $$
      and auth.uid() is not null
      and cs.user_id = auth.uid()
      and copy.archived_at is null
+     and src.id <> copy.id
      and private.can_view_routine(src.id, auth.uid())
      and src.content_changed_at > coalesce(copy.source_synced_at, '-infinity'::timestamptz);
 $$;
@@ -354,7 +374,24 @@ begin
     raise exception 'expected source time required';
   end if;
 
-  -- The caller's copy, locked until the update is done.
+  -- The caller's copy.
+  perform 1
+    from public.routines r
+    join public.splits s on s.id = r.split_id
+   where r.id = p_routine_id and s.user_id = v_uid and r.archived_at is null;
+  if not found then raise exception 'routine not found or not owned'; end if;
+
+  -- Locked until the update is done, in the order every edit takes them: its
+  -- exercises, their sets, then the routine (see the top of this file).
+  perform 1 from public.routine_exercises re
+   where re.routine_id = p_routine_id
+   order by re.id
+     for update;
+  perform 1 from public.routine_exercise_sets rs
+    join public.routine_exercises re on re.id = rs.routine_exercise_id
+   where re.routine_id = p_routine_id
+   order by rs.id
+     for update of rs;
   select r.* into v_copy
     from public.routines r
     join public.splits s on s.id = r.split_id
@@ -362,10 +399,12 @@ begin
      for update of r;
   if not found then raise exception 'routine not found or not owned'; end if;
 
-  -- The source, kept from changing until the copy is done.
+  -- The source, kept from changing until the copy is done. Not the copy
+  -- itself: updating it from itself would delete its sets and copy none.
   select r.* into v_src
     from public.routines r
    where r.id = v_copy.source_routine_id
+     and r.id <> v_copy.id
      for share;
   if not found or not private.can_view_routine(v_src.id, v_uid) then
     raise exception 'source routine not found or unavailable';
@@ -449,3 +488,64 @@ $$;
 
 revoke all on function public.update_routine_copy(uuid, timestamptz) from public, anon;
 grant execute on function public.update_routine_copy(uuid, timestamptz) to authenticated, service_role;
+
+-- Reorder -----------------------------------------------------------------------
+
+-- reorder_routine_exercises (as of the baseline) locked the routine and then
+-- moved its exercises: the opposite order to an edit of an exercise or its
+-- sets, whose content trigger now updates the routine after it. Now it checks
+-- the owner, locks the exercises and then the routine. Same signature, checks
+-- and result (CREATE OR REPLACE keeps its owner and grants).
+create or replace function public.reorder_routine_exercises(p_routine_id uuid, p_ids uuid[])
+returns void
+language plpgsql
+set search_path to 'public'
+as $$
+declare
+  v_count int;
+begin
+  if auth.uid() is null then raise exception 'not authenticated'; end if;
+
+  perform 1
+    from public.routines r
+    join public.splits s on s.id = r.split_id
+   where r.id = p_routine_id and s.user_id = auth.uid() and r.archived_at is null;
+  if not found then raise exception 'routine not found or not owned'; end if;
+
+  perform 1 from public.routine_exercises re
+   where re.routine_id = p_routine_id
+   order by re.id
+     for update;
+
+  perform 1
+    from public.routines r
+    join public.splits s on s.id = r.split_id
+   where r.id = p_routine_id and s.user_id = auth.uid() and r.archived_at is null
+   for update of r;
+  if not found then raise exception 'routine not found or not owned'; end if;
+
+  select count(*) into v_count
+    from public.routine_exercises where routine_id = p_routine_id;
+
+  if coalesce(array_length(p_ids, 1), 0) <> v_count
+     or (select count(distinct i) from unnest(p_ids) as i) <> v_count
+     or exists (
+       select 1 from unnest(p_ids) as i
+        where not exists (
+          select 1 from public.routine_exercises re
+           where re.id = i and re.routine_id = p_routine_id
+        )
+     ) then
+    raise exception 'ids must be exactly the exercises of the routine';
+  end if;
+
+  update public.routine_exercises
+     set position = position + 1000000
+   where routine_id = p_routine_id;
+
+  update public.routine_exercises re
+     set position = o.n
+    from unnest(p_ids) with ordinality as o(id, n)
+   where re.id = o.id;
+end;
+$$;

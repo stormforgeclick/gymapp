@@ -51,7 +51,10 @@ export async function updateRoutine(input: UpdateRoutineInput): Promise<Routine>
  */
 export type RoutineCopyUpdate = {
   source_routine_id: string;
-  /** The source's version, sent back to update the copy to exactly it. */
+  /**
+   * The source's version, sent back as is to update the copy to exactly it.
+   * Kept as the string: it has microseconds, which a Date would lose (PT409).
+   */
   source_changed_at: string;
   author_id: string;
   author_user_name: string | null;
