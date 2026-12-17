@@ -41,8 +41,10 @@ jest.mock("@/hooks/api/splits", () => ({
   useSplits: jest.fn(),
 }));
 jest.mock("expo-notifications", () => ({
-  AndroidImportance: { HIGH: 6 },
+  AndroidImportance: { LOW: 4, HIGH: 6 },
+  AndroidNotificationVisibility: { PUBLIC: 1 },
   setNotificationChannelAsync: jest.fn(() => Promise.resolve(null)),
+  deleteNotificationChannelAsync: jest.fn(() => Promise.resolve()),
   getPermissionsAsync: jest.fn(() => Promise.resolve({ status: "granted", canAskAgain: true })),
   requestPermissionsAsync: jest.fn(() => Promise.resolve({ status: "granted", canAskAgain: true })),
 }));

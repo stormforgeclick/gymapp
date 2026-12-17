@@ -4,7 +4,13 @@ import { AppState, type AppStateStatus } from "react-native";
 import { useMyProfile } from "@/hooks/api/profile";
 import { useT } from "@/i18n";
 import { success } from "@/lib/haptics";
-import { cancelRestNotification, scheduleRestNotification } from "@/lib/restNotifications";
+import {
+  addRestActionListener,
+  cancelRestNotification,
+  endRestOngoingNotification,
+  formatRestEndTime,
+  scheduleRestNotification,
+} from "@/lib/restNotifications";
 import {
   DEFAULT_REST_TIMER_SECONDS,
   adjustEndsAt,
@@ -15,12 +21,20 @@ import {
 
 export type RestTimerStatus = "idle" | "resting" | "ready";
 
+/** The set that follows the rest, shown as the notifications' subtitle. */
+export type RestNextSet = {
+  exercise: string;
+  setNumber: number;
+};
+
 export type UseRestTimerOptions = {
   /** Overrides the user's profile default rest duration (clamped to 15..600s). */
   defaultSeconds?: number;
   notificationTitle?: string;
   notificationBody?: string;
   channelName?: string;
+  /** Accent color of the notifications (Android). */
+  notificationColor?: string;
   /** Called once when the countdown reaches zero. */
   onComplete?: () => void;
 };
@@ -31,7 +45,8 @@ export type UseRestTimerResult = {
   totalSeconds: number;
   remainingSeconds: number;
   formatted: string;
-  start: (seconds?: number) => void;
+  /** Starts resting; `next` is the set that follows, when known. */
+  start: (seconds?: number, next?: RestNextSet | null) => void;
   adjust: (deltaSeconds: number) => void;
   skip: () => void;
   acknowledge: () => void;
@@ -39,17 +54,21 @@ export type UseRestTimerResult = {
 };
 
 const TICK_INTERVAL_MS = 250;
+/** What the notification's "+30 s" button adds. */
+const NOTIFICATION_ADD_SECONDS = 30;
 
 /**
  * Reusable countdown hook for rest periods between sets.
  *
  * Uses wall-clock timestamps (`endsAt`) so backgrounding or locking the phone
  * keeps the remaining time accurate, and schedules an OS notification with
- * sound/vibration so the user is alerted outside the app as well.
+ * sound/vibration so the user is alerted outside the app as well. While resting, an
+ * ongoing notification shows the end time and the next set; its "+30 s" and "Skip"
+ * buttons act on this timer. Notifications are best effort: they never stop the timer.
  */
 export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult {
   const { data: profile } = useMyProfile();
-  const { t } = useT();
+  const { t, dateLocale } = useT();
 
   const resolvedDefaultSeconds = clampRestSeconds(
     options?.defaultSeconds ?? profile?.rest_timer_seconds ?? DEFAULT_REST_TIMER_SECONDS
@@ -59,12 +78,14 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
   const notificationBody =
     options?.notificationBody ?? t("workout.rest.notificationBody");
   const channelName = options?.channelName ?? t("workout.rest.channelName");
+  const notificationColor = options?.notificationColor;
 
   const [status, setStatus] = useState<RestTimerStatus>("idle");
   const [totalSeconds, setTotalSeconds] = useState(resolvedDefaultSeconds);
   const [remainingSeconds, setRemainingSeconds] = useState(0);
 
   const endsAtRef = useRef<number | null>(null);
+  const nextSetRef = useRef<RestNextSet | null>(null);
   const notificationIdRef = useRef<string | null>(null);
   const scheduleSeqRef = useRef(0);
   const onCompleteRef = useRef(options?.onComplete);
@@ -83,27 +104,56 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
     (seconds: number) => {
       cancelPendingNotification();
       const seq = scheduleSeqRef.current;
-      void scheduleRestNotification({
-        seconds,
-        title: notificationTitle,
-        body: notificationBody,
-        channelName,
-      }).then((id) => {
-        if (!id) return;
-        if (seq !== scheduleSeqRef.current) {
-          void cancelRestNotification(id);
-          return;
-        }
-        notificationIdRef.current = id;
-      });
+      const endsAt = endsAtRef.current ?? Date.now() + seconds * 1000;
+      const next = nextSetRef.current;
+      const request = Promise.resolve().then(() =>
+        scheduleRestNotification({
+          seconds,
+          title: notificationTitle,
+          body: notificationBody,
+          channelName,
+          ongoingTitle: t("workout.rest.ongoingTitle", {
+            time: formatRestEndTime(endsAt, dateLocale),
+          }),
+          ongoingBody: t("workout.rest.ongoingBody"),
+          ongoingChannelName: t("workout.rest.ongoingChannelName"),
+          subtitle: next
+            ? t("workout.rest.nextUp", { exercise: next.exercise, n: next.setNumber })
+            : null,
+          addLabel: t("workout.rest.actionAdd30"),
+          skipLabel: t("workout.rest.actionSkip"),
+          color: notificationColor,
+        })
+      );
+      void request
+        .catch(() => null)
+        .then((id) => {
+          if (!id) return;
+          if (seq !== scheduleSeqRef.current) {
+            void cancelRestNotification(id);
+            return;
+          }
+          notificationIdRef.current = id;
+        });
     },
-    [cancelPendingNotification, channelName, notificationBody, notificationTitle]
+    [
+      cancelPendingNotification,
+      channelName,
+      dateLocale,
+      notificationBody,
+      notificationColor,
+      notificationTitle,
+      t,
+    ]
   );
 
   const finishCountdown = useCallback(() => {
     scheduleSeqRef.current += 1;
     endsAtRef.current = null;
+    // The alert stays; only the ongoing "resting until…" notification goes.
+    const id = notificationIdRef.current;
     notificationIdRef.current = null;
+    if (id) void endRestOngoingNotification(id);
     setRemainingSeconds(0);
     setStatus("ready");
     success();
@@ -142,9 +192,10 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
   }, [cancelPendingNotification]);
 
   const start = useCallback(
-    (seconds?: number) => {
+    (seconds?: number, next?: RestNextSet | null) => {
       const duration = clampRestSeconds(seconds ?? resolvedDefaultSeconds);
       endsAtRef.current = Date.now() + duration * 1000;
+      nextSetRef.current = next ?? null;
       setTotalSeconds(duration);
       setRemainingSeconds(duration);
       setStatus("resting");
@@ -188,6 +239,20 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
   }, [status]);
 
   const reset = skip;
+
+  // "+30 s" / "Skip" pressed on a rest notification (they bring the app to the front).
+  const actionsRef = useRef({ adjust, skip });
+  useEffect(() => {
+    actionsRef.current = { adjust, skip };
+  }, [adjust, skip]);
+  useEffect(
+    () =>
+      addRestActionListener((action) => {
+        if (action === "add") actionsRef.current.adjust(NOTIFICATION_ADD_SECONDS);
+        else actionsRef.current.skip();
+      }),
+    []
+  );
 
   return {
     status,
