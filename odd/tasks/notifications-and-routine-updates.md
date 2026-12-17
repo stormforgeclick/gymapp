@@ -27,7 +27,7 @@ Style the rest-timer notifications and tell gymbros when someone updates a split
 |---|---|---|---|---|
 | T1 | S1, S8 — timer package A | worker (worktree A) | feat/rest-notification-style | 40de334 |
 | T2 | S2, S3, S4, S7, S8 — Editando + Activity bell | worker (worktree B) | feat/split-update-activity | — |
-| T3 | S5, S8, S9 — Actualizar mi copia | worker | feat/update-my-copy | — |
+| T3 | S5, S8, S9 — Actualizar mi copia | worker | feat/update-my-copy | d756215, 2f89296, aeee42f |
 | T4 | S6 — native build: icon/color/sound, push, Sentry | research done; one build, when the user asks | — | — |
 
 ## Log
@@ -40,3 +40,4 @@ Style the rest-timer notifications and tell gymbros when someone updates a split
 - L6: T1 (#72) and T2 (#73) merged; migration 20261222100000 applied to production; OTA bda9d520 (runtime 5874245b). CI on main fixed by #74.
 - L7 (user): "quedo algo pendiente? quita aprovechando la notificacion al iniciar el descanso". Done in #75 (3cc5da8), CI green; waits for Dave's review and merge, then the OTA.
 - L8 (user): "ok, los colores de la notficacion cuando los cambiamos? me gustaria tener los mismos de la app". Answers: build "Esperar a la fase 4 completa"; live countdown "Sacarlo del plan".
+- L9 (user): OTA for #75 "Sí, publícalo" (published ada32e2f, runtime 5874245b); phase 3 "Sí, relánzala". Evidence: independent verify found no blockers (2 low advisories fixed); native review of d756215 approved (review-ccb571d2da0456b4, 6 advisories fixed in aeee42f); aeee42f approved (review-7dfab977178a1ed0, 2 suggestions: comment fixed, reorder already covered by supabase/tests/reorder_routine_exercises.sql); app commit 2f89296 review not due.

@@ -82,9 +82,10 @@ language sql
 security definer
 set search_path to ''
 as $$
-  -- Once per routine and transaction (now() does not move within one), and
-  -- always forward: if another transaction that began later left a later time,
-  -- just past it. Waiting for that transaction's lock and then writing keeps
+  -- Usually once per routine and transaction (now() does not move within one),
+  -- and always forward: if another transaction that began later left a later
+  -- time, just past it. In that case every touch in this transaction moves it
+  -- one more microsecond (one extra routines row version per touched row). Waiting for that transaction's lock and then writing keeps
   -- the routine locked until this one ends, so update_routine_copy cannot sync
   -- a copy to a time that misses this change.
   update public.routines
