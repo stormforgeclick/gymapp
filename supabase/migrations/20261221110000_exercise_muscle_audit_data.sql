@@ -910,10 +910,19 @@ values
 -- The statements below match catalog names exactly; a name missing from this
 -- catalog must stop the migration instead of silently dropping a target or a
 -- secondary.
+-- A fresh database (local, CI) runs the migrations before the seed, so its
+-- catalog is still empty here: no targets and no exercises (muscle_groups may
+-- already hold the adductors row of 20261221100000). Nothing to check then;
+-- the seed brings the corrected state.
 do $$
 declare
   missing text;
 begin
+  if not exists (select 1 from public.targets)
+     and not exists (select 1 from public.gymbro_exercises) then
+    return;
+  end if;
+
   select string_agg(distinct a.target, ', ') into missing
     from audit_corrections a
    where a.target is not null
