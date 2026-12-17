@@ -18,7 +18,6 @@ import {
 } from "@/hooks/api/workouts";
 import type { WorkoutExercise } from "@/hooks/api/workouts/queries";
 import {
-  addRestActionListener,
   cancelRestNotification,
   enableRestAlerts,
   getRestAlertsPermission,
@@ -72,9 +71,6 @@ jest.mock("@/lib/restNotifications", () => ({
   cancelRestNotification: jest.fn(() => Promise.resolve()),
   getRestAlertsPermission: jest.fn(() => Promise.resolve("granted")),
   enableRestAlerts: jest.fn(() => Promise.resolve("granted")),
-  endRestOngoingNotification: jest.fn(() => Promise.resolve()),
-  formatRestEndTime: jest.fn(() => "12:01"),
-  addRestActionListener: jest.fn(() => jest.fn()),
 }));
 jest.mock("@/hooks/api/progress", () => ({ useProgressSessions: jest.fn() }));
 jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
@@ -774,8 +770,8 @@ describe("WorkoutScreen", () => {
       expect(screen.getByRole("button", { name: "Iniciar serie 2" })).toBeTruthy();
     });
 
-    // S1: the notifications name the next set and use the accent color; the permission is never asked here (#67).
-    it("tells the rest notifications the next set of this exercise and the accent color, without asking for permission", async () => {
+    // S1: the rest-complete alert names the next set and uses the accent color; the permission is never asked here (#67).
+    it("tells the rest notification the next set of this exercise and the accent color, without asking for permission", async () => {
       const sets = [
         makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
         makeSet({ id: "s2", position: 2, completed: true, reps: 10 }),
@@ -789,38 +785,11 @@ describe("WorkoutScreen", () => {
       expect(scheduleRestNotification).toHaveBeenCalledWith(
         expect.objectContaining({
           seconds: 90,
-          ongoingTitle: "Descansando hasta 12:01",
           subtitle: "Siguiente: Press banca · serie 3",
           color: "#4D6600",
         })
       );
       expect(enableRestAlerts).not.toHaveBeenCalled();
-    });
-
-    // S1: "+30 s" / "Saltar" from the notification act on the card; leaving clears it.
-    it("applies the notification's +30 s and Saltar to the rest card and clears the notification when the screen goes away", async () => {
-      const sets = [
-        makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
-        makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
-      ];
-      const { view } = await setup({ exercises: [bench(sets)] });
-      showData([bench([{ ...sets[0], reps: 10, completed: true }, sets[1]])]);
-      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
-      await view.rerender(<WorkoutScreen />);
-      const { calls } = (addRestActionListener as jest.Mock).mock;
-      const onAction = calls[calls.length - 1][0];
-
-      await act(async () => {
-        onAction("add");
-      });
-      expect(screen.getByText("2:00")).toBeTruthy();
-
-      await act(async () => {
-        onAction("skip");
-      });
-      expect(screen.queryByText("Descanso")).toBeNull();
-
-      expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
     });
 
     it("clears the rest notification when the workout screen goes away mid-rest", async () => {
