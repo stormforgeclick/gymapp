@@ -199,7 +199,7 @@ const WorkoutScreen = () => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const setDraftsRef = useRef<Record<string, Required<SetDraft>>>({});
-  const restTimer = useRestTimer();
+  const restTimer = useRestTimer({ notificationColor: theme.accentText });
 
   if (selectedIndex === null && exerciseData) {
     setSelectedIndex(getResumeIndex(exerciseData));
@@ -463,7 +463,16 @@ const WorkoutScreen = () => {
       tapLight();
 
       if (!isLastSetOfExercise) {
-        restTimer.start();
+        // The set after this one, for the rest notifications ("Siguiente: … · serie 3").
+        const nextSetIndex = exercise.sets.findIndex(
+          (set, i) => i !== activeSetIndex && !set.completed
+        );
+        restTimer.start(
+          undefined,
+          nextSetIndex >= 0
+            ? { exercise: capitalize(exercise.name), setNumber: nextSetIndex + 1 }
+            : null
+        );
       } else if (!isLastExercise) {
         restTimer.reset();
         setSelectedIndex(index + 1);
