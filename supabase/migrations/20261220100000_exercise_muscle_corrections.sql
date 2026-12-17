@@ -390,10 +390,18 @@ select c.gymbro_exercise_id, mg.id, f.weight
 -- The inserts above match catalog names exactly and skip what doesn't match;
 -- a name missing from this catalog must stop the migration instead of
 -- silently leaving exercises uncorrected or without a secondary.
+-- A fresh database (local, CI) runs the migrations before the seed, so its
+-- catalog is still empty here: no targets and no exercises. Nothing to check
+-- then; the seed brings the corrected state.
 do $$
 declare
   missing text;
 begin
+  if not exists (select 1 from public.targets)
+     and not exists (select 1 from public.gymbro_exercises) then
+    return;
+  end if;
+
   select string_agg(n, ', ') into missing
     from unnest(array['adductors', 'biceps', 'delts', 'hamstrings', 'lats', 'quads', 'triceps', 'upper back']) as n
    where not exists (select 1 from public.targets t where t.name_en = n);

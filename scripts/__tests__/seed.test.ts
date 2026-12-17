@@ -18,6 +18,8 @@ const CATALOG_TABLES = [
   "exercises",
   "exercise_secondary_muscles",
   "gymbro_exercises",
+  "exercise_muscle_corrections",
+  "exercise_muscle_correction_secondaries",
 ];
 
 type Insert = { table: string; columns: string[]; rows: number };
