@@ -44,6 +44,51 @@ export async function updateRoutine(input: UpdateRoutineInput): Promise<Routine>
   return data[0];
 }
 
+/**
+ * A copy's routine has an update: its source changed after the copy was last
+ * synced, and the user can still see it. `author_*` is who owns the source
+ * (the user themselves for a copy of their own routine).
+ */
+export type RoutineCopyUpdate = {
+  source_routine_id: string;
+  /** The source's version, sent back to update the copy to exactly it. */
+  source_changed_at: string;
+  author_id: string;
+  author_user_name: string | null;
+  author_first_name: string | null;
+  author_last_name: string | null;
+};
+
+export type UpdateRoutineCopyInput = { routineId: string; expectedSourceChangedAt: string };
+
+/** The update of the user's copy, or null when it has none (or isn't a copy). */
+export async function getRoutineCopyUpdate(
+  routineId: string
+): Promise<RoutineCopyUpdate | null> {
+  const { data, error } = await supabase.rpc("get_routine_copy_update", {
+    p_routine_id: routineId,
+  });
+  if (error) throw error;
+  return (data ?? [])[0] ?? null;
+}
+
+/**
+ * Makes the copy's exercises and sets exactly its source's, as of the version
+ * the app saw. Refused with PT409 (`isCopySourceChanged`) if the source changed again.
+ */
+export async function updateRoutineCopy(input: UpdateRoutineCopyInput): Promise<void> {
+  const { error } = await supabase.rpc("update_routine_copy", {
+    p_routine_id: input.routineId,
+    p_expected_source_changed_at: input.expectedSourceChangedAt,
+  });
+  if (error) throw error;
+}
+
+/** update_routine_copy refused: the source changed after the version the app saw. */
+export function isCopySourceChanged(error: unknown): boolean {
+  return (error as { code?: unknown } | null | undefined)?.code === "PT409";
+}
+
 export async function deleteRoutine(id: string): Promise<string> {
   const { data, error } = await supabase.rpc("delete_routine", { p_id: id });
   if (error) throw error;
