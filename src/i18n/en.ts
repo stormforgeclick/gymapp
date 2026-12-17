@@ -313,6 +313,42 @@ export const en: Translations = {
     moved: "Routine moved to {split}",
   },
 
+  splitEditing: {
+    editing: "Editing · {name}",
+    finish: "Finish",
+    finishA11y: "Finish editing {name} and tell your gymbros",
+    waiting: "We'll tell your gymbros when you're back online",
+    told: {
+      one: "We told {count} gymbro about the changes to {name}",
+      other: "We told {count} gymbros about the changes to {name}",
+    },
+    private: "Your split is private: nobody was told",
+    nobody: "None of your gymbros can see {name}: nobody was told",
+    queued: "You're offline: we'll tell your gymbros when you're back online",
+    error: "We couldn't tell your gymbros.",
+  },
+
+  activity: {
+    title: "ACTIVITY",
+    bell: "Activity",
+    bellUnread: {
+      one: "Activity, {count} unread update",
+      other: "Activity, {count} unread updates",
+    },
+    splitUpdated: "{name} updated their split {split}",
+    unread: "Unread",
+    openA11y: "Opens what changed",
+    empty: "Nothing new yet",
+    emptyHint: "When a gymbro updates a split you can see, you'll find it here.",
+    loadError: "We couldn't load your activity",
+    time: {
+      now: "just now",
+      minutes: "{count} min ago",
+      hours: "{count} h ago",
+      days: { one: "{count} day ago", other: "{count} days ago" },
+    },
+  },
+
   sharedRoutine: {
     save: "Save to my routines",
     saved: "Routine saved to your routines",

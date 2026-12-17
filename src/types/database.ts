@@ -5,7 +5,39 @@ export type Database = {
   
   "public": {
           Tables: {
-            "categories": {
+            "activity_items": {
+                  Row: {
+                    "actor_id": string,"created_at": string,"id": string,"kind": string,"read_at": string | null,"recipient_id": string,"routine_ids": (string)[],"routine_names": (string)[],"split_id": string,"split_name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id": string,"created_at"?: string,"id"?: string,"kind"?: string,"read_at"?: string | null,"recipient_id": string,"routine_ids"?: (string)[],"routine_names"?: (string)[],"split_id": string,"split_name": string
+                  }
+                  Update: {
+                    "actor_id"?: string,"created_at"?: string,"id"?: string,"kind"?: string,"read_at"?: string | null,"recipient_id"?: string,"routine_ids"?: (string)[],"routine_names"?: (string)[],"split_id"?: string,"split_name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_items_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "custom_users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_items_recipient_id_fkey"
+      columns: ["recipient_id"]
+isOneToOne: false
+      referencedRelation: "custom_users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_items_split_id_fkey"
+      columns: ["split_id"]
+isOneToOne: false
+      referencedRelation: "splits"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"categories": {
                   Row: {
                     "id": string,"name_en": string,"name_es": string | null
                   }
@@ -703,6 +735,11 @@ isOneToOne: true
         isOneToOne: true
         isSetofReturn: false
       } },
+"get_activity":
+{ Args: { "p_limit"?: number }; Returns: {
+              "actor_avatar_url": string,"actor_first_name": string,"actor_id": string,"actor_last_name": string,"actor_user_name": string,"created_at": string,"id": string,"kind": string,"read_at": string,"routine_ids": (string)[],"routine_names": (string)[],"split_id": string,"split_name": string
+            }[]
+                           },
 "get_exercise":
 { Args: { "p_id": string,"p_language"?: string }; Returns: {
               "category": string,"equipment": string,"exercise_id": string,"gif_url": string,"id": string,"image": string,"instructions": string,"muscle_group": string,"name": string,"target": string
@@ -788,11 +825,17 @@ isOneToOne: true
 "import_split":
 { Args: { "p_name"?: string,"p_source_split_id": string }; Returns: string
                            },
+"mark_activity_read":
+{ Args: { "p_ids": (string)[] }; Returns: number
+                           },
 "move_finished_workout":
 { Args: { "p_days": number,"p_expected_started_at": string,"p_time_zone": string,"p_workout_id": string }; Returns: undefined
                            },
 "move_routine_to_split":
 { Args: { "p_routine_id": string,"p_split_id": string }; Returns: undefined
+                           },
+"publish_split_update":
+{ Args: { "p_routine_ids": (string)[],"p_split_id": string }; Returns: number
                            },
 "remove_gymbro":
 { Args: { "p_user_id": string }; Returns: undefined
