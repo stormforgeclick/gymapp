@@ -21,7 +21,7 @@ Style the rest-timer notifications and tell gymbros when someone updates a split
 
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
-| T1 | S1, S8 — timer package A | worker (worktree A) | feat/rest-notification-style | — |
+| T1 | S1, S8 — timer package A | worker (worktree A) | feat/rest-notification-style | 40de334 |
 | T2 | S2, S3, S4, S7, S8 — Editando + Activity bell | worker (worktree B) | feat/split-update-activity | — |
 | T3 | S5 — Actualizar mi copia | after T2; design questions first | — | — |
 | T4 | S6 — native build: icon/color/sound, live countdown, push | research first; one build | — | — |
