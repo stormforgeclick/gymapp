@@ -81,7 +81,31 @@ describe("activity queries", () => {
     expect(rpc).toHaveBeenCalledWith("mark_activity_read", { p_ids: ["a1"] });
   });
 
+  // The generated type says these are never null; an unread row has read_at null
+  // and an author without a name or avatar has nulls too.
+  it("keeps an unread row unread and the author's missing data null", async () => {
+    const unread = {
+      ...item,
+      actor_user_name: null,
+      actor_first_name: null,
+      actor_last_name: null,
+      actor_avatar_url: null,
+      read_at: null,
+    };
+    const read = { ...item, id: "a0", actor_first_name: "Juan", read_at: "2026-12-22T11:00:00Z" };
+    rpc.mockResolvedValueOnce({ data: [unread, read], error: null });
+
+    const items = await getActivity();
+
+    expect(items).toEqual([unread, read]);
+    expect(items[0].read_at).toBeNull();
+    expect(items[0].actor_user_name).toBeNull();
+    expect(items[0].actor_avatar_url).toBeNull();
+    expect(items[1].read_at).toBe("2026-12-22T11:00:00Z");
+  });
+
   // S4: the bell counts the unread items (RLS keeps only the user's own).
+  // The database leaves out the items the user can no longer see (S3).
   it("counts the unread items", async () => {
     const { select, is } = stubCount({ count: 3, error: null });
     await expect(countUnreadActivity()).resolves.toBe(3);

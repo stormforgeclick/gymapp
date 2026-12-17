@@ -6,6 +6,13 @@
 -- The split name and the names of the routines that changed are a snapshot,
 -- taken when it is published, so the inbox reads well without reaching into
 -- someone else's split. read_at is null while unread.
+--   - An item shows only while its recipient can still see the split: still a
+--     gymbro of its author (private.is_gymbro: not unfriended or blocked) and
+--     the split visible to them (private.can_view_split: not archived, profile
+--     and split shared with them). Otherwise it stays hidden (not deleted) from
+--     the table, get_activity and the unread count, so an old item never shows
+--     the author's current profile or the split's name to someone who lost
+--     access, and comes back if access does.
 --   - Each person reads only their own items (RLS) and can only set read_at,
 --     never back to null (column grant + policy). Nobody inserts or deletes
 --     them directly: only publish_split_update writes them.
@@ -17,14 +24,15 @@
 -- publish_split_update(split, routines) (SECURITY DEFINER: it writes rows for
 -- other people) only for the split's owner. It tells every accepted gymbro of
 -- the owner who can see the split (private.can_view_split, so a private split
--- or a private profile tells nobody) and returns how many were told. Of the
+-- or a private profile tells nobody), each once, and returns how many were told. Of the
 -- routines given, it keeps those of this split that are not archived, in the
 -- split's order. An unread item of the same author and split gets this
 -- publish's routines first, then the earlier ones not repeated, the current
 -- split name and the time bumped.
 -- get_activity(limit) (SECURITY DEFINER: it reads the authors' names) lists the
--- caller's items, the newest first. mark_activity_read(ids) (SECURITY INVOKER,
--- RLS decides) marks the caller's unread items of those ids as read.
+-- caller's items they can still see, the newest first; limit null = 50, kept
+-- between 1 and 200. mark_activity_read(ids) (SECURITY INVOKER, RLS decides)
+-- marks the caller's visible unread items of those ids as read; returns how many.
 -- Undo: supabase/rollbacks/20261222_undo_split_update_activity.sql.
 
 create table public.activity_items (
@@ -55,11 +63,15 @@ alter table public.activity_items enable row level security;
 
 create policy "Recipients view their activity" on public.activity_items
   for select to authenticated
-  using (recipient_id = (select auth.uid()));
+  using (recipient_id = (select auth.uid())
+         and private.is_gymbro(actor_id, recipient_id)
+         and private.can_view_split(split_id, recipient_id));
 
 create policy "Recipients mark their activity read" on public.activity_items
   for update to authenticated
-  using (recipient_id = (select auth.uid()))
+  using (recipient_id = (select auth.uid())
+         and private.is_gymbro(actor_id, recipient_id)
+         and private.can_view_split(split_id, recipient_id))
   with check (recipient_id = (select auth.uid()) and read_at is not null);
 
 revoke all on table public.activity_items from public, anon, authenticated;
@@ -96,7 +108,8 @@ begin
      and r.id = any (coalesce(p_routine_ids, '{}'));
 
   with gymbros as (
-    select case when f.requester_id = v_uid then f.addressee_id else f.requester_id end as id
+    -- distinct: ON CONFLICT DO UPDATE can't touch the same row twice.
+    select distinct case when f.requester_id = v_uid then f.addressee_id else f.requester_id end as id
       from public.friendships f
      where f.status = 'accepted'
        and v_uid in (f.requester_id, f.addressee_id)
@@ -153,6 +166,8 @@ as $$
     from public.activity_items a
     join public.custom_users u on u.id = a.actor_id
    where a.recipient_id = auth.uid()
+     and private.is_gymbro(a.actor_id, a.recipient_id)
+     and private.can_view_split(a.split_id, a.recipient_id)
    order by a.created_at desc, a.id
    limit least(greatest(coalesce(p_limit, 50), 1), 200);
 $$;

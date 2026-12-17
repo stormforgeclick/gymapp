@@ -22,8 +22,9 @@ jest.mock("expo-localization", () => ({
   useLocales: () => [{ languageCode: "es", languageTag: "es-ES" }],
 }));
 jest.mock("@/hooks/api/activity/queries", () => ({ publishSplitUpdate: jest.fn() }));
+let mockUserId = "me";
 jest.mock("@/providers/AuthProvider", () => ({
-  useAuth: () => ({ session: { user: { id: "me" } } }),
+  useAuth: () => ({ session: { user: { id: mockUserId } } }),
 }));
 const mockToast = jest.fn();
 jest.mock("@/providers/ToastProvider", () => ({ useToast: () => ({ show: mockToast }) }));
@@ -61,6 +62,7 @@ const setup = async () => {
 };
 
 beforeEach(async () => {
+  mockUserId = "me";
   now = T0;
   jest.spyOn(Date, "now").mockImplementation(() => now);
   appStateListeners = [];
@@ -313,6 +315,30 @@ describe("auto-finish", () => {
     await waitFor(() => expect(publish).toHaveBeenCalled());
     expect(result.current.sessions).toEqual([session()]);
     expect(mockToast).not.toHaveBeenCalled();
+  });
+});
+
+// S7: kept on the phone per user; another user's sessions never show.
+describe("switching users", () => {
+  it("shows each user only their own sessions, restored from the phone", async () => {
+    mockUserId = "A";
+    const { result, rerender } = await setup();
+    await act(async () => reportRoutineEdit({ routineId: "r1" }));
+    expect(result.current.sessions).toEqual([session()]);
+
+    mockUserId = "B";
+    await rerender({});
+    await act(async () => {});
+    expect(result.current.sessions).toEqual([]);
+    expect(await AsyncStorage.getItem("gymbro.splitEditing.B")).toBeNull();
+
+    mockUserId = "A";
+    await rerender({});
+    await act(async () => {});
+    expect(result.current.sessions).toEqual([session()]);
+    expect(JSON.parse((await AsyncStorage.getItem("gymbro.splitEditing.A")) ?? "{}")).toEqual({
+      s1: session(),
+    });
   });
 });
 
