@@ -347,14 +347,14 @@ isOneToOne: false
                   ]
                 },"routines": {
                   Row: {
-                    "archived_at": string | null,"color": string | null,"created_at": string,"id": string,"name": string,"position": number,"privacy": Database["public"]['Enums']["profile_privacy"],"source_routine_id": string | null,"split_id": string,"updated_at": string
+                    "archived_at": string | null,"color": string | null,"content_changed_at": string,"created_at": string,"id": string,"name": string,"position": number,"privacy": Database["public"]['Enums']["profile_privacy"],"source_routine_id": string | null,"source_synced_at": string | null,"split_id": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"color"?: string | null,"created_at"?: string,"id"?: string,"name": string,"position": number,"privacy"?: Database["public"]['Enums']["profile_privacy"],"source_routine_id"?: string | null,"split_id": string,"updated_at"?: string
+                    "archived_at"?: string | null,"color"?: string | null,"content_changed_at"?: string,"created_at"?: string,"id"?: string,"name": string,"position": number,"privacy"?: Database["public"]['Enums']["profile_privacy"],"source_routine_id"?: string | null,"source_synced_at"?: string | null,"split_id": string,"updated_at"?: string
                   }
                   Update: {
-                    "archived_at"?: string | null,"color"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"position"?: number,"privacy"?: Database["public"]['Enums']["profile_privacy"],"source_routine_id"?: string | null,"split_id"?: string,"updated_at"?: string
+                    "archived_at"?: string | null,"color"?: string | null,"content_changed_at"?: string,"created_at"?: string,"id"?: string,"name"?: string,"position"?: number,"privacy"?: Database["public"]['Enums']["profile_privacy"],"source_routine_id"?: string | null,"source_synced_at"?: string | null,"split_id"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -781,6 +781,11 @@ isOneToOne: true
               "checked_times": Json,"finished_at": string,"gymbro_exercise_id": string,"muscle_group": string,"name": string,"routine_id": string,"sets": Json,"started_at": string,"workout_id": string
             }[]
                            },
+"get_routine_copy_update":
+{ Args: { "p_routine_id": string }; Returns: {
+              "author_first_name": string,"author_id": string,"author_last_name": string,"author_user_name": string,"source_changed_at": string,"source_routine_id": string
+            }[]
+                           },
 "get_routine_exercises":
 { Args: { "p_language"?: string,"p_routine_id": string }; Returns: {
               "gymbro_exercise_id": string,"id": string,"image": string,"muscle_group": string,"name": string,"position": number,"sets": Json
@@ -938,6 +943,9 @@ isOneToOne: true
 { Args: { "p_color": string,"p_id": string,"p_name": string }; Returns: {
               "color": string,"id": string,"name": string,"quantity": number,"split_id": string,"tags": (string)[]
             }[]
+                           },
+"update_routine_copy":
+{ Args: { "p_expected_source_changed_at": string,"p_routine_id": string }; Returns: undefined
                            },
 "withdraw_trainer_application":
 { Args: { "p_application_id": string }; Returns: {
