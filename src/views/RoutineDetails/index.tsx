@@ -39,6 +39,7 @@ import Sortable, {
 } from "react-native-sortables";
 import { ThemedText } from "@/components/themed-text";
 import AddExercisesSheet from "./components/AddExercisesSheet";
+import CopyUpdateBanner from "./components/CopyUpdateBanner";
 import RoutineExerciseDetailComponent from "./components/routineExerciseDetail";
 import { useRowMutationState } from "./hooks/useRowMutationState";
 
@@ -370,6 +371,9 @@ const RoutineDetail = () => {
           contentContainerStyle={styles.exercisesContainer}
           showsVerticalScrollIndicator={false}
         >
+          {/* Only on a copy whose source changed since it was copied or updated. */}
+          {id && <CopyUpdateBanner routineId={id} color={routineColor} />}
+
           {author && authorName && (
             <Pressable
               onPress={() =>

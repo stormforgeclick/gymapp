@@ -3,9 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createRoutine,
   deleteRoutine,
+  getRoutineCopyUpdate,
   getRoutines,
+  isCopySourceChanged,
   updateRoutine,
+  updateRoutineCopy,
   type CreateRoutineInput,
+  type UpdateRoutineCopyInput,
   type UpdateRoutineInput,
 } from "./queries";
 import type { Language } from "@/i18n";
@@ -39,6 +43,43 @@ export const useUpdateRoutine = () => {
     onSuccess: (routine) => {
       reportRoutineEdit({ splitId: routine.split_id, routineId: routine.id });
       return qc.invalidateQueries({ queryKey: ["routines"] });
+    },
+  });
+};
+
+const copyUpdateKey = (routineId: string) => ["routines", "copy-update", routineId];
+
+/**
+ * Whether the user's copy has an update from its source ("Actualizar mi copia").
+ * Under `routines`, so any change to a routine refreshes it.
+ */
+export const useRoutineCopyUpdate = (routineId: string) =>
+  useQuery({
+    queryKey: copyUpdateKey(routineId),
+    queryFn: () => getRoutineCopyUpdate(routineId),
+    enabled: !!routineId,
+  });
+
+/**
+ * "Actualizar mi copia": the copy becomes exactly its source. It counts as a
+ * change to the copy's split (reported before the lists refresh). If the
+ * source changed again meanwhile, the banner is read again.
+ */
+export const useUpdateRoutineCopy = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateRoutineCopyInput) => updateRoutineCopy(input),
+    onSuccess: (_data, { routineId }) => {
+      reportRoutineEdit({ routineId });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["routines"] }),
+        qc.invalidateQueries({ queryKey: ["routineExercises", routineId] }),
+      ]);
+    },
+    onError: (error, { routineId }) => {
+      if (isCopySourceChanged(error)) {
+        return qc.invalidateQueries({ queryKey: copyUpdateKey(routineId) });
+      }
     },
   });
 };

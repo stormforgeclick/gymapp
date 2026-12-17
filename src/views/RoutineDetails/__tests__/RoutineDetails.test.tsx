@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -10,8 +10,9 @@ import {
 } from "@/hooks/api/routineExercises";
 import { deleteRoutineExercise } from "@/hooks/api/routineExercises/queries";
 import { useRoutineAuthor } from "@/hooks/api/gymbros";
-import { useRoutines } from "@/hooks/api/routines";
+import { useRoutineCopyUpdate, useRoutines, useUpdateRoutineCopy } from "@/hooks/api/routines";
 import { useStartRoutineWorkout } from "@/hooks/useStartRoutineWorkout";
+import { DialogProvider } from "@/providers/DialogProvider";
 import { ToastProvider } from "@/providers/ToastProvider";
 import { makeRoutineExercise } from "@/test-utils/factories";
 import RoutineDetail from "..";
@@ -46,7 +47,14 @@ jest.mock("@/hooks/api/routineExercises", () => ({
 jest.mock("@/hooks/api/routineExercises/queries", () => ({
   deleteRoutineExercise: jest.fn(),
 }));
-jest.mock("@/hooks/api/routines", () => ({ useRoutines: jest.fn() }));
+jest.mock("@/hooks/api/routines", () => ({
+  useRoutines: jest.fn(),
+  useRoutineCopyUpdate: jest.fn(),
+  useUpdateRoutineCopy: jest.fn(),
+}));
+jest.mock("@/providers/AuthProvider", () => ({
+  useAuth: () => ({ session: { user: { id: "me" } }, isLoading: false }),
+}));
 jest.mock("@/hooks/api/gymbros", () => ({ useRoutineAuthor: jest.fn() }));
 jest.mock("@/hooks/useStartRoutineWorkout", () => ({ useStartRoutineWorkout: jest.fn() }));
 
@@ -105,6 +113,8 @@ beforeEach(() => {
   mockDelete.mockReset().mockResolvedValue("a");
   mockPush.mockReset();
   (useRoutineAuthor as jest.Mock).mockReturnValue({ data: null });
+  (useRoutineCopyUpdate as jest.Mock).mockReturnValue({ data: null });
+  (useUpdateRoutineCopy as jest.Mock).mockReturnValue(mutation());
   reorder.mockReset();
   queryClient = new QueryClient();
   jest.spyOn(queryClient, "invalidateQueries").mockResolvedValue();
@@ -132,7 +142,9 @@ afterEach(() => jest.useRealTimers());
 const App = ({ showScreen = true }: { showScreen?: boolean }) => (
   <QueryClientProvider client={queryClient}>
     <SafeAreaProvider initialMetrics={metrics}>
-      <ToastProvider>{showScreen && <RoutineDetail />}</ToastProvider>
+      <ToastProvider>
+        <DialogProvider>{showScreen && <RoutineDetail />}</DialogProvider>
+      </ToastProvider>
     </SafeAreaProvider>
   </QueryClientProvider>
 );
@@ -369,5 +381,135 @@ describe("RoutineDetail, a copy of someone else's routine", () => {
     await setup();
 
     expect(screen.queryByText(/Basada en la rutina de/)).toBeNull();
+  });
+});
+
+// S5, S9: a copy whose source changed offers to update it, after a warning.
+describe("RoutineDetail, a copy whose source was updated", () => {
+  const update = {
+    source_routine_id: "src",
+    source_changed_at: "2026-12-23T10:00:00.123456+00:00",
+    author_id: "u-juan",
+    author_user_name: "juan",
+    author_first_name: "Juan",
+    author_last_name: "Pérez",
+  };
+  let updateCopy: jest.Mock;
+
+  beforeEach(() => {
+    updateCopy = jest.fn().mockResolvedValue(undefined);
+    (useRoutineCopyUpdate as jest.Mock).mockReturnValue({ data: update });
+    (useUpdateRoutineCopy as jest.Mock).mockReturnValue(mutation({ mutateAsync: updateCopy }));
+  });
+
+  afterEach(() => onlineManager.setOnline(true));
+
+  const updateButton = () => screen.getByRole("button", { name: "Actualizar mi copia" });
+
+  it("says who updated the original and offers to update the copy", async () => {
+    await setup();
+
+    expect(useRoutineCopyUpdate).toHaveBeenCalledWith("r1");
+    expect(screen.getByText("@juan actualizó la rutina original")).toBeTruthy();
+    expect(updateButton()).toBeTruthy();
+  });
+
+  it("names the author by their name when they have no user name", async () => {
+    (useRoutineCopyUpdate as jest.Mock).mockReturnValue({
+      data: { ...update, author_user_name: null },
+    });
+    await setup();
+
+    expect(screen.getByText("Juan Pérez actualizó la rutina original")).toBeTruthy();
+  });
+
+  it("says it plainly for a copy of the user's own routine", async () => {
+    (useRoutineCopyUpdate as jest.Mock).mockReturnValue({ data: { ...update, author_id: "me" } });
+    await setup();
+
+    expect(screen.getByText("Actualizaste la rutina original")).toBeTruthy();
+    expect(updateButton()).toBeTruthy();
+  });
+
+  it("shows nothing when the copy has no update", async () => {
+    (useRoutineCopyUpdate as jest.Mock).mockReturnValue({ data: null });
+    await setup();
+
+    expect(screen.queryByText(/la rutina original/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Actualizar mi copia" })).toBeNull();
+  });
+
+  it("warns first, and updates to the version seen once confirmed", async () => {
+    await setup();
+
+    await fireEvent.press(updateButton());
+    expect(screen.getByText("Vas a perder tus cambios en esta rutina")).toBeTruthy();
+    expect(updateCopy).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Actualizar" }));
+    await settle();
+
+    expect(updateCopy).toHaveBeenCalledWith({
+      routineId: "r1",
+      expectedSourceChangedAt: update.source_changed_at,
+    });
+    expect(screen.getByText("Tu copia está al día con la original")).toBeTruthy();
+  });
+
+  it("changes nothing when the warning is cancelled", async () => {
+    await setup();
+
+    await fireEvent.press(updateButton());
+    await fireEvent.press(screen.getByRole("button", { name: "Cancelar" }));
+    await settle();
+
+    expect(updateCopy).not.toHaveBeenCalled();
+    expect(screen.queryByText("Vas a perder tus cambios en esta rutina")).toBeNull();
+  });
+
+  it("says so when the original changed again in between", async () => {
+    updateCopy.mockRejectedValue({ code: "PT409", message: "source routine changed again" });
+    await setup();
+
+    await fireEvent.press(updateButton());
+    await fireEvent.press(screen.getByRole("button", { name: "Actualizar" }));
+    await settle();
+
+    expect(
+      screen.getByText("La rutina original cambió otra vez. Revisa y vuelve a intentarlo")
+    ).toBeTruthy();
+  });
+
+  it("says so when the update fails", async () => {
+    updateCopy.mockRejectedValue(new Error("boom"));
+    await setup();
+
+    await fireEvent.press(updateButton());
+    await fireEvent.press(screen.getByRole("button", { name: "Actualizar" }));
+    await settle();
+
+    expect(screen.getByText("No pudimos actualizar tu copia")).toBeTruthy();
+  });
+
+  it("can't be updated offline", async () => {
+    await act(async () => onlineManager.setOnline(false));
+    await setup();
+
+    expect(updateButton()).toBeDisabled();
+    await fireEvent.press(updateButton());
+
+    expect(screen.queryByText("Vas a perder tus cambios en esta rutina")).toBeNull();
+    expect(updateCopy).not.toHaveBeenCalled();
+  });
+
+  it("can't be pressed again while the update is on its way", async () => {
+    (useUpdateRoutineCopy as jest.Mock).mockReturnValue(
+      mutation({ mutateAsync: updateCopy, isPending: true })
+    );
+    await setup();
+
+    await fireEvent.press(updateButton());
+
+    expect(screen.queryByText("Vas a perder tus cambios en esta rutina")).toBeNull();
   });
 });
