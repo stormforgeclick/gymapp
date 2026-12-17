@@ -14,6 +14,7 @@ import { FlatList, RefreshControl, View } from "react-native";
 import AddRoutineComponent from "./Components/AddRoutine";
 import RoutineComponent from "./Components/Routine";
 import RoutineSkeleton from "./Components/RoutineSkeleton";
+import SplitEditingBar from "./Components/SplitEditingBar";
 import SplitSwitcher from "@/views/Splits/SplitSwitcher";
 
 const makeStyles = () => ({
@@ -86,6 +87,8 @@ const RoutinesScreen = () => {
       <View style={styles.switcher}>
         <SplitSwitcher />
       </View>
+
+      <SplitEditingBar />
 
       <ActiveWorkoutBanner />
 

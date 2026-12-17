@@ -15,6 +15,7 @@ import { useT } from "@/i18n";
 import { suggestRoutine } from "@/lib/suggestRoutine";
 import RoutineSkeleton from "@/views/Routines/Components/RoutineSkeleton";
 import SplitSwitcher from "@/views/Splits/SplitSwitcher";
+import ActivityBell from "./components/ActivityBell";
 import DayRoutineComponent from "./components/DayRoutineComponent";
 import SugestedRoutineComponent from "./components/SugestedRoutineComponent";
 
@@ -127,7 +128,7 @@ const HomeScreen = () => {
   return (
     <ScreenContainer testID="screen-home">
       <View style={styles.container}>
-        <ScreenHeader overline={today} title={t("home.heading")} />
+        <ScreenHeader overline={today} title={t("home.heading")} right={<ActivityBell />} />
 
         <SplitSwitcher />
 

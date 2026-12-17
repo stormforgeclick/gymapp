@@ -15,6 +15,7 @@ import {
   type SplitPrivacy,
 } from "./queries";
 import type { Language } from "@/i18n";
+import { reportRoutineEdit } from "@/lib/splitEditing";
 
 const SPLITS_KEY = ["splits"] as const;
 
@@ -155,6 +156,12 @@ export const useMoveRoutine = () => {
   return useMutation({
     mutationFn: (input: { routineId: string; splitId: string }) =>
       moveRoutineToSplit(input.routineId, input.splitId),
-    onSuccess: invalidate,
+    // Both splits changed: the one it left (found in the lists before they
+    // refresh) and the one it went to.
+    onSuccess: (_data, { routineId, splitId }) => {
+      reportRoutineEdit({ routineId });
+      reportRoutineEdit({ splitId, routineId });
+      return invalidate();
+    },
   });
 };

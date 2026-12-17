@@ -1,3 +1,4 @@
+import { reportRoutineEdit } from "@/lib/splitEditing";
 import { supabase } from "@/lib/supabase";
 import type { Language } from "@/i18n";
 
@@ -62,11 +63,16 @@ export async function reorderRoutineExercises(
   if (error) throw error;
 }
 
+/**
+ * Also reports the change to the split's editing session: the routine screen
+ * calls this directly once its undo toast goes away, even after it is gone.
+ */
 export async function deleteRoutineExercise(id: string): Promise<string> {
   const { data, error } = await supabase.rpc("delete_routine_exercise", {
     p_id: id,
   });
   if (error) throw error;
+  reportRoutineEdit({ routineExerciseId: id });
   return data as string;
 }
 

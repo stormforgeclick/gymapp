@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { reportRoutineEdit } from "@/lib/splitEditing";
 import { reorderByIds } from "./cache";
 import {
   addRoutineExercises,
@@ -23,6 +24,7 @@ export const useAddRoutineExercises = (routineId: string) => {
   return useMutation({
     mutationFn: (ids: string[]) => addRoutineExercises(routineId, ids),
     onSuccess: () => {
+      reportRoutineEdit({ routineId });
       qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       qc.invalidateQueries({ queryKey: ["routines"] });
     },
@@ -38,6 +40,7 @@ export const useAddRoutineExercise = (routineId: string) => {
       return ids[0];
     },
     onSuccess: () => {
+      reportRoutineEdit({ routineId });
       qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       qc.invalidateQueries({ queryKey: ["routines"] });
     },
@@ -73,6 +76,7 @@ export const useReorderRoutineExercises = (
     onError: (_error, _ids, context) => {
       if (context?.previous) qc.setQueryData(key, context.previous);
     },
+    onSuccess: () => reportRoutineEdit({ routineId }),
     onSettled: () => {
       if (qc.isMutating({ mutationKey }) <= 1) {
         qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
@@ -92,6 +96,7 @@ export const useSwapRoutineExercise = (routineId: string) => {
       gymbroExerciseId: string;
     }) => swapRoutineExercise(routineExerciseId, gymbroExerciseId),
     onSuccess: () => {
+      reportRoutineEdit({ routineId });
       qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
       qc.invalidateQueries({ queryKey: ["routines"] });
     },
@@ -108,7 +113,9 @@ export const useReplaceRoutineExerciseSets = (routineId: string) => {
       routineExerciseId: string;
       sets: SetInput[];
     }) => replaceRoutineExerciseSets(routineExerciseId, sets),
-    onSuccess: () =>
-      qc.invalidateQueries({ queryKey: ["routineExercises", routineId] }),
+    onSuccess: () => {
+      reportRoutineEdit({ routineId });
+      return qc.invalidateQueries({ queryKey: ["routineExercises", routineId] });
+    },
   });
 };

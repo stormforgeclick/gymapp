@@ -31,6 +31,7 @@ import { AuthProvider } from "@/providers/AuthProvider";
 import { DialogProvider } from "@/providers/DialogProvider";
 import { PreferencesProvider, usePreferences } from "@/providers/PreferencesProvider";
 import { QueryProvider } from "@/providers/QueryProvider";
+import { SplitEditingProvider } from "@/providers/SplitEditingProvider";
 import { ToastProvider } from "@/providers/ToastProvider";
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -120,29 +121,32 @@ function AppShell() {
               <GestureHandlerRootView style={{ flex: 1 }}>
                 <BottomSheetModalProvider>
                   <ToastProvider>
-                    <DialogProvider>
-                      <Stack screenOptions={{ headerShown: false }}>
-                        <Stack.Screen name="index" />
-                        <Stack.Screen name="login" />
-                        <Stack.Screen name="register" />
-                        <Stack.Screen name="forgot-password" />
-                        <Stack.Screen name="reset-password" />
-                        <Stack.Screen name="(tabs)" />
-                        <Stack.Screen name="settings" />
-                        <Stack.Screen name="change-password" />
-                        <Stack.Screen name="delete-account" />
-                        <Stack.Screen name="edit-profile" />
-                        <Stack.Screen name="user/[id]" />
-                        <Stack.Screen name="shared-routine/[id]" />
-                        <Stack.Screen name="exercises/index" />
-                        <Stack.Screen name="exercises/[id]" />
-                        <Stack.Screen name="routine/[id]" options={{ headerShown: false }} />
-                        <Stack.Screen name="workout/[id]" />
-                        <Stack.Screen name="workout-summary/[id]" />
-                        <Stack.Screen name="history/index" />
-                        <Stack.Screen name="history/[id]" />
-                      </Stack>
-                    </DialogProvider>
+                    <SplitEditingProvider>
+                      <DialogProvider>
+                        <Stack screenOptions={{ headerShown: false }}>
+                          <Stack.Screen name="index" />
+                          <Stack.Screen name="login" />
+                          <Stack.Screen name="register" />
+                          <Stack.Screen name="forgot-password" />
+                          <Stack.Screen name="reset-password" />
+                          <Stack.Screen name="(tabs)" />
+                          <Stack.Screen name="settings" />
+                          <Stack.Screen name="change-password" />
+                          <Stack.Screen name="delete-account" />
+                          <Stack.Screen name="edit-profile" />
+                          <Stack.Screen name="user/[id]" />
+                          <Stack.Screen name="shared-routine/[id]" />
+                          <Stack.Screen name="exercises/index" />
+                          <Stack.Screen name="exercises/[id]" />
+                          <Stack.Screen name="routine/[id]" options={{ headerShown: false }} />
+                          <Stack.Screen name="workout/[id]" />
+                          <Stack.Screen name="workout-summary/[id]" />
+                          <Stack.Screen name="history/index" />
+                          <Stack.Screen name="history/[id]" />
+                          <Stack.Screen name="activity" />
+                        </Stack>
+                      </DialogProvider>
+                    </SplitEditingProvider>
                   </ToastProvider>
                 </BottomSheetModalProvider>
               </GestureHandlerRootView>
