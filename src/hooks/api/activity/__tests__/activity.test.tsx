@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => queryClient.clear());
 
 describe("activity queries", () => {
-  // S7: Finalizar calls the RPC and learns how many gymbros were told.
+  // S7: closing an editing session calls the RPC and learns how many gymbros were told.
   it("publishes the split update with the routines that changed", async () => {
     rpc.mockResolvedValue({ data: 2, error: null });
     await expect(publishSplitUpdate("s1", ["r1", "r2"])).resolves.toBe(2);

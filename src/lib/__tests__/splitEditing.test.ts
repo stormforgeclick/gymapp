@@ -2,13 +2,11 @@ import {
   AUTO_FINISH_AFTER_MS,
   afterFinish,
   editSessionsKey,
-  finishOutcome,
   isIdle,
   onRoutineEdit,
   parseSessions,
   recordChange,
   reportRoutineEdit,
-  requestFinish,
   routineOfExercise,
   serializeSessions,
   sessionsToFinish,
@@ -48,7 +46,7 @@ describe("recordChange", () => {
     expect(sessions.s2).toEqual(session({ splitId: "s2" }));
   });
 
-  it("a new change after Finalizar was pressed offline keeps it requested", () => {
+  it("a new change to a session still waiting to be told keeps it waiting", () => {
     const sessions = recordChange({ s1: session({ finishRequested: true }) }, "s1", "r2", T0 + 5);
     expect(sessions.s1.finishRequested).toBe(true);
   });
@@ -62,7 +60,7 @@ describe("isIdle and sessionsToFinish", () => {
     expect(isIdle(session(), T0 + AUTO_FINISH_AFTER_MS)).toBe(true);
   });
 
-  it("finishes the idle sessions and the ones Finalizar was pressed for", () => {
+  it("finishes the idle sessions and the ones left waiting to be told", () => {
     const sessions = {
       idle: session({ splitId: "idle" }),
       busy: session({ splitId: "busy", lastChangeAt: T0 + AUTO_FINISH_AFTER_MS }),
@@ -71,17 +69,6 @@ describe("isIdle and sessionsToFinish", () => {
     expect(
       sessionsToFinish(sessions, T0 + AUTO_FINISH_AFTER_MS).map((s) => s.splitId)
     ).toEqual(["idle", "asked"]);
-  });
-});
-
-describe("requestFinish", () => {
-  it("marks the split's session to finish when back online", () => {
-    expect(requestFinish({ s1: session() }, "s1").s1.finishRequested).toBe(true);
-  });
-
-  it("does nothing without a session", () => {
-    const sessions = { s1: session() };
-    expect(requestFinish(sessions, "other")).toBe(sessions);
   });
 });
 
@@ -154,16 +141,6 @@ describe("splitOfRoutine and routineOfExercise", () => {
     expect(routineOfExercise(entries, "re-9")).toBe("r2");
     expect(routineOfExercise(entries, "missing")).toBeUndefined();
     expect(routineOfExercise([[["routineExercises", 5], [{ id: "re-9" }]]], "re-9")).toBeUndefined();
-  });
-});
-
-// S7: what the app says after Finalizar.
-describe("finishOutcome", () => {
-  it("tells how many were told, or why nobody was", () => {
-    expect(finishOutcome(3, "gymbros")).toBe("told");
-    expect(finishOutcome(0, "private")).toBe("private");
-    expect(finishOutcome(0, "gymbros")).toBe("nobody");
-    expect(finishOutcome(0, undefined)).toBe("nobody");
   });
 });
 

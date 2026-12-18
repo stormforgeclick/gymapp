@@ -1,9 +1,10 @@
 import { reportError } from "./report";
 
 /**
- * "Editando · Finalizar" (see `SplitEditingProvider`). The first change saved to
- * a routine of a split opens an editing session for that split, kept on the
- * phone; Finalizar tells the owner's gymbros (publish_split_update). These are
+ * Editing sessions (see `SplitEditingProvider`). The first change saved to a
+ * routine of a split opens an editing session for that split, kept on the
+ * phone; once idle for 30 minutes it tells the owner's gymbros on its own
+ * (publish_split_update). There is no manual finish. These are
  * the pure rules of a session, and the channel the data hooks use to say that
  * a change was saved.
  */
@@ -17,7 +18,10 @@ export type EditSession = {
   routineIds: string[];
   startedAt: number;
   lastChangeAt: number;
-  /** Finalizar was pressed but the gymbros could not be told yet (offline). */
+  /**
+   * Waiting to tell the gymbros at the next chance, idle or not. Only sessions
+   * saved while the manual «Finalizar» existed (pressed offline) carry it.
+   */
   finishRequested: boolean;
 };
 
@@ -52,16 +56,9 @@ export function recordChange(
 export const isIdle = (session: EditSession, now: number) =>
   now - session.lastChangeAt >= AUTO_FINISH_AFTER_MS;
 
-/** The sessions to finish now: idle ones and those Finalizar was pressed for. */
+/** The sessions to finish now: idle ones and those left waiting to be told. */
 export const sessionsToFinish = (sessions: EditSessions, now: number) =>
   Object.values(sessions).filter((session) => session.finishRequested || isIdle(session, now));
-
-/** Finalizar could not tell anyone yet: finish once it can. */
-export function requestFinish(sessions: EditSessions, splitId: string): EditSessions {
-  const current = sessions[splitId];
-  if (!current) return sessions;
-  return { ...sessions, [splitId]: { ...current, finishRequested: true } };
-}
 
 /**
  * The sessions once `published` (the session as it was sent) was told. A change
@@ -143,12 +140,6 @@ export function routineOfExercise(
     }
   }
   return undefined;
-}
-
-/** What Finalizar says: how many were told, or why nobody was. */
-export function finishOutcome(told: number, privacy: string | undefined) {
-  if (told > 0) return "told" as const;
-  return privacy === "private" ? ("private" as const) : ("nobody" as const);
 }
 
 /** A change to a routine was saved: where, as precisely as the caller knows. */

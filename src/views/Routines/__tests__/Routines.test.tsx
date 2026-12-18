@@ -1,6 +1,9 @@
 import { onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+
+import { Colors } from "@/constants/theme";
 
 import {
   useDeleteRoutine,
@@ -31,8 +34,19 @@ jest.mock("@react-native-async-storage/async-storage", () =>
 );
 
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: jest.fn(), push: mockPush }),
+jest.mock("expo-router", () => {
+  const { useEffect } = jest.requireActual("react");
+  return {
+    useRouter: () => ({ back: jest.fn(), push: mockPush }),
+    // Focused once, when it mounts.
+    useFocusEffect: (effect: () => void) => useEffect(effect, [effect]),
+  };
+});
+
+// Editing sessions (S2) finish on their own: the screen only asks for it.
+const mockFinishIdle = jest.fn();
+jest.mock("@/providers/SplitEditingProvider", () => ({
+  useSplitEditing: () => ({ finishIdle: mockFinishIdle }),
 }));
 
 const mockToast = jest.fn();
@@ -57,7 +71,6 @@ jest.mock("@/views/Splits/SplitSwitcher", () => {
   return { __esModule: true, default: () => <Text>split-switcher</Text> };
 });
 jest.mock("@/components/ui/ActiveWorkoutBanner", () => ({ __esModule: true, default: () => null }));
-jest.mock("../Components/SplitEditingBar", () => ({ __esModule: true, default: () => null }));
 let mockSheetProps: { routineToEdit?: { id: string } | null } | null = null;
 jest.mock("../Components/AddRoutine", () => ({
   __esModule: true,
@@ -184,6 +197,29 @@ const openMenu = (name: string) =>
   fireEvent.press(screen.getByRole("button", { name: `Opciones de ${name}` }));
 const dialogButton = (label: string) => screen.getByRole("button", { name: label });
 
+// A text action: only its label, in the accent color (no border, fill nor
+// icon), as the last thing in its row, so «Editar» and «Listo» share the spot.
+const expectTextActionAtRowEnd = (testID: string, label: string) => {
+  const action = screen.getByTestId(testID);
+  const style = StyleSheet.flatten(action.props.style);
+  expect(style.borderWidth ?? 0).toBe(0);
+  expect(style.backgroundColor).toBe("transparent");
+  expect(action.children).toHaveLength(1);
+  expect([Colors.light.accentText, Colors.dark.accentText]).toContain(
+    StyleSheet.flatten(screen.getByText(label).props.style).color
+  );
+  const row = action.parent;
+  expect(row?.children[row.children.length - 1]).toBe(action);
+};
+// What takes the rest of the row, before the action.
+type Node = ReturnType<typeof screen.getByTestId>;
+const expectFirstInRow = (testID: string, find: () => Node) => {
+  let node: Node | null = find();
+  const row = screen.getByTestId(testID).parent;
+  while (node && node.parent !== row) node = node.parent;
+  expect(node).toBe(row?.children[0]);
+};
+
 // S1: "Botón «Editar» junto al nombre del split en Rutinas".
 describe("Routines, outside the split edit mode", () => {
   it("shows Editar next to the split name, without handles or menus", async () => {
@@ -193,6 +229,28 @@ describe("Routines, outside the split edit mode", () => {
     expect(editButton()).toBeTruthy();
     expect(screen.queryByTestId("routine-handle")).toBeNull();
     expect(screen.queryByRole("button", { name: "Opciones de Push" })).toBeNull();
+  });
+
+  it("Editar is a text action in the accent color at the right end of the split's row", async () => {
+    await setup();
+
+    expectTextActionAtRowEnd("edit-split-button", "Editar");
+    expectFirstInRow("edit-split-button", () => screen.getByText("split-switcher"));
+  });
+
+  // S2 (L10): no «Editando · Finalizar» bar; the gymbros are told on their own.
+  it("shows no Editando bar nor Finalizar", async () => {
+    await setup();
+
+    expect(screen.queryByText(/Editando/)).toBeNull();
+    expect(screen.queryByText("Finalizar")).toBeNull();
+    expect(screen.queryByText(/Avisaremos a tus gymbros/)).toBeNull();
+  });
+
+  it("finishes the idle editing sessions when the screen is focused", async () => {
+    await setup();
+
+    expect(mockFinishIdle).toHaveBeenCalledTimes(1);
   });
 
   it("tapping a routine opens it, as before", async () => {
@@ -222,6 +280,13 @@ describe("Routines, in the split edit mode", () => {
     await fireEvent.press(screen.getByText("Push"));
 
     expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it("Listo is a text action in the same spot Editar was", async () => {
+    await startEditing();
+
+    expectTextActionAtRowEnd("split-edit-done", "Listo");
+    expectFirstInRow("split-edit-done", () => screen.getByTestId("split-name-input"));
   });
 
   it("Listo leaves the edit mode", async () => {
