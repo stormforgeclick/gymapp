@@ -3,12 +3,13 @@ import { act, renderHook } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 
 import { onRoutineEdit, type RoutineEdit } from "@/lib/splitEditing";
-import { useCreateRoutine, useDeleteRoutine, useUpdateRoutine } from "..";
-import { createRoutine, deleteRoutine, updateRoutine } from "../queries";
+import { useCreateRoutine, useDeleteRoutine, useDuplicateRoutine, useUpdateRoutine } from "..";
+import { createRoutine, deleteRoutine, duplicateRoutine, updateRoutine } from "../queries";
 
 jest.mock("../queries", () => ({
   createRoutine: jest.fn(),
   deleteRoutine: jest.fn(),
+  duplicateRoutine: jest.fn(),
   updateRoutine: jest.fn(),
 }));
 
@@ -86,6 +87,40 @@ describe("routine changes report the edit once saved", () => {
 
     await act(() =>
       result.current.mutateAsync({ id: "r1", name: "x", color: "#fff" }).catch(() => undefined)
+    );
+
+    expect(edits).toEqual([]);
+  });
+
+  // S3: the new routine is the change, in the original's split.
+  it("duplicating a routine reports the new routine and its split, then refreshes the lists", async () => {
+    (duplicateRoutine as jest.Mock).mockResolvedValue({
+      id: "r2",
+      name: "Push (copia)",
+      color: "#fff",
+      split_id: "s1",
+    });
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+    const { result } = await renderHook(() => useDuplicateRoutine(), { wrapper });
+
+    let created: unknown;
+    await act(async () => {
+      created = await result.current.mutateAsync({ id: "r1", name: "Push (copia)" });
+    });
+
+    expect(duplicateRoutine).toHaveBeenCalledWith({ id: "r1", name: "Push (copia)" });
+    expect(created).toEqual({ id: "r2", name: "Push (copia)", color: "#fff", split_id: "s1" });
+    expect(edits).toEqual([{ splitId: "s1", routineId: "r2" }]);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["routines"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["splits"] });
+  });
+
+  it("a duplicate that fails reports nothing", async () => {
+    (duplicateRoutine as jest.Mock).mockRejectedValue(new Error("boom"));
+    const { result } = await renderHook(() => useDuplicateRoutine(), { wrapper });
+
+    await act(() =>
+      result.current.mutateAsync({ id: "r1", name: "x" }).catch(() => undefined)
     );
 
     expect(edits).toEqual([]);

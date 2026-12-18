@@ -491,6 +491,9 @@ const RoutineDetail = () => {
           setShowAdd={setShowEdit}
           routineToEdit={routine}
           onDeleted={() => router.back()}
+          onDuplicated={(copyId) =>
+            router.push({ pathname: "/routine/[id]", params: { id: copyId } })
+          }
         />
       )}
     </ScreenContainer>
