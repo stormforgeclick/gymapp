@@ -15,11 +15,12 @@ Edit a split from the Routines screen (reorder, duplicate and manage its routine
 
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2, S4 — split edit mode + reorder routines | worker (worktree A) | feat/split-edit-mode | — |
-| T2 | S3, S4 — uncontrolled text inputs | worker (worktree B) | fix/uncontrolled-text-inputs | — |
+| T1 | S1, S2, S4 — split edit mode + reorder routines | worker (worktree A) | feat/split-edit-mode | 359c4d0, ea7812d, b75a6b4 |
+| T2 | S3, S4 — uncontrolled text inputs | worker (worktree B) | fix/uncontrolled-text-inputs | 78c709d, 67a9c48 |
 
 ## Log
 
 - L1 (user): "Necesito una manera de editar facil el split, no me gusto entrar a la rutina para duplicar, y ademas necesito reordenar, algunos inputs tienen comportamientos raros al escribir entre las palabras asi que cambiemos la prop value por defaultValue creo ese era el arreglo porfis"
 - L2 (user, questions): edit place (custom) "Recuerda que el split es una capa por encima de rutinas"; duplicate "Se queda en la lista (recomendado)"; inputs "Nombre de usuario (Editar perfil)", "Nombre de rutina o de split (hojas)", "Otros: nombre, apellido, bio o búsqueda"; then "Botón «Editar» junto al nombre del split en Rutinas".
 - L3 (parent evidence): the Routines list is a plain `FlatList` with tap-only cards (`src/views/Routines/index.tsx:130-152`, `Components/Routine.tsx:46-55`); no routine reorder RPC exists; exercises reorder with `react-native-sortables` `Sortable.Grid` + `Sortable.Handle` (`src/views/RoutineDetails/index.tsx:417-445`); menus via `useDialog` actions (`src/providers/DialogProvider.tsx:70-112`). RN 0.86.3, New Architecture. The user name input lowercases and strips characters while typing (`src/views/EditProfile/index.tsx:48-49, 221-224`); sheet inputs use `BottomSheetTextInput` (`sheet-inputs.ts:10`); set rows re-sync from server data while rendering (`Workout/SetRow.tsx:138-145`).
+- L4 (evidence): T1 independent verify: S2 met (INVOKER + RLS sufficient), S1 blocker (typed split name could be saved on another split) and advisory (edit mode resumed when switching back) fixed in b75a6b4; known limits documented (possible deadlock vs update_routine_copy for a copy in the same split as its source; reorder bumps updated_at). Native review of 359c4d0 approved (review-b85646d2ccc9e6da; R3-001/R3-002 already covered by reorder_routines_edges.sql); app range not due. T2 native review approved (review-ee3559c299629ed2): R3-003 fixed in 67a9c48 (20-char limit after cleaning, 40 typed); R3-001/R3-002 checked: no switched field is set or cleared by code and SearchInput already ignored later value changes. Full suites: 1486 tests on each branch; tsc and lint clean.
