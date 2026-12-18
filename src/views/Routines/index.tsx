@@ -49,9 +49,14 @@ const RoutinesScreen = () => {
 
   const [showAdd, setShowAdd] = useState(false);
   // The split edit mode (S1), for the split it was entered for: switching
-  // splits meanwhile leaves it.
+  // splits meanwhile leaves it for good (switching back does not resume it).
   const { activeSplit } = useActiveSplit();
   const [editingSplitId, setEditingSplitId] = useState<string | null>(null);
+  const [shownSplitId, setShownSplitId] = useState(activeSplit?.id);
+  if (activeSplit && activeSplit.id !== shownSplitId) {
+    setShownSplitId(activeSplit.id);
+    setEditingSplitId(null);
+  }
   const editing = !!activeSplit && editingSplitId === activeSplit.id;
   // The routine whose edit sheet is open from its ⋯ menu.
   const [routineToEdit, setRoutineToEdit] = useState<Routine | null>(null);

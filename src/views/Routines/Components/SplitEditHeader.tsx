@@ -53,40 +53,54 @@ const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
   const rename = useRenameSplit();
 
   // The field is uncontrolled (`defaultValue`): what is typed is only read here.
-  const typed = useRef<string | null>(null);
+  // Each piece of state below names the split it belongs to, so nothing typed
+  // for one split is ever saved on, or shown for, another.
+  const typed = useRef<{ splitId: string; text: string } | null>(null);
   // The last name sent, and how it went, so a blur and «Listo» save it once.
-  const saving = useRef<{ name: string; result: Promise<boolean> } | null>(null);
-  const [nameTaken, setNameTaken] = useState(false);
+  const saving = useRef<{ splitId: string; name: string; result: Promise<boolean> } | null>(
+    null
+  );
+  // The split whose new name another split already has.
+  const [nameTakenFor, setNameTakenFor] = useState<string | null>(null);
 
   if (!activeSplit) return <SplitSwitcher />;
 
+  const splitId = activeSplit.id;
+  const nameTaken = nameTakenFor === splitId;
+
+  const reset = () => {
+    typed.current = null;
+    saving.current = null;
+    setNameTakenFor(null);
+  };
+
   const saveName = (): Promise<boolean> => {
-    const name = typed.current?.trim() ?? "";
+    const name = typed.current?.splitId === splitId ? typed.current.text.trim() : "";
     // A blank name is not saved: the split keeps the one it has.
     if (!name || name === activeSplit.name) return Promise.resolve(true);
-    if (saving.current?.name === name) return saving.current.result;
+    if (saving.current?.splitId === splitId && saving.current.name === name) {
+      return saving.current.result;
+    }
 
     const result = rename
-      .mutateAsync({ id: activeSplit.id, name })
+      .mutateAsync({ id: splitId, name })
       .then(() => {
         toast.show(t("splits.renamed"));
         return true;
       })
       .catch((error: unknown) => {
-        saving.current = null;
-        if (isNameTaken(error)) setNameTaken(true);
+        if (saving.current?.result === result) saving.current = null;
+        if (isNameTaken(error)) setNameTakenFor(splitId);
         else toast.show(t("splits.errorGeneric"), { tone: "error" });
         return false;
       });
-    saving.current = { name, result };
+    saving.current = { splitId, name, result };
     return result;
   };
 
   const finish = async () => {
     if (await saveName()) {
-      typed.current = null;
-      saving.current = null;
-      setNameTaken(false);
+      reset();
       onDone();
     }
   };
@@ -105,7 +119,11 @@ const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
           fullWidth={false}
           leftIcon="pencil"
           disabled={!isOnline}
-          onPress={onEdit}
+          onPress={() => {
+            // Entering the mode starts clean: nothing left from an earlier one.
+            reset();
+            onEdit();
+          }}
           accessibilityLabel={t("splitEdit.editA11y", { name: activeSplit.name })}
           accessibilityHint={t(isOnline ? "splitEdit.editHint" : "splitEdit.offlineHint")}
         />
@@ -122,8 +140,8 @@ const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
             accessibilityLabel={t("splitEdit.name")}
             defaultValue={activeSplit.name}
             onChangeText={(text) => {
-              typed.current = text;
-              setNameTaken(false);
+              typed.current = { splitId, text };
+              setNameTakenFor(null);
             }}
             onBlur={() => void saveName()}
             onSubmitEditing={() => void saveName()}

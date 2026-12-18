@@ -434,3 +434,59 @@ describe("Routines, offline", () => {
     expect(screen.getByLabelText("Pull, rutina 2 de 3").props.accessibilityActions).toEqual([]);
   });
 });
+
+// S1: "Cambiar de split activo sale del modo" (docs/arquitectura.md); what was
+// typed for one split belongs to that split only.
+describe("Routines, switching the active split", () => {
+  const screenTree = () => (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <DialogProvider>
+        <RoutinesScreen />
+      </DialogProvider>
+    </SafeAreaProvider>
+  );
+
+  it("leaves the edit mode and does not come back when switching back", async () => {
+    const view = await setup();
+    await fireEvent.press(editButton());
+    (useActiveSplit as jest.Mock).mockReturnValue({ activeSplit: other, isLoading: false });
+    await view.rerender(screenTree());
+    expect(screen.queryByTestId("split-name-input")).toBeNull();
+    (useActiveSplit as jest.Mock).mockReturnValue({ activeSplit: split, isLoading: false });
+    await view.rerender(screenTree());
+    expect(screen.queryByTestId("split-name-input")).toBeNull();
+  });
+
+  it("a name typed for one split is never saved on another", async () => {
+    rename.mutateAsync.mockRejectedValueOnce(new Error("network"));
+    const view = await setup();
+    await fireEvent.press(editButton());
+    const input = screen.getByTestId("split-name-input");
+    await fireEvent.changeText(input, "Foo");
+    await fireEvent(input, "blur");
+    await act(async () => {});
+    (useActiveSplit as jest.Mock).mockReturnValue({ activeSplit: other, isLoading: false });
+    await view.rerender(screenTree());
+    await fireEvent.press(screen.getByRole("button", { name: "Editar el split Torso" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Listo" }));
+    await act(async () => {});
+    expect(rename.mutateAsync).not.toHaveBeenCalledWith({ id: "s2", name: "Foo" });
+  });
+
+  it("a taken-name error on one split does not show on another", async () => {
+    rename.mutateAsync.mockRejectedValueOnce({ code: "23505", message: "split name already exists" });
+    const view = await setup();
+    await fireEvent.press(editButton());
+    await fireEvent.changeText(screen.getByTestId("split-name-input"), "Torso");
+    await fireEvent.press(screen.getByRole("button", { name: "Listo" }));
+    await act(async () => {});
+    expect(screen.getByText("Ya tienes un split con ese nombre")).toBeTruthy();
+
+    (useActiveSplit as jest.Mock).mockReturnValue({ activeSplit: other, isLoading: false });
+    await view.rerender(screenTree());
+    await fireEvent.press(screen.getByRole("button", { name: "Editar el split Torso" }));
+
+    expect(screen.getByTestId("split-name-input")).toBeTruthy();
+    expect(screen.queryByText("Ya tienes un split con ese nombre")).toBeNull();
+  });
+});
