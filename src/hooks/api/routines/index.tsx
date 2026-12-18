@@ -3,12 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createRoutine,
   deleteRoutine,
+  duplicateRoutine,
   getRoutineCopyUpdate,
   getRoutines,
   isCopySourceChanged,
   updateRoutine,
   updateRoutineCopy,
   type CreateRoutineInput,
+  type DuplicateRoutineInput,
   type UpdateRoutineCopyInput,
   type UpdateRoutineInput,
 } from "./queries";
@@ -44,6 +46,27 @@ export const useUpdateRoutine = () => {
       reportRoutineEdit({ splitId: routine.split_id, routineId: routine.id });
       return qc.invalidateQueries({ queryKey: ["routines"] });
     },
+  });
+};
+
+/**
+ * "Duplicar rutina": the new routine is a change to the original's split
+ * (reported with the new routine, before the lists refresh). The lists also
+ * refresh after a failure: the copy may have been made even though its answer
+ * was lost, and it must show up before the user tries again.
+ */
+export const useDuplicateRoutine = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: DuplicateRoutineInput) => duplicateRoutine(input),
+    onSuccess: (routine) => {
+      reportRoutineEdit({ splitId: routine.split_id, routineId: routine.id });
+    },
+    onSettled: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["routines"] }),
+        qc.invalidateQueries({ queryKey: ["splits"] }),
+      ]),
   });
 };
 

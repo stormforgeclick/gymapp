@@ -11,12 +11,18 @@ import {
   Spacing,
   type ThemeColors,
 } from "@/constants/theme";
-import { useCreateRoutine, useDeleteRoutine, useUpdateRoutine } from "@/hooks/api/routines";
+import {
+  useCreateRoutine,
+  useDeleteRoutine,
+  useDuplicateRoutine,
+  useUpdateRoutine,
+} from "@/hooks/api/routines";
 import type { Routine } from "@/hooks/api/routines/queries";
 import { useActiveSplit, useMoveRoutine, useSplits } from "@/hooks/api/splits";
 import { useActiveWorkout } from "@/hooks/api/workouts";
 import { useTheme, useThemeMode } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
+import { useIsOnline } from "@/hooks/useIsOnline";
 import { useT } from "@/i18n";
 import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
@@ -35,6 +41,8 @@ interface IProps {
   routineToEdit?: Routine | null;
   /** Called once the routine has been deleted, e.g. to leave its detail screen. */
   onDeleted?: () => void;
+  /** Called with the new routine's id once the routine has been duplicated, e.g. to open it. */
+  onDuplicated?: (routineId: string) => void;
 }
 
 const makeStyles = (c: ThemeColors) => ({
@@ -71,7 +79,7 @@ const makeStyles = (c: ThemeColors) => ({
     borderWidth: 3,
     borderColor: c.text,
   },
-  deleteButton: {
+  secondaryButton: {
     marginTop: Spacing.three,
   },
   splitRow: {
@@ -90,7 +98,7 @@ const makeStyles = (c: ThemeColors) => ({
   },
 });
 
-const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) => {
+const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted, onDuplicated }: IProps) => {
   const bottomSheetModalRef = useRef<BottomSheetModal>(null);
   const { bottom } = useSafeAreaInsets();
   const theme = useTheme();
@@ -105,6 +113,7 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
   const { activeSplit } = useActiveSplit();
   const { data: splits } = useSplits();
   const moveMut = useMoveRoutine();
+  const isOnline = useIsOnline();
 
   const currentSplit = splits?.find(
     (split) => split.id === routineToEdit?.split_id
@@ -125,19 +134,26 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
   const createMut = useCreateRoutine();
   const updateMut = useUpdateRoutine();
   const deleteMut = useDeleteRoutine();
+  const duplicateMut = useDuplicateRoutine();
+  // Set on the press itself: a second press before the re-render that disables
+  // the button would otherwise make a second copy.
+  const duplicatingRef = useRef(false);
 
   const isSubmitting =
     createMut.isPending ||
     updateMut.isPending ||
     deleteMut.isPending ||
-    moveMut.isPending;
+    moveMut.isPending ||
+    duplicateMut.isPending;
   // The database's own text is English and technical, so the sheet says what failed.
   const errorMsg =
     createMut.error || updateMut.error
       ? t("routines.sheet.saveError")
       : deleteMut.error
         ? t("routines.sheet.deleteError")
-        : null;
+        : duplicateMut.error
+          ? t("routines.sheet.duplicateError")
+          : null;
 
   useEffect(() => {
     bottomSheetModalRef.current?.present();
@@ -195,6 +211,27 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
         { label: t("common.cancel"), variant: "cancel" as const },
       ],
     });
+  };
+
+  // A copy of the routine as saved (not the name being typed), right after it.
+  // The error, if any, is shown in the sheet by `duplicateMut.error`.
+  const handleDuplicate = async () => {
+    if (!routineToEdit || !isOnline || duplicateMut.isPending || duplicatingRef.current) return;
+    duplicatingRef.current = true;
+    let copy;
+    try {
+      copy = await duplicateMut.mutateAsync({
+        id: routineToEdit.id,
+        name: t("routines.sheet.duplicateName", { name: routineToEdit.name }),
+      });
+    } catch {
+      return;
+    } finally {
+      duplicatingRef.current = false;
+    }
+    toast.show(t("routines.toast.duplicated"));
+    dismiss();
+    onDuplicated?.(copy.id);
   };
 
   const handleDelete = () => {
@@ -347,9 +384,25 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
               label={isEditing ? t("routines.sheet.save") : t("routines.sheet.create")}
               color={palette[selectedColor]}
               onPress={handleSubmit}
-              loading={isSubmitting && !deleteMut.isPending}
+              loading={isSubmitting && !deleteMut.isPending && !duplicateMut.isPending}
               disabled={!trimmedName || isSubmitting}
             />
+
+            {isEditing && (
+              <Button
+                testID="routine-duplicate-button"
+                label={t("routines.sheet.duplicate")}
+                variant="outline"
+                leftIcon="content-copy"
+                onPress={() => void handleDuplicate()}
+                loading={duplicateMut.isPending}
+                disabled={isSubmitting || !isOnline}
+                accessibilityHint={t(
+                  isOnline ? "routines.sheet.duplicateHint" : "routines.sheet.duplicateOfflineHint"
+                )}
+                style={styles.secondaryButton}
+              />
+            )}
 
             {isEditing && (
               <Button
@@ -359,7 +412,7 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted }: IProps) =
                 onPress={handleDelete}
                 loading={deleteMut.isPending}
                 disabled={isSubmitting}
-                style={styles.deleteButton}
+                style={styles.secondaryButton}
               />
             )}
           </View>

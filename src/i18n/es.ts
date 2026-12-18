@@ -136,11 +136,17 @@ export const es = {
         "Tienes un entrenamiento en curso con esta rutina. También se descartará. Esta acción no se puede deshacer.",
       saveError: "No pudimos guardar la rutina. Inténtalo de nuevo.",
       deleteError: "No pudimos eliminar la rutina. Inténtalo de nuevo.",
+      duplicate: "Duplicar rutina",
+      duplicateName: "{name} (copia)",
+      duplicateHint: "Crea una copia de esta rutina justo después de ella",
+      duplicateOfflineHint: "Necesitas conexión para duplicar la rutina",
+      duplicateError: "No pudimos duplicar la rutina. Inténtalo de nuevo.",
     },
     toast: {
       created: "Rutina creada",
       updated: "Rutina guardada",
       deleted: "Rutina eliminada",
+      duplicated: "Rutina duplicada",
     },
   },
 

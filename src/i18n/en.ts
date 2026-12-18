@@ -133,11 +133,17 @@ export const en: Translations = {
         "You have a workout in progress with this routine. It will be discarded too. This can't be undone.",
       saveError: "We couldn't save the routine. Please try again.",
       deleteError: "We couldn't delete the routine. Please try again.",
+      duplicate: "Duplicate routine",
+      duplicateName: "{name} (copy)",
+      duplicateHint: "Makes a copy of this routine right after it",
+      duplicateOfflineHint: "You need a connection to duplicate the routine",
+      duplicateError: "We couldn't duplicate the routine. Please try again.",
     },
     toast: {
       created: "Routine created",
       updated: "Routine saved",
       deleted: "Routine deleted",
+      duplicated: "Routine duplicated",
     },
   },
 

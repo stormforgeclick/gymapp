@@ -713,6 +713,11 @@ isOneToOne: true
 "delete_routine_exercise":
 { Args: { "p_id": string }; Returns: string
                            },
+"duplicate_routine":
+{ Args: { "p_name"?: string,"p_routine_id": string }; Returns: {
+              "color": string,"id": string,"name": string,"split_id": string
+            }[]
+                           },
 "duplicate_split":
 { Args: { "p_id": string,"p_name": string }; Returns: string
                            },

@@ -89,7 +89,15 @@ jest.mock("react-native-sortables", () => {
 });
 jest.mock("../components/DragHandle", () => ({ __esModule: true, default: () => null }));
 jest.mock("../components/AddExercisesSheet", () => ({ __esModule: true, default: () => null }));
-jest.mock("@/views/Routines/Components/AddRoutine", () => ({ __esModule: true, default: () => null }));
+// The edit sheet is tested on its own; here it only keeps what the screen gives it.
+let mockEditSheetProps: { onDuplicated?: (routineId: string) => void } | null = null;
+jest.mock("@/views/Routines/Components/AddRoutine", () => ({
+  __esModule: true,
+  default: (props: { onDuplicated?: (routineId: string) => void }) => {
+    mockEditSheetProps = props;
+    return null;
+  },
+}));
 
 const metrics = {
   frame: { x: 0, y: 0, width: 360, height: 800 },
@@ -511,5 +519,22 @@ describe("RoutineDetail, a copy whose source was updated", () => {
     await fireEvent.press(updateButton());
 
     expect(screen.queryByText("Vas a perder tus cambios en esta rutina")).toBeNull();
+  });
+});
+
+// S3: once the routine is duplicated from its edit sheet, the copy opens.
+describe("RoutineDetail, duplicating the routine", () => {
+  beforeEach(() => {
+    mockEditSheetProps = null;
+  });
+
+  it("opens the new routine", async () => {
+    await setup();
+
+    await fireEvent.press(screen.getByRole("button", { name: "Editar rutina" }));
+    expect(mockEditSheetProps?.onDuplicated).toBeInstanceOf(Function);
+    await act(async () => mockEditSheetProps?.onDuplicated?.("r2"));
+
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/routine/[id]", params: { id: "r2" } });
   });
 });

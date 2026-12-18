@@ -92,6 +92,24 @@ export function isCopySourceChanged(error: unknown): boolean {
   return (error as { code?: unknown } | null | undefined)?.code === "PT409";
 }
 
+/** The routine to copy and the copy's name, already in the user's language. */
+export type DuplicateRoutineInput = { id: string; name: string };
+export type DuplicatedRoutine = Pick<Routine, "id" | "name" | "color" | "split_id">;
+
+/**
+ * An independent copy of the user's routine (exercises, sets, weights, RIR and
+ * notes), right after it in the same split. Not linked to the original, so it
+ * never offers "Actualizar mi copia".
+ */
+export async function duplicateRoutine(input: DuplicateRoutineInput): Promise<DuplicatedRoutine> {
+  const { data, error } = await supabase.rpc("duplicate_routine", {
+    p_routine_id: input.id,
+    p_name: input.name,
+  });
+  if (error) throw error;
+  return data[0];
+}
+
 export async function deleteRoutine(id: string): Promise<string> {
   const { data, error } = await supabase.rpc("delete_routine", { p_id: id });
   if (error) throw error;
