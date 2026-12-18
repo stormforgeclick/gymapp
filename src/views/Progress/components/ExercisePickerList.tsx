@@ -94,7 +94,7 @@ const ExercisePickerList = ({
           </ThemedText>
           <TextField
             icon="magnify"
-            value={query}
+            defaultValue={query}
             onChangeText={setQuery}
             placeholder={`${t("progress.picker.search")}...`}
             accessibilityLabel={t("progress.picker.search")}

@@ -6,6 +6,10 @@ import { useDebounce } from "@/hooks/utils/useDebounce";
 import { useT } from "@/i18n";
 
 type SearchInputProps = {
+  /**
+   * The text the field starts with. The field is uncontrolled (`defaultValue`):
+   * later changes to this prop are not shown, and typing mid-word keeps the cursor.
+   */
   value?: string;
   onChangeText: (text: string) => void;
   placeholder?: string;
@@ -30,7 +34,7 @@ const SearchInput = ({
   return (
     <TextField
       icon="magnify"
-      value={inputValue}
+      defaultValue={value}
       onChangeText={setInputValue}
       placeholder={placeholder ?? `${t("exercises.search")}...`}
       accessibilityLabel={t("exercises.search")}

@@ -115,7 +115,7 @@ export function LoginView() {
               testID="login-email"
               label={t("auth.email")}
               icon="email-outline"
-              value={email}
+              defaultValue={email}
               onChangeText={setEmail}
               placeholder={t("auth.emailPlaceholder")}
               keyboardType="email-address"
@@ -127,7 +127,7 @@ export function LoginView() {
               testID="login-password"
               label={t("auth.password")}
               icon="lock-outline"
-              value={password}
+              defaultValue={password}
               onChangeText={setPassword}
               placeholder="••••••••"
               secureEntry

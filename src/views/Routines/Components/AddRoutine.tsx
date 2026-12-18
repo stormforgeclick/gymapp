@@ -290,7 +290,7 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted, onDuplicate
           <TextField
             testID="routine-name-input"
             label={t("routines.sheet.name")}
-            value={name}
+            defaultValue={name}
             onChangeText={setName}
             placeholder={t("routines.sheet.namePlaceholder")}
             autoCapitalize="sentences"

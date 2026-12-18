@@ -148,7 +148,7 @@ export function RegisterView() {
             <TextField
               label={t("auth.register.name")}
               icon="account-outline"
-              value={name}
+              defaultValue={name}
               onChangeText={setName}
               placeholder={t("auth.register.namePlaceholder")}
               autoCapitalize="words"
@@ -159,7 +159,7 @@ export function RegisterView() {
             <TextField
               label={t("auth.email")}
               icon="email-outline"
-              value={email}
+              defaultValue={email}
               onChangeText={change("email", setEmail)}
               onBlur={() => email && validateField("email")}
               placeholder={t("auth.emailPlaceholder")}
@@ -172,7 +172,7 @@ export function RegisterView() {
             <TextField
               label={t("auth.password")}
               icon="lock-outline"
-              value={password}
+              defaultValue={password}
               onChangeText={change("password", setPassword)}
               onBlur={() => password && validateField("password")}
               placeholder={t("auth.register.passwordPlaceholder")}
@@ -185,7 +185,7 @@ export function RegisterView() {
             <TextField
               label={t("auth.register.confirmPassword")}
               icon="shield-check-outline"
-              value={confirmPassword}
+              defaultValue={confirmPassword}
               onChangeText={change("confirmPassword", setConfirmPassword)}
               onBlur={() => confirmPassword && validateField("confirmPassword")}
               placeholder={t("auth.register.confirmPasswordPlaceholder")}

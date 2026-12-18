@@ -280,3 +280,51 @@ describe("AddRoutine, duplicating", () => {
     expect(onDuplicated).toHaveBeenCalledWith("r2");
   });
 });
+
+// S3 (inputs): the name is left to the native field (`defaultValue`, never
+// `value`), so typing in the middle of a word keeps the cursor where it is.
+describe("AddRoutine, name field", () => {
+  const nameField = () => screen.getByTestId("routine-name-input");
+
+  it("starts empty for a new routine, without controlling the field", async () => {
+    await setup();
+
+    expect(nameField().props.value).toBeUndefined();
+    expect(nameField().props.defaultValue).toBe("");
+  });
+
+  it("starts from the routine's name when editing it", async () => {
+    await setup({ edit: true });
+
+    expect(nameField().props.value).toBeUndefined();
+    expect(nameField().props.defaultValue).toBe("Empuje");
+    expect(nameField()).toHaveDisplayValue("Empuje");
+  });
+
+  it("saves the name as typed, trimmed", async () => {
+    await setup({ edit: true });
+    const update = (useUpdateRoutine as jest.Mock).mock.results.at(-1)?.value;
+
+    await fireEvent.changeText(nameField(), " Empuje A ");
+    expect(nameField()).toHaveDisplayValue(" Empuje A ");
+    await fireEvent.press(screen.getByTestId("routine-submit-button"));
+
+    expect(update.mutate).toHaveBeenCalledWith(
+      { id: "r1", name: "Empuje A", color: "#C8FF00" },
+      expect.anything()
+    );
+  });
+
+  it("creates the routine with the name typed", async () => {
+    await setup();
+    const create = (useCreateRoutine as jest.Mock).mock.results.at(-1)?.value;
+
+    await fireEvent.changeText(nameField(), "Pierna");
+    await fireEvent.press(screen.getByTestId("routine-submit-button"));
+
+    expect(create.mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Pierna", splitId: "s1" }),
+      expect.anything()
+    );
+  });
+});

@@ -28,6 +28,10 @@ import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
 
 const BIO_MAX_LENGTH = 500;
+const USERNAME_MAX_LENGTH = 20;
+// The typed text may hold separators that cleaning drops, so it gets more room
+// than a clean name; the bound only keeps the field from growing without end.
+const USERNAME_TYPED_MAX_LENGTH = 40;
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
 type Form = {
@@ -44,9 +48,23 @@ const toForm = (profile: Profile): Form => ({
   bio: profile.bio ?? "",
 });
 
-/** @usernames are lowercase letters, digits and underscores; anything else is dropped as typed. */
+/**
+ * @usernames are lowercase letters, digits and underscores; anything else is
+ * dropped, and at most 20 characters are kept. Applied when leaving the field and
+ * before saving, never while typing: rewriting the text of the field as it is
+ * typed moves the cursor.
+ */
 const normalizeUserName = (text: string) =>
-  text.toLowerCase().replace(/[^a-z0-9_]/g, "");
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, USERNAME_MAX_LENGTH);
+
+/** The form as it would be saved: the user name already cleaned. */
+const cleaned = (form: Form): Form => ({
+  ...form,
+  userName: normalizeUserName(form.userName),
+});
 
 const makeStyles = () => ({
   flex: {
@@ -82,19 +100,23 @@ const EditProfileScreen = () => {
   const [form, setForm] = useState<Form | null>(null);
   const [userNameTouched, setUserNameTouched] = useState(false);
   const [userNameTaken, setUserNameTaken] = useState(false);
+  // The fields are uncontrolled (`defaultValue`, read once at mount), so showing
+  // the cleaned user name means mounting its field again.
+  const [userNameField, setUserNameField] = useState(0);
   const leaving = useRef(false);
 
   // The form starts from the saved profile once it is available.
   if (profile && form === null) setForm(toForm(profile));
 
   const saved = useMemo(() => (profile ? toForm(profile) : null), [profile]);
+  const toSave = form && cleaned(form);
   const dirty =
-    !!form &&
+    !!toSave &&
     !!saved &&
-    (Object.keys(form) as (keyof Form)[]).some((key) => form[key] !== saved[key]);
+    (Object.keys(toSave) as (keyof Form)[]).some((key) => toSave[key] !== saved[key]);
 
   const userNameInvalid =
-    !!form && form.userName !== "" && !USERNAME_PATTERN.test(form.userName);
+    !!toSave && toSave.userName !== "" && !USERNAME_PATTERN.test(toSave.userName);
 
   // Covers the header arrow as well as the system back gesture and button.
   useEffect(
@@ -125,8 +147,16 @@ const EditProfileScreen = () => {
   const change = (patch: Partial<Form>) =>
     setForm((current) => current && { ...current, ...patch });
 
+  /** Cleans the typed user name and, if that changed it, shows the clean one. */
+  const cleanUserName = () => {
+    if (!form || !toSave || toSave.userName === form.userName) return;
+    change({ userName: toSave.userName });
+    setUserNameField((key) => key + 1);
+  };
+
   const save = () => {
-    if (!form) return;
+    if (!toSave) return;
+    cleanUserName();
     if (userNameInvalid) {
       setUserNameTouched(true);
       return;
@@ -134,10 +164,10 @@ const EditProfileScreen = () => {
 
     update.mutate(
       {
-        first_name: form.firstName.trim() || null,
-        last_name: form.lastName.trim() || null,
-        user_name: form.userName || null,
-        bio: form.bio.trim() || null,
+        first_name: toSave.firstName.trim() || null,
+        last_name: toSave.lastName.trim() || null,
+        user_name: toSave.userName || null,
+        bio: toSave.bio.trim() || null,
       },
       {
         onSuccess: () => {
@@ -195,7 +225,7 @@ const EditProfileScreen = () => {
         >
           <TextField
             label={t("editProfile.firstName")}
-            value={form.firstName}
+            defaultValue={form.firstName}
             onChangeText={(firstName) => change({ firstName })}
             autoCapitalize="words"
             autoComplete="given-name"
@@ -205,7 +235,7 @@ const EditProfileScreen = () => {
 
           <TextField
             label={t("editProfile.lastName")}
-            value={form.lastName}
+            defaultValue={form.lastName}
             onChangeText={(lastName) => change({ lastName })}
             autoCapitalize="words"
             autoComplete="family-name"
@@ -215,18 +245,22 @@ const EditProfileScreen = () => {
 
           <View style={{ gap: Spacing.two }}>
             <TextField
+              key={userNameField}
               label={t("editProfile.userName")}
               icon="at"
-              value={form.userName}
-              onChangeText={(text) => {
+              defaultValue={form.userName}
+              onChangeText={(userName) => {
                 setUserNameTaken(false);
-                change({ userName: normalizeUserName(text) });
+                change({ userName });
               }}
-              onBlur={() => setUserNameTouched(true)}
+              onBlur={() => {
+                setUserNameTouched(true);
+                cleanUserName();
+              }}
               error={userNameError}
               placeholder={t("editProfile.userNamePlaceholder")}
               autoCorrect={false}
-              maxLength={20}
+              maxLength={USERNAME_TYPED_MAX_LENGTH}
             />
             <ThemedText type="caption" tone="secondary">
               {t("editProfile.userNameHint")}
@@ -236,7 +270,7 @@ const EditProfileScreen = () => {
           <View style={{ gap: Spacing.two }}>
             <TextField
               label={t("editProfile.bio")}
-              value={form.bio}
+              defaultValue={form.bio}
               onChangeText={(bio) => change({ bio })}
               placeholder={t("editProfile.bioPlaceholder")}
               autoCapitalize="sentences"

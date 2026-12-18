@@ -96,6 +96,41 @@ describe("auth errors", () => {
   });
 });
 
+// S3: free text is left to the native field (`defaultValue`, never `value`), so
+// typing in the middle of a word keeps the cursor; what was typed is still sent.
+describe("auth fields", () => {
+  const expectUncontrolled = (labels: string[]) => {
+    for (const label of labels) {
+      const field = screen.getByLabelText(label);
+      expect(field.props.value).toBeUndefined();
+      expect(field.props.defaultValue).toBe("");
+    }
+  };
+
+  it("log in leaves its fields uncontrolled and sends what was typed", async () => {
+    const mutate = jest.fn();
+    (useLogin as jest.Mock).mockReturnValue({ mutate, isPending: false, error: null });
+    await render(<LoginView />);
+
+    expectUncontrolled(["Correo electrónico", "Contraseña"]);
+    await fireEvent.changeText(screen.getByTestId("login-email"), "ana@example.com");
+    await fireEvent.changeText(screen.getByTestId("login-password"), "clave-segura");
+    await fireEvent.press(screen.getByRole("button", { name: "Iniciar sesión" }));
+
+    expect(mutate).toHaveBeenCalledWith(
+      { email: "ana@example.com", password: "clave-segura" },
+      expect.anything()
+    );
+  });
+
+  it("sign up leaves its fields uncontrolled", async () => {
+    failWith(useRegister, null);
+    await render(<RegisterView />);
+
+    expectUncontrolled(["Nombre", "Correo electrónico", "Contraseña", "Confirmar contraseña"]);
+  });
+});
+
 describe("auth links", () => {
   beforeEach(() => jest.clearAllMocks());
 

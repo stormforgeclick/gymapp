@@ -151,7 +151,7 @@ export function ResetPasswordView() {
                   testID="reset-password"
                   label={t("auth.reset.password")}
                   icon="lock-outline"
-                  value={password}
+                  defaultValue={password}
                   onChangeText={setPassword}
                   placeholder={t("auth.register.passwordPlaceholder")}
                   secureEntry
@@ -163,7 +163,7 @@ export function ResetPasswordView() {
                   testID="reset-confirm"
                   label={t("auth.reset.confirm")}
                   icon="shield-check-outline"
-                  value={confirmPassword}
+                  defaultValue={confirmPassword}
                   onChangeText={setConfirmPassword}
                   placeholder={t("auth.register.confirmPasswordPlaceholder")}
                   secureEntry
