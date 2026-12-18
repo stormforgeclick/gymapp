@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { reorderSplitRoutines } from "./cache";
 import {
   createRoutine,
   deleteRoutine,
@@ -7,10 +8,12 @@ import {
   getRoutineCopyUpdate,
   getRoutines,
   isCopySourceChanged,
+  reorderRoutines,
   updateRoutine,
   updateRoutineCopy,
   type CreateRoutineInput,
   type DuplicateRoutineInput,
+  type Routine,
   type UpdateRoutineCopyInput,
   type UpdateRoutineInput,
 } from "./queries";
@@ -67,6 +70,48 @@ export const useDuplicateRoutine = () => {
         qc.invalidateQueries({ queryKey: ["routines"] }),
         qc.invalidateQueries({ queryKey: ["splits"] }),
       ]),
+  });
+};
+
+export type ReorderRoutinesInput = { splitId: string; ids: string[] };
+
+const REORDER_ROUTINES_KEY = ["reorderRoutines"] as const;
+
+/**
+ * The split edit mode on Routines: a new order for a split's routines. It shows
+ * right away (in every cached list of routines) and is rolled back if saving
+ * fails. Once saved it is a change to the split, in "Editando" (no routine's
+ * content changed, so no routine is named). The lists are only refetched once
+ * the last pending reorder is done, so a quick second drag isn't undone by the
+ * answer to the first.
+ */
+export const useReorderRoutines = () => {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationKey: REORDER_ROUTINES_KEY,
+    mutationFn: ({ splitId, ids }: ReorderRoutinesInput) => reorderRoutines(splitId, ids),
+    onMutate: async ({ splitId, ids }) => {
+      await qc.cancelQueries({ queryKey: ["routines"] });
+      // Only the lists of routines: other entries under "routines" (a copy's
+      // update) are not lists.
+      const previous = qc
+        .getQueriesData({ queryKey: ["routines"] })
+        .filter(([, data]) => Array.isArray(data));
+      for (const [key, data] of previous) {
+        qc.setQueryData(key, reorderSplitRoutines(data as Routine[], splitId, ids));
+      }
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      for (const [key, data] of context?.previous ?? []) qc.setQueryData(key, data);
+    },
+    onSuccess: (_data, { splitId }) => reportRoutineEdit({ splitId }),
+    onSettled: () => {
+      if (qc.isMutating({ mutationKey: REORDER_ROUTINES_KEY }) <= 1) {
+        return qc.invalidateQueries({ queryKey: ["routines"] });
+      }
+    },
   });
 };
 
