@@ -1,4 +1,6 @@
-import { startOfWeek, weekDays, weekStreak, weeklyCounts, weeklyGoal } from "../weeks";
+import { runInThisContext } from "vm";
+
+import { addWeeks, startOfWeek, weekDays, weekStreak, weeklyCounts, weeklyGoal, weeksBetween } from "../weeks";
 
 // Local-time dates, so nothing depends on the time zone. "Today" is Sunday 29 Nov 2026,
 // and weeks run from Monday to Sunday.
@@ -28,6 +30,102 @@ describe("startOfWeek", () => {
     startOfWeek(date);
 
     expect(date).toEqual(day(11, 25, 15));
+  });
+});
+
+/**
+ * Runs the tests of the block in a time zone with clock changes, then puts the
+ * machine's back. Jest hands tests a copy of the environment variables, so the
+ * zone is set on Node's own process, which the engine's clock reads.
+ */
+const inMadrid = () => {
+  const nodeProcess = runInThisContext("process") as NodeJS.Process;
+  const variables = nodeProcess["env"];
+  const previous = variables["TZ"];
+  beforeAll(() => {
+    variables["TZ"] = "Europe/Madrid";
+  });
+  afterAll(() => {
+    if (previous === undefined) delete variables["TZ"];
+    else variables["TZ"] = previous;
+  });
+};
+
+const HOUR = 60 * 60 * 1000;
+
+describe("weeks across a clock change (Europe/Madrid)", () => {
+  inMadrid();
+
+  it("runs in a time zone where those weeks are 167 h and 169 h long", () => {
+    expect(new Date(2026, 2, 30).getTime() - new Date(2026, 2, 23).getTime()).toBe(167 * HOUR);
+    expect(new Date(2026, 9, 26).getTime() - new Date(2026, 9, 19).getTime()).toBe(169 * HOUR);
+  });
+
+  it("starts the week on Monday 00:00 local time, also after the clocks move", () => {
+    expect(startOfWeek(new Date(2026, 2, 29, 23, 30))).toEqual(new Date(2026, 2, 23));
+    expect(startOfWeek(new Date(2026, 2, 30, 0, 10))).toEqual(new Date(2026, 2, 30));
+    expect(startOfWeek(new Date(2026, 9, 25, 23, 30))).toEqual(new Date(2026, 9, 19));
+    expect(startOfWeek(new Date(2026, 9, 26, 0, 10))).toEqual(new Date(2026, 9, 26));
+  });
+});
+
+describe("addWeeks", () => {
+  it("moves a date by whole weeks, back or forward, keeping its time", () => {
+    expect(addWeeks(day(11, 23, 0), -1)).toEqual(day(11, 16, 0));
+    expect(addWeeks(day(11, 23, 9), 2)).toEqual(day(12, 7, 9));
+  });
+
+  it("does not change the date it is given", () => {
+    const date = day(11, 23, 0);
+
+    addWeeks(date, 3);
+
+    expect(date).toEqual(day(11, 23, 0));
+  });
+
+  describe("across a clock change", () => {
+    inMadrid();
+
+    it("lands on the Monday at midnight, not an hour off", () => {
+      expect(addWeeks(new Date(2026, 2, 23), 1)).toEqual(new Date(2026, 2, 30));
+      expect(addWeeks(new Date(2026, 9, 26), -1)).toEqual(new Date(2026, 9, 19));
+    });
+  });
+});
+
+describe("weeksBetween", () => {
+  it("is 0 within the same week, Monday 00:00 to Sunday night", () => {
+    expect(weeksBetween(day(11, 23, 0), sunday)).toBe(0);
+    expect(weeksBetween(new Date(2026, 10, 29, 23, 59), day(11, 23, 0))).toBe(0);
+  });
+
+  it("counts the calendar weeks from the first date's week to the second's", () => {
+    // Sunday night to Monday morning is a week apart; a full 7 days inside a week is not more.
+    expect(weeksBetween(new Date(2026, 10, 22, 23, 59), day(11, 23, 0))).toBe(1);
+    expect(weeksBetween(day(10, 26, 0), sunday)).toBe(4);
+    expect(weeksBetween(day(10, 25, 23), sunday)).toBe(5);
+  });
+
+  it("is negative when the first date is in a later week", () => {
+    expect(weeksBetween(day(11, 30, 0), sunday)).toBe(-1);
+  });
+
+  it("crosses a year boundary", () => {
+    expect(weeksBetween(day(12, 27, 10), new Date(2027, 0, 4, 9))).toBe(2);
+  });
+
+  describe("across a clock change", () => {
+    inMadrid();
+
+    it("counts calendar weeks, not 168 h windows", () => {
+      // Spring: Sunday 23:45 is less than 168 h before Monday 00:30 a week later... and still last week.
+      expect(weeksBetween(new Date(2026, 2, 29, 23, 45), new Date(2026, 2, 30, 0, 30))).toBe(1);
+      expect(weeksBetween(new Date(2026, 2, 23, 0, 15), new Date(2026, 2, 29, 23, 59))).toBe(0);
+      // Autumn: the 169 h week still holds its Monday 00:15 and Sunday 23:45.
+      expect(weeksBetween(new Date(2026, 9, 19, 0, 15), new Date(2026, 9, 25, 23, 45))).toBe(0);
+      expect(weeksBetween(new Date(2026, 9, 19, 0, 15), new Date(2026, 9, 26, 0, 15))).toBe(1);
+      expect(weeksBetween(new Date(2026, 1, 23, 12), new Date(2026, 3, 6, 12))).toBe(6);
+    });
   });
 });
 

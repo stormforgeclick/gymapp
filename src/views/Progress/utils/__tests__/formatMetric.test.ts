@@ -8,12 +8,37 @@ import {
   formatMetric,
   formatSet,
   formatShortDate,
+  formatWeekDates,
 } from "../formatMetric";
 
 describe("formatShortDate", () => {
   it("writes the day and a short month the way the language does", () => {
     expect(formatShortDate(new Date(2026, 10, 24, 10), "es-ES")).toBe("24 nov");
     expect(formatShortDate(new Date(2026, 10, 24, 10), "en-US")).toBe("Nov 24");
+  });
+});
+
+describe("formatWeekDates", () => {
+  const now = new Date(2026, 11, 20, 12);
+
+  it("writes the Monday and the Sunday of the week the way the language does", () => {
+    expect(formatWeekDates(new Date(2026, 11, 7), "es-ES", now)).toEqual({ start: "7 dic", end: "13 dic" });
+    expect(formatWeekDates(new Date(2026, 11, 7), "en-US", now)).toEqual({ start: "Dec 7", end: "Dec 13" });
+  });
+
+  it("crosses a month", () => {
+    expect(formatWeekDates(new Date(2026, 10, 30), "es-ES", now)).toEqual({ start: "30 nov", end: "6 dic" });
+  });
+
+  it("adds the year when the week is not all in this year", () => {
+    expect(formatWeekDates(new Date(2025, 11, 29), "es-ES", new Date(2026, 0, 20))).toEqual({
+      start: "29 dic 2025",
+      end: "4 ene 2026",
+    });
+    expect(formatWeekDates(new Date(2025, 5, 2), "en-US", now)).toEqual({
+      start: "Jun 2, 2025",
+      end: "Jun 8, 2025",
+    });
   });
 });
 
