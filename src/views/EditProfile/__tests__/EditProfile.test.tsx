@@ -136,9 +136,44 @@ describe("Edit profile, text fields", () => {
     expect(mutate).not.toHaveBeenCalled();
   });
 
-  it("keeps the 20 character limit on the user name", async () => {
+  // The 20 character limit applies to the cleaned name: separators that cleaning
+  // drops must not use it up. The raw field keeps a generous bound of its own.
+  it("bounds the typed user name generously, not at the 20 cleaned characters", async () => {
     await setup();
 
-    expect(userName().props.maxLength).toBe(20);
+    expect(userName().props.maxLength).toBe(40);
+  });
+
+  it("saves a typed user name with separators longer than 20 characters", async () => {
+    const { mutate } = await setup();
+    const typed = "ana.fit.gym.2025.club_x";
+
+    expect(typed.length).toBeGreaterThan(20);
+    expect(typed.length).toBeLessThanOrEqual(userName().props.maxLength);
+    await fireEvent.changeText(userName(), typed);
+    await fireEvent(userName(), "blur");
+    expect(userName()).toHaveDisplayValue("anafitgym2025club_x");
+    await fireEvent.press(save());
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ user_name: "anafitgym2025club_x" }),
+      expect.anything()
+    );
+  });
+
+  it("keeps at most 20 characters of the cleaned user name", async () => {
+    const { mutate } = await setup();
+
+    await fireEvent.changeText(userName(), "Ana.Fit.Gym.2025.Club_Extra");
+    await fireEvent(userName(), "blur");
+
+    expect(userName()).toHaveDisplayValue("anafitgym2025club_ex");
+    expect(save()).not.toBeDisabled();
+    await fireEvent.press(save());
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ user_name: "anafitgym2025club_ex" }),
+      expect.anything()
+    );
   });
 });

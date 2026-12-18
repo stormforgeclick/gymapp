@@ -28,6 +28,10 @@ import { useDialog } from "@/providers/DialogProvider";
 import { useToast } from "@/providers/ToastProvider";
 
 const BIO_MAX_LENGTH = 500;
+const USERNAME_MAX_LENGTH = 20;
+// The typed text may hold separators that cleaning drops, so it gets more room
+// than a clean name; the bound only keeps the field from growing without end.
+const USERNAME_TYPED_MAX_LENGTH = 40;
 const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
 type Form = {
@@ -46,11 +50,15 @@ const toForm = (profile: Profile): Form => ({
 
 /**
  * @usernames are lowercase letters, digits and underscores; anything else is
- * dropped. Applied when leaving the field and before saving, never while typing:
- * rewriting the text of the field as it is typed moves the cursor.
+ * dropped, and at most 20 characters are kept. Applied when leaving the field and
+ * before saving, never while typing: rewriting the text of the field as it is
+ * typed moves the cursor.
  */
 const normalizeUserName = (text: string) =>
-  text.toLowerCase().replace(/[^a-z0-9_]/g, "");
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, "")
+    .slice(0, USERNAME_MAX_LENGTH);
 
 /** The form as it would be saved: the user name already cleaned. */
 const cleaned = (form: Form): Form => ({
@@ -252,7 +260,7 @@ const EditProfileScreen = () => {
               error={userNameError}
               placeholder={t("editProfile.userNamePlaceholder")}
               autoCorrect={false}
-              maxLength={20}
+              maxLength={USERNAME_TYPED_MAX_LENGTH}
             />
             <ThemedText type="caption" tone="secondary">
               {t("editProfile.userNameHint")}
