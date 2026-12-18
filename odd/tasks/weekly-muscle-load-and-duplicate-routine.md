@@ -19,7 +19,7 @@ Make the muscle load a calendar week (Monday 00:00 to Sunday, phone time) with a
 
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
-| T1 | S1, S2, S4 — weekly muscle load + history | worker (worktree A) | feat/weekly-muscle-load | — |
+| T1 | S1, S2, S4 — weekly muscle load + history | worker (worktree A) | feat/weekly-muscle-load | 9e60ad5 (PR #77) |
 | T2 | S3, S4 — duplicate routine | worker (worktree B) | feat/duplicate-routine | — |
 
 ## Log
@@ -27,3 +27,4 @@ Make the muscle load a calendar week (Monday 00:00 to Sunday, phone time) with a
 - L1 (user): "Otra cosa, la carga muscular me gstaria actualizarla cada semana, con unn historial, hoy no se cada cuanto se este actualizando pero necesito que se reinicie los lunes a las 00:00 y a ver si puedes meter en la edicion de split el duplicar rutinas, porfis"
 - L2 (user, questions): history "Selector de semana en la misma tarjeta (recomendado)"; past weeks "Recalcular (recomendado)"; duplicate button "En la hoja de editar rutina (lápiz)"; copy name "Automático: \"Nombre (copia)\"".
 - L3 (parent evidence): rolling window in `src/lib/muscleLoad.ts` `muscleLoad()` (line ~208) with "now" = `new Date()` (`src/views/Progress/index.tsx:65`); data from `get_progress_sessions` (all finished workouts, no date limit); no duplicate-one-routine RPC; `duplicate_split` (baseline :667-720) and `import_routine` (`20261214100000_share_copy_privacy.sql:202-283`) set `source_routine_id`.
+- L4 (evidence): T1 9e60ad5, 1441 tests, native review not due, PR #77. T2: independent verify met S3/S4 (advisory: original row not locked, fixed in the DB commit with split FOR UPDATE then original FOR SHARE, proven by a two-session script; pre-existing create_routine position race left as follow-up); native review approved (review-eddf48d5e0294d5b, 3 advisories: R3-002 double press and R4-001 lost response fixed in the retry-safety commit; R3-001 two-session proof stays an ad-hoc script, not in test:db).
