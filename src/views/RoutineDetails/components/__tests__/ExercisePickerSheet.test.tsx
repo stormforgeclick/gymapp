@@ -139,6 +139,17 @@ describe("ExercisePickerSheet", () => {
     expect(screen.getByText("AGREGAR AL ENTRENAMIENTO")).toBeTruthy();
   });
 
+  // S3: the search is left to the native field, so typing mid-word keeps the cursor.
+  it("leaves the search to the field: it starts empty and shows what is typed", async () => {
+    await setup();
+    const search = screen.getByLabelText("Buscar");
+
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe("");
+    await fireEvent.changeText(search, "press");
+    expect(search).toHaveDisplayValue("press");
+  });
+
   describe("add mode", () => {
     it("dims the exercises it is told are already there, and only those", async () => {
       await setup({ onAdd: jest.fn(() => Promise.resolve()) });

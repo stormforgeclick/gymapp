@@ -152,7 +152,7 @@ const SplitForm = ({ mode, onBack, onDone, showToast }: SplitFormProps) => {
 
       <TextField
         label={t("splits.name")}
-        value={name}
+        defaultValue={name}
         onChangeText={(text) => {
           setNameTaken(false);
           setName(text);

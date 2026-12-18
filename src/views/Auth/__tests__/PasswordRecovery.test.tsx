@@ -126,6 +126,15 @@ describe("forgot password", () => {
     }
   );
 
+  // S3: the email is left to the native field, so typing mid-word keeps the cursor.
+  it("leaves the email to the field, without controlling it", async () => {
+    await wrap(<ForgotPasswordView />);
+    const email = screen.getByTestId("forgot-email");
+
+    expect(email.props.value).toBeUndefined();
+    expect(email.props.defaultValue).toBe("");
+  });
+
   it("asks for a valid email before sending anything", async () => {
     await ask("ana");
 
@@ -157,6 +166,17 @@ describe("reset password from the link", () => {
 
     expect(auth.getUser).toHaveBeenCalledWith(token("u1"));
     expectMainSessionUntouched();
+  });
+
+  // S3: both fields are left to the native field, so typing mid-word keeps the cursor.
+  it("leaves the new password fields to the field, without controlling them", async () => {
+    useURL.mockReturnValue(implicitLink("u1"));
+    await wrap(<ResetPasswordView />);
+
+    for (const field of [await screen.findByTestId("reset-password"), screen.getByTestId("reset-confirm")]) {
+      expect(field.props.value).toBeUndefined();
+      expect(field.props.defaultValue).toBe("");
+    }
   });
 
   it("leaving the screen without saving changes nothing", async () => {

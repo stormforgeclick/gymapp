@@ -95,6 +95,17 @@ describe("ExercisePickerList", () => {
     expect(screen.queryByText("Dominadas")).toBeNull();
   });
 
+  // S3: the search is left to the native field, so typing mid-word keeps the cursor.
+  it("leaves the search to the field: it starts empty and shows what is typed", async () => {
+    await setup();
+    const search = screen.getByLabelText("Buscar ejercicio");
+
+    expect(search.props.value).toBeUndefined();
+    expect(search.props.defaultValue).toBe("");
+    await fireEvent.changeText(search, "press");
+    expect(search).toHaveDisplayValue("press");
+  });
+
   it("says so when nothing matches", async () => {
     await setup();
 

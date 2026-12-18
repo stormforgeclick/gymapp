@@ -71,7 +71,7 @@ export function ChangePasswordView() {
               testID="current-password"
               label={t("settings.password.current")}
               icon="lock-outline"
-              value={current}
+              defaultValue={current}
               onChangeText={setCurrent}
               placeholder="••••••••"
               secureEntry
@@ -83,7 +83,7 @@ export function ChangePasswordView() {
               testID="new-password"
               label={t("settings.password.new")}
               icon="lock-reset"
-              value={password}
+              defaultValue={password}
               onChangeText={setPassword}
               placeholder={t("settings.password.newPlaceholder")}
               secureEntry
@@ -95,7 +95,7 @@ export function ChangePasswordView() {
               testID="confirm-password"
               label={t("settings.password.confirm")}
               icon="shield-check-outline"
-              value={confirmPassword}
+              defaultValue={confirmPassword}
               onChangeText={setConfirmPassword}
               placeholder={t("settings.password.confirmPlaceholder")}
               secureEntry

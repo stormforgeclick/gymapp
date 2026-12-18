@@ -163,5 +163,6 @@ Pantalla (views)
 4. Estados de carga con `Skeleton`, de error con `EmptyState` (con botón de reintentar) y feedback con `useToast`.
 5. Accesibilidad: `accessibilityLabel` en botones de ícono y `testID` en pestañas y pantallas.
 6. La lógica que no necesita React sale a una función pura con su prueba.
+7. Campos de texto: los de texto libre (nombres, bio, búsquedas, correo, contraseñas) son **no controlados**: `defaultValue` más `onChangeText` que guarda el texto en el estado, nunca `value`, para que escribir en medio de una palabra no mueva el cursor ([guía de Expo](https://docs.expo.dev/guides/controlled-components/)). No reescribas el texto mientras se escribe: límpialo al salir del campo o al guardar (como el @usuario en Editar perfil) y, si cambia, vuelve a montar el campo con `key` para mostrarlo. Los campos numéricos de las series (entreno, editor de series, edición de un entreno terminado) siguen **controlados** con `value`, porque la app los reescribe.
 
 Para el flujo de trabajo completo (ramas, TDD, PR) ve a [CONTRIBUTING.md](../CONTRIBUTING.md).

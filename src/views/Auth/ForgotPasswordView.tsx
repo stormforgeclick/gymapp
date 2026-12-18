@@ -70,7 +70,7 @@ export function ForgotPasswordView() {
                 testID="forgot-email"
                 label={t("auth.email")}
                 icon="email-outline"
-                value={email}
+                defaultValue={email}
                 onChangeText={setEmail}
                 placeholder={t("auth.emailPlaceholder")}
                 keyboardType="email-address"

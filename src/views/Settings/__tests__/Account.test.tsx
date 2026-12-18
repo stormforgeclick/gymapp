@@ -90,6 +90,15 @@ describe("delete account", () => {
     expect(screen.getByText(/Las copias que otros hicieron de tus rutinas se quedan/)).toBeTruthy();
   });
 
+  // S3: the field is left to the native field, so typing mid-word keeps the cursor.
+  it("leaves the email field uncontrolled", async () => {
+    await wrap(<DeleteAccountView />);
+    const field = screen.getByTestId("delete-account-email");
+
+    expect(field.props.value).toBeUndefined();
+    expect(field.props.defaultValue).toBe("");
+  });
+
   it("is enabled only once the email is typed, whatever its case and spaces around it", async () => {
     await wrap(<DeleteAccountView />);
     const field = screen.getByTestId("delete-account-email");
@@ -157,6 +166,16 @@ describe("change password", () => {
     await fireEvent.changeText(screen.getByTestId("confirm-password"), confirm);
     await fireEvent.press(screen.getByText("Guardar contraseña"));
   };
+
+  // S3: the fields are left to the native field, so typing mid-word keeps the cursor.
+  it("leaves its fields uncontrolled", async () => {
+    await wrap(<ChangePasswordView />);
+
+    for (const id of ["current-password", "new-password", "confirm-password"]) {
+      expect(screen.getByTestId(id).props.value).toBeUndefined();
+      expect(screen.getByTestId(id).props.defaultValue).toBe("");
+    }
+  });
 
   it("says that a wrong current password is wrong and never changes it", async () => {
     auth.signInWithPassword.mockResolvedValue({

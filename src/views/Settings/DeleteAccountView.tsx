@@ -59,7 +59,7 @@ export function DeleteAccountView() {
             testID="delete-account-email"
             label={t("settings.deleteAccountScreen.confirmLabel")}
             icon="email-outline"
-            value={typed}
+            defaultValue={typed}
             onChangeText={setTyped}
             placeholder={email ?? ""}
             keyboardType="email-address"
