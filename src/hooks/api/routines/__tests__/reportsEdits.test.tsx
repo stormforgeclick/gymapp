@@ -125,4 +125,19 @@ describe("routine changes report the edit once saved", () => {
 
     expect(edits).toEqual([]);
   });
+
+  // R4-001: the copy may have been made even if its answer was lost, so the
+  // lists refresh after a failure too and show it before the user retries.
+  it("a duplicate that fails still refreshes the routines and splits", async () => {
+    (duplicateRoutine as jest.Mock).mockRejectedValue(new Error("Network request failed"));
+    const invalidate = jest.spyOn(queryClient, "invalidateQueries");
+    const { result } = await renderHook(() => useDuplicateRoutine(), { wrapper });
+
+    await act(() =>
+      result.current.mutateAsync({ id: "r1", name: "x" }).catch(() => undefined)
+    );
+
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["routines"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["splits"] });
+  });
 });

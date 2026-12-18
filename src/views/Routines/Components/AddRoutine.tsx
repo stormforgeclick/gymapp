@@ -135,6 +135,9 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted, onDuplicate
   const updateMut = useUpdateRoutine();
   const deleteMut = useDeleteRoutine();
   const duplicateMut = useDuplicateRoutine();
+  // Set on the press itself: a second press before the re-render that disables
+  // the button would otherwise make a second copy.
+  const duplicatingRef = useRef(false);
 
   const isSubmitting =
     createMut.isPending ||
@@ -213,7 +216,8 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted, onDuplicate
   // A copy of the routine as saved (not the name being typed), right after it.
   // The error, if any, is shown in the sheet by `duplicateMut.error`.
   const handleDuplicate = async () => {
-    if (!routineToEdit || !isOnline) return;
+    if (!routineToEdit || !isOnline || duplicateMut.isPending || duplicatingRef.current) return;
+    duplicatingRef.current = true;
     let copy;
     try {
       copy = await duplicateMut.mutateAsync({
@@ -222,6 +226,8 @@ const AddRoutineComponent = ({ setShowAdd, routineToEdit, onDeleted, onDuplicate
       });
     } catch {
       return;
+    } finally {
+      duplicatingRef.current = false;
     }
     toast.show(t("routines.toast.duplicated"));
     dismiss();

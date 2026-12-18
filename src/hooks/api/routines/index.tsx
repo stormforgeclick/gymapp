@@ -51,7 +51,9 @@ export const useUpdateRoutine = () => {
 
 /**
  * "Duplicar rutina": the new routine is a change to the original's split
- * (reported with the new routine, before the lists refresh).
+ * (reported with the new routine, before the lists refresh). The lists also
+ * refresh after a failure: the copy may have been made even though its answer
+ * was lost, and it must show up before the user tries again.
  */
 export const useDuplicateRoutine = () => {
   const qc = useQueryClient();
@@ -59,11 +61,12 @@ export const useDuplicateRoutine = () => {
     mutationFn: (input: DuplicateRoutineInput) => duplicateRoutine(input),
     onSuccess: (routine) => {
       reportRoutineEdit({ splitId: routine.split_id, routineId: routine.id });
-      return Promise.all([
+    },
+    onSettled: () =>
+      Promise.all([
         qc.invalidateQueries({ queryKey: ["routines"] }),
         qc.invalidateQueries({ queryKey: ["splits"] }),
-      ]);
-    },
+      ]),
   });
 };
 

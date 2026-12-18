@@ -245,4 +245,38 @@ describe("AddRoutine, duplicating", () => {
 
     expect(duplicate.mutateAsync).not.toHaveBeenCalled();
   });
+
+  // The mocked mutation never re-renders with isPending=true, as when a second
+  // press lands before React re-renders: still one copy.
+  it("makes one copy when pressed twice before the sheet re-renders", async () => {
+    const duplicate = mutation();
+    let finish: (value: typeof copy) => void = () => {};
+    duplicate.mutateAsync.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const onDuplicated = jest.fn();
+    await setup({ edit: true, duplicate, onDuplicated });
+
+    await fireEvent.press(duplicateButton());
+    await fireEvent.press(duplicateButton());
+    await act(async () => finish(copy));
+
+    expect(duplicate.mutateAsync).toHaveBeenCalledTimes(1);
+    expect(onDuplicated).toHaveBeenCalledTimes(1);
+  });
+
+  it("can be tried again after a failed copy", async () => {
+    const duplicate = mutation();
+    duplicate.mutateAsync
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce(copy);
+    const onDuplicated = jest.fn();
+    await setup({ edit: true, duplicate, onDuplicated });
+
+    await fireEvent.press(duplicateButton());
+    await act(async () => {});
+    await fireEvent.press(duplicateButton());
+    await act(async () => {});
+
+    expect(duplicate.mutateAsync).toHaveBeenCalledTimes(2);
+    expect(onDuplicated).toHaveBeenCalledWith("r2");
+  });
 });
