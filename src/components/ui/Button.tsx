@@ -12,7 +12,8 @@ import { TextTone, ThemedText } from "@/components/themed-text";
 import { IconSize, Opacity, Radius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
-type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger";
+/** `text`: only the label, in the accent color (no border nor fill), for inline actions. */
+type ButtonVariant = "primary" | "secondary" | "outline" | "ghost" | "danger" | "text";
 type ButtonSize = "md" | "sm";
 
 interface ButtonProps {
@@ -40,6 +41,7 @@ const TEXT_TONE: Record<ButtonVariant, TextTone> = {
   outline: "secondary",
   ghost: "secondary",
   danger: "danger",
+  text: "accent",
 };
 
 const Button = ({
@@ -101,6 +103,7 @@ const Button = ({
         styles.base,
         size === "md" ? styles.md : styles.sm,
         fullWidth ? styles.fullWidth : styles.autoWidth,
+        variant === "text" && styles.text,
         { backgroundColor: background },
         borderColor !== undefined && {
           borderColor,
@@ -126,7 +129,7 @@ const Button = ({
             />
           )}
           <ThemedText
-            type={size === "md" ? "bodyStrong" : "label"}
+            type={size === "md" || variant === "text" ? "bodyStrong" : "label"}
             tone={tone}
             numberOfLines={1}
           >
@@ -153,6 +156,11 @@ const styles = StyleSheet.create({
   sm: {
     minHeight: 36,
     paddingHorizontal: Spacing.tight,
+  },
+  // A 44 pt touch target, with no fill to show it.
+  text: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.two,
   },
   fullWidth: {
     alignSelf: "stretch",

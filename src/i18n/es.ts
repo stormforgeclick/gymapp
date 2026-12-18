@@ -337,21 +337,6 @@ export const es = {
     moved: "Rutina movida a {split}",
   },
 
-  splitEditing: {
-    editing: "Editando · {name}",
-    finish: "Finalizar",
-    finishA11y: "Finalizar la edición de {name} y avisar a tus gymbros",
-    waiting: "Avisaremos a tus gymbros cuando vuelvas a tener conexión",
-    told: {
-      one: "Avisamos a {count} gymbro de los cambios en {name}",
-      other: "Avisamos a {count} gymbros de los cambios en {name}",
-    },
-    private: "Tu split es privado: no se avisó a nadie",
-    nobody: "Ninguno de tus gymbros puede ver {name}: no se avisó a nadie",
-    queued: "Sin conexión: avisaremos a tus gymbros cuando vuelvas a tener conexión",
-    error: "No pudimos avisar a tus gymbros.",
-  },
-
   splitEdit: {
     edit: "Editar",
     editA11y: "Editar el split {name}",

@@ -332,21 +332,6 @@ export const en: Translations = {
     moved: "Routine moved to {split}",
   },
 
-  splitEditing: {
-    editing: "Editing · {name}",
-    finish: "Finish",
-    finishA11y: "Finish editing {name} and tell your gymbros",
-    waiting: "We'll tell your gymbros when you're back online",
-    told: {
-      one: "We told {count} gymbro about the changes to {name}",
-      other: "We told {count} gymbros about the changes to {name}",
-    },
-    private: "Your split is private: nobody was told",
-    nobody: "None of your gymbros can see {name}: nobody was told",
-    queued: "You're offline: we'll tell your gymbros when you're back online",
-    error: "We couldn't tell your gymbros.",
-  },
-
   splitEdit: {
     edit: "Edit",
     editA11y: "Edit the split {name}",

@@ -9,7 +9,8 @@ import { useActiveSplit, useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
-import { useRouter } from "expo-router";
+import { useSplitEditing } from "@/providers/SplitEditingProvider";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import AddRoutineComponent from "./Components/AddRoutine";
@@ -17,7 +18,6 @@ import EditableRoutineList from "./Components/EditableRoutineList";
 import RoutineComponent from "./Components/Routine";
 import RoutineSkeleton from "./Components/RoutineSkeleton";
 import SplitEditHeader from "./Components/SplitEditHeader";
-import SplitEditingBar from "./Components/SplitEditingBar";
 
 const makeStyles = () => ({
   list: {
@@ -46,6 +46,16 @@ const RoutinesScreen = () => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t, language } = useT();
+
+  // Editing sessions (S2) finish on their own: focusing this screen publishes,
+  // quietly, those idle for 30 minutes (the provider also does it when the app
+  // becomes active or the connection returns; offline they wait).
+  const { finishIdle } = useSplitEditing();
+  useFocusEffect(
+    useCallback(() => {
+      finishIdle();
+    }, [finishIdle])
+  );
 
   const [showAdd, setShowAdd] = useState(false);
   // The split edit mode (S1), for the split it was entered for: switching
@@ -105,8 +115,6 @@ const RoutinesScreen = () => {
           onDone={() => setEditingSplitId(null)}
         />
       </View>
-
-      <SplitEditingBar />
 
       <ActiveWorkoutBanner />
 

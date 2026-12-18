@@ -27,8 +27,10 @@ const makeStyles = () => ({
     alignItems: "center" as const,
     gap: Spacing.two,
   },
+  // The switcher (or the name field) takes the row; the action sits at its end.
   switcher: {
-    flexShrink: 1,
+    flex: 1,
+    alignItems: "flex-start" as const,
   },
   name: {
     flex: 1,
@@ -39,10 +41,11 @@ const makeStyles = () => ({
 });
 
 /**
- * The split above the list of routines (S1): its switcher with «Editar» next to
- * it. In the edit mode the split's name is a text field instead (renamed in
- * place, with the same rules as renaming a split: a name another split has is
- * refused) and «Listo» leaves. Editing needs a connection.
+ * The split above the list of routines (S1): its switcher with «Editar», a text
+ * action in the accent color, at the right end of the row. In the edit mode the
+ * split's name is a text field instead (renamed in place, with the same rules
+ * as renaming a split: a name another split has is refused) and «Listo», in the
+ * same spot and style, leaves. Editing needs a connection.
  */
 const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
   const styles = useThemedStyles(makeStyles);
@@ -114,10 +117,8 @@ const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
         <Button
           testID="edit-split-button"
           label={t("splitEdit.edit")}
-          variant="outline"
-          size="sm"
+          variant="text"
           fullWidth={false}
-          leftIcon="pencil"
           disabled={!isOnline}
           onPress={() => {
             // Entering the mode starts clean: nothing left from an earlier one.
@@ -156,7 +157,7 @@ const SplitEditHeader = ({ editing, onEdit, onDone }: IProps) => {
         <Button
           testID="split-edit-done"
           label={t("splitEdit.done")}
-          size="sm"
+          variant="text"
           fullWidth={false}
           loading={rename.isPending}
           onPress={() => void finish()}
