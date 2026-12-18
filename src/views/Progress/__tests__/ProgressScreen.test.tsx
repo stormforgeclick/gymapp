@@ -613,17 +613,118 @@ describe("ProgressScreen", () => {
       expect([...ids].sort()).toEqual(["bench", "curl", "squat"]);
     });
 
-    it("is hidden when nothing was trained in the last 28 days", async () => {
-      await setup({ sessions: [checked("old", "squat", 5, hoursAgo(29 * 24))], muscles: catalog });
-
-      expect(screen.queryByText("Carga por músculo")).toBeNull();
-      expect(screen.queryAllByTestId("muscle-load-row")).toHaveLength(0);
-    });
-
     it("is hidden while the muscles of the exercises are not there", async () => {
       await setup({ sessions: loadSessions, muscles: null });
 
       expect(screen.queryByText("Carga por músculo")).toBeNull();
+    });
+
+    describe("by calendar week", () => {
+      const previous = () => screen.getByRole("button", { name: "Semana anterior" });
+      const next = () => screen.getByRole("button", { name: "Semana siguiente" });
+      const disabled = (button: ReturnType<typeof previous>) => button.props.accessibilityState?.disabled;
+      const shownWeek = () => screen.getByTestId("muscle-load-week").props.children;
+      const askedIds = () => [...(useExerciseMuscles as jest.Mock).mock.calls.at(-1)?.[0]].sort();
+
+      it("shows this week, from Monday 00:00 to now, with the way back and no way forward", async () => {
+        await setup({
+          // Sunday 22 Nov at 23:59 is last week: it is not in this week's sets.
+          sessions: [...loadSessions, checked("sunday", "curl", 5, new Date(2026, 10, 22, 23, 59).toISOString())],
+          muscles: catalog,
+        });
+
+        expect(shownWeek()).toBe("Esta semana");
+        expect(disabled(previous())).toBe(false);
+        expect(disabled(next())).toBe(true);
+        expect(rows()[3].props.accessibilityLabel).toBe("Bíceps: 2 series esta semana, 2 directas. Poco.");
+      });
+
+      it("goes back a week: its dates, the muscles trained that week, no recovery", async () => {
+        const sessions = [
+          ...loadSessions,
+          checked("last-week", "bench", 4, new Date(2026, 10, 22, 23, 0).toISOString()),
+          checked("last-week-curl", "curl", 3, new Date(2026, 10, 16, 0, 0).toISOString()),
+        ];
+        await setup({ sessions, muscles: catalog });
+
+        await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("16 nov – 22 nov");
+        expect(screen.getByTestId("muscle-load-week").props.accessibilityLabel).toBe("Semana del 16 nov al 22 nov");
+        expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+          "Pecho: 4 series la semana del 16 nov al 22 nov, 4 directas. Poco.",
+          // Against its own 4 weeks before: 2 sets on 14 Nov, an average of 0.5.
+          "Bíceps: 3 series la semana del 16 nov al 22 nov, 3 directas. Poco. Subiste rápido.",
+          "Tríceps: 2 series la semana del 16 nov al 22 nov, 2 indirectas. Poco.",
+        ]);
+        expect(screen.queryByText(/Recuperándose/)).toBeNull();
+        // The muscles of that week and its 4 before: not this week's squats.
+        expect(askedIds()).toEqual(["bench", "curl"]);
+        expect(disabled(next())).toBe(false);
+
+        await fireEvent.press(next());
+
+        expect(shownWeek()).toBe("Esta semana");
+        expect(screen.getByTestId("muscle-load-week").props.accessibilityLabel).toBe("Esta semana");
+        expect(rows()).toHaveLength(5);
+      });
+
+      it("goes back no further than the week of the first workout", async () => {
+        // The first workout is Saturday 14 Nov: the week of Monday 9 Nov, two weeks back.
+        await setup({ sessions: loadSessions, muscles: catalog });
+
+        await fireEvent.press(previous());
+        await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("9 nov – 15 nov");
+        expect(disabled(previous())).toBe(true);
+        expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+          "Bíceps: 2 series la semana del 9 nov al 15 nov, 2 directas. Poco.",
+        ]);
+
+        await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("9 nov – 15 nov");
+      });
+
+      it("says so when the week has no sets", async () => {
+        await setup({ sessions: loadSessions, muscles: catalog });
+
+        await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("16 nov – 22 nov");
+        expect(screen.getByText("No registraste series en esta semana.")).toBeTruthy();
+        expect(screen.queryAllByTestId("muscle-load-row")).toHaveLength(0);
+      });
+
+      it("stays reachable after 28 days without training, to look at the weeks before", async () => {
+        // Saturday 31 Oct: 29 days ago, four weeks back.
+        await setup({ sessions: [checked("old", "squat", 5, hoursAgo(29 * 24))], muscles: catalog });
+
+        expect(screen.getByText("Carga por músculo")).toBeTruthy();
+        expect(screen.getByText("No registraste series en esta semana.")).toBeTruthy();
+        expect(screen.queryAllByTestId("muscle-load-row")).toHaveLength(0);
+
+        for (let week = 0; week < 4; week += 1) await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("26 oct – 1 nov");
+        expect(rows().map((row) => row.props.accessibilityLabel)).toEqual([
+          "Cuádriceps: 5 series la semana del 26 oct al 1 nov, 5 directas. Poco.",
+          "Glúteos: 2,5 series la semana del 26 oct al 1 nov, 2,5 indirectas. Poco.",
+        ]);
+        expect(disabled(previous())).toBe(true);
+      });
+
+      it("keeps the card and its arrows while the muscles of a past week load", async () => {
+        await setup({ sessions: loadSessions, muscles: catalog });
+        (useExerciseMuscles as jest.Mock).mockReturnValue({ data: undefined });
+
+        await fireEvent.press(previous());
+
+        expect(shownWeek()).toBe("16 nov – 22 nov");
+        expect(disabled(next())).toBe(false);
+        expect(screen.queryByText("No registraste series en esta semana.")).toBeNull();
+      });
     });
   });
 });

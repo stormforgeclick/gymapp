@@ -1,6 +1,7 @@
 import { View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
+import IconButton from "@/components/ui/IconButton";
 import Pill from "@/components/ui/Pill";
 import { Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -8,11 +9,22 @@ import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
 import { VOLUME_HIGH, VOLUME_LOW, type MuscleLoad, type VolumeState } from "@/lib/muscleLoad";
 import { formatWeight } from "@/lib/numbers";
+import { formatWeekDates } from "../utils/formatMetric";
 import Card from "./Card";
 
 interface MuscleLoadCardProps {
-  /** The muscles trained in the last 28 days, the most weekly sets first. */
-  loads: MuscleLoad[];
+  /** The muscles of the shown week, the most sets first; null while their muscles load. */
+  loads: MuscleLoad[] | null;
+  /** The Monday, at midnight, of the shown week. */
+  weekStart: Date;
+  /** The shown week is the current one: there is no week after it. */
+  isCurrentWeek: boolean;
+  /** There is an older week to show (back to the week of the first workout). */
+  canGoBack: boolean;
+  onPrevious: () => void;
+  onNext: () => void;
+  /** The moment the dashboard counts from; it decides whether a date needs its year. */
+  now: Date;
 }
 
 // The bar's full length in sets: the range sits in it with room for "high" past it.
@@ -58,13 +70,39 @@ const makeStyles = (c: ThemeColors) => ({
     flexWrap: "wrap" as const,
     gap: Spacing.one,
   },
+  week: {
+    flexDirection: "row" as const,
+    alignItems: "center" as const,
+    justifyContent: "space-between" as const,
+  },
+  weekLabel: {
+    flex: 1,
+    textAlign: "center" as const,
+  },
 });
 
-/** Sets per muscle this week against the 10–20 range, with recovery and load spikes. */
-const MuscleLoadCard = ({ loads }: MuscleLoadCardProps) => {
+/**
+ * Sets per muscle in a calendar week against the 10–20 range, with recovery (this
+ * week only) and load spikes; arrows move between this week and the ones before.
+ */
+const MuscleLoadCard = ({
+  loads,
+  weekStart,
+  isCurrentWeek,
+  canGoBack,
+  onPrevious,
+  onNext,
+  now,
+}: MuscleLoadCardProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
   const { t, dateLocale } = useT();
+
+  const dates = formatWeekDates(weekStart, dateLocale, now);
+  const weekText = isCurrentWeek ? t("progress.muscles.thisWeek") : t("progress.muscles.range", dates);
+  const weekA11y = isCurrentWeek ? t("progress.muscles.thisWeek") : t("progress.muscles.a11yRange", dates);
+  // How each row's label names the week: "esta semana" / "la semana del 7 dic al 13 dic".
+  const week = isCurrentWeek ? t("progress.muscles.a11yThisWeek") : t("progress.muscles.a11yWeek", dates);
 
   const tone: Record<VolumeState, string | undefined> = {
     low: undefined,
@@ -82,11 +120,41 @@ const MuscleLoadCard = ({ loads }: MuscleLoadCardProps) => {
       <ThemedText type="overline" tone="secondary" accessibilityRole="header">
         {t("progress.muscles.title")}
       </ThemedText>
+      <View style={styles.week}>
+        <IconButton
+          icon="chevron-left"
+          onPress={onPrevious}
+          disabled={!canGoBack}
+          accessibilityLabel={t("progress.muscles.previous")}
+        />
+        <ThemedText
+          type="label"
+          tabular
+          style={styles.weekLabel}
+          testID="muscle-load-week"
+          accessibilityLabel={weekA11y}
+          accessibilityLiveRegion="polite"
+        >
+          {weekText}
+        </ThemedText>
+        <IconButton
+          icon="chevron-right"
+          onPress={onNext}
+          disabled={isCurrentWeek}
+          accessibilityLabel={t("progress.muscles.next")}
+        />
+      </View>
       <ThemedText type="caption" tone="secondary">
         {t("progress.muscles.note")}
       </ThemedText>
 
-      {loads.map((load) => {
+      {loads?.length === 0 && (
+        <ThemedText type="caption" tone="secondary">
+          {t("progress.muscles.empty")}
+        </ThemedText>
+      )}
+
+      {loads?.map((load) => {
         const muscle = t(`progress.muscles.names.${load.muscle}`);
         const sets = t("progress.muscles.sets", {
           count: load.weeklySets,
@@ -107,8 +175,8 @@ const MuscleLoadCard = ({ loads }: MuscleLoadCardProps) => {
         const hours = Math.max(1, Math.floor(load.hoursSinceLast));
         const label = [
           direct || indirect
-            ? t("progress.muscles.a11yWithSplit", { muscle, sets, split: both("a11ySplit") })
-            : t("progress.muscles.a11y", { muscle, sets }),
+            ? t("progress.muscles.a11yWithSplit", { muscle, sets, week, split: both("a11ySplit") })
+            : t("progress.muscles.a11y", { muscle, sets, week }),
           state,
           load.recovering && t("progress.muscles.a11yRecovering", { hours }),
           load.spike && t("progress.muscles.spike"),

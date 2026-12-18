@@ -31,6 +31,22 @@ export function startOfWeek(date: Date): Date {
   return addDays(start, -sinceMonday);
 }
 
+/** The date moved by whole weeks (back when negative) on the calendar, keeping its time of day. */
+export function addWeeks(date: Date, weeks: number): Date {
+  return addDays(date, 7 * weeks);
+}
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How many calendar weeks (Monday to Sunday) the week of `to` is after the week
+ * of `from`: 0 in the same week, negative when `to` is in an earlier one.
+ */
+export function weeksBetween(from: Date, to: Date): number {
+  // A week with a clock change is an hour shorter or longer; rounding absorbs it.
+  return Math.round((startOfWeek(to).getTime() - startOfWeek(from).getTime()) / WEEK_MS);
+}
+
 /** The seven days of the current week, Monday first, marking the ones with a workout. */
 export function weekDays(workouts: Date[], now: Date): WeekDay[] {
   const trained = new Set(workouts.map(dayKey));

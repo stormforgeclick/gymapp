@@ -1,3 +1,5 @@
+import { runInThisContext } from "vm";
+
 import type { ExerciseMuscles, ProgressSet } from "@/hooks/api/progress/queries";
 import {
   MUSCLE_BY_NAME,
@@ -17,6 +19,27 @@ const now = new Date(2026, 10, 29, 12);
 const HOUR = 60 * 60 * 1000;
 const hoursAgo = (hours: number) => new Date(now.getTime() - hours * HOUR).toISOString();
 const daysAgo = (days: number) => hoursAgo(days * 24);
+/** A moment on the phone's clock, as the database sends it. Build it inside a test so the time zone applies. */
+const local = (year: number, month: number, day: number, hour: number, minute = 0) =>
+  new Date(year, month - 1, day, hour, minute).toISOString();
+
+/**
+ * Runs the tests of the block in a time zone with clock changes, then puts the
+ * machine's back. Jest hands tests a copy of the environment variables, so the
+ * zone is set on Node's own process, which the engine's clock reads.
+ */
+const inMadrid = () => {
+  const nodeProcess = runInThisContext("process") as NodeJS.Process;
+  const variables = nodeProcess["env"];
+  const previous = variables["TZ"];
+  beforeAll(() => {
+    variables["TZ"] = "Europe/Madrid";
+  });
+  afterAll(() => {
+    if (previous === undefined) delete variables["TZ"];
+    else variables["TZ"] = previous;
+  });
+};
 
 const counted = (count: number, completedAt: string | null): ProgressSet[] =>
   Array.from({ length: count }, () => ({ weight: 60, reps: 10, completed_at: completedAt }));
@@ -107,14 +130,41 @@ describe("muscleLoad", () => {
     expect(load.traps.weeklySets).toBe(1);
   });
 
-  it("counts the last 7 × 24 h: a set exactly 7 days old is out", () => {
+  it("counts the calendar week from Monday 00:00 to now: Sunday 23:59 before it is last week", () => {
     const { muscles } = muscleLoad(
-      [row("curl", 1, daysAgo(7)), row("curl", 2, new Date(now.getTime() - 7 * 24 * HOUR + 60_000).toISOString())],
+      [row("curl", 3, local(2026, 11, 22, 23, 59)), row("curl", 2, local(2026, 11, 23, 0, 0))],
       exercises,
       now
     );
 
-    expect(byMuscle(muscles).biceps.weeklySets).toBe(2);
+    expect(byMuscle(muscles).biceps).toMatchObject({ weeklySets: 2, directSets: 2, indirectSets: 0 });
+  });
+
+  it("starts again on Monday at 00:00, whatever was trained on Sunday night", () => {
+    const monday = new Date(2026, 10, 30, 9);
+    const { muscles } = muscleLoad(
+      [row("curl", 4, local(2026, 11, 29, 20)), row("curl", 1, local(2026, 11, 30, 0, 0))],
+      exercises,
+      monday
+    );
+
+    expect(byMuscle(muscles).biceps).toMatchObject({ weeklySets: 1, directSets: 1, volumeState: "low" });
+  });
+
+  it("keeps recovery in real hours across Monday 00:00, and lists the muscle at 0 sets", () => {
+    // 13 h after Sunday's sets: a new week with nothing in it, still recovering.
+    const monday = new Date(2026, 10, 30, 9);
+    const biceps = byMuscle(muscleLoad([row("curl", 3, local(2026, 11, 29, 20))], exercises, monday).muscles).biceps;
+
+    expect(biceps).toMatchObject({
+      weeklySets: 0,
+      directSets: 0,
+      indirectSets: 0,
+      volumeState: "low",
+      hoursSinceLast: 13,
+      recovering: true,
+      spike: false,
+    });
   });
 
   it.each([
@@ -242,7 +292,7 @@ describe("muscleLoad", () => {
       for (const load of muscles) expect(load.directSets + load.indirectSets).toBe(load.weeklySets);
     });
 
-    it("counts neither for the sets outside the last 7 × 24 h", () => {
+    it("counts neither for the sets before this calendar week", () => {
       const biceps = byMuscle(
         muscleLoad(
           [row("curl", 4, daysAgo(7)), row("row", 2, daysAgo(10)), row("curl", 1, hoursAgo(60))],
@@ -357,8 +407,110 @@ describe("muscleLoad", () => {
   });
 });
 
+describe("calendar weeks", () => {
+  it("compares the week with the 4 calendar weeks before it, Monday to Sunday", () => {
+    // Sunday 25 Oct at night is five weeks back: it is not in the average.
+    const outside = byMuscle(
+      muscleLoad([row("curl", 8, local(2026, 10, 25, 23, 30)), row("curl", 4, hoursAgo(60))], exercises, now).muscles
+    ).biceps;
+    // Monday 26 Oct just after midnight is four weeks back: an average of 2, so 4 is a spike.
+    const inside = byMuscle(
+      muscleLoad([row("curl", 8, local(2026, 10, 26, 0, 30)), row("curl", 4, hoursAgo(60))], exercises, now).muscles
+    ).biceps;
+
+    expect(outside).toMatchObject({ weeklySets: 4, spike: false });
+    expect(inside).toMatchObject({ weeklySets: 4, spike: true });
+  });
+
+  it("is the current week when no week is given", () => {
+    const rows = [row("curl", 3, hoursAgo(60)), row("squat", 2, daysAgo(9))];
+
+    expect(muscleLoad(rows, exercises, now, new Date(2026, 10, 23))).toEqual(muscleLoad(rows, exercises, now));
+  });
+
+  describe("a past week", () => {
+    // Any day of the week picks it: Wednesday 18 Nov is the week of Monday 16 Nov.
+    const week = new Date(2026, 10, 18, 15);
+    const rows = () => [
+      row("curl", 4, local(2026, 11, 18, 10)),
+      // Sunday night still belongs to that week.
+      row("row", 2, local(2026, 11, 22, 23)),
+      // Only the week before: not listed, even though it is within 28 days.
+      row("bench", 3, local(2026, 11, 10, 10)),
+      // This week: not in that week, and no recovery in a past week.
+      row("squat", 5, hoursAgo(60)),
+      row("curl", 1, hoursAgo(10)),
+      // Its 4 weeks before start on Monday 19 Oct: 2 sets there, an average of 0.5.
+      row("curl", 2, local(2026, 10, 19, 0, 30)),
+      // Five weeks before: out of its average.
+      row("row", 8, local(2026, 10, 18, 23, 30)),
+    ];
+
+    it("lists only the muscles trained that week, with its sets, direct and indirect", () => {
+      const { muscles } = muscleLoad(rows(), exercises, now, week);
+
+      expect(muscles.map((load) => [load.muscle, load.weeklySets, load.directSets, load.indirectSets])).toEqual([
+        ["biceps", 5, 4, 1],
+        ["back", 2, 2, 0],
+      ]);
+    });
+
+    it("is never recovering, and spikes against its own 4 weeks before", () => {
+      const load = byMuscle(muscleLoad(rows(), exercises, now, week).muscles);
+
+      expect(load.biceps).toMatchObject({ volumeState: "low", recovering: false, spike: true });
+      expect(load.back).toMatchObject({ recovering: false, spike: false });
+    });
+
+    it("lists nothing for a week without sets", () => {
+      expect(muscleLoad(rows(), exercises, now, new Date(2026, 9, 7)).muscles).toEqual([]);
+    });
+  });
+
+  describe("across a clock change (Europe/Madrid)", () => {
+    inMadrid();
+
+    it("runs in a time zone where those weeks are 167 h and 169 h long", () => {
+      expect(new Date(2026, 2, 30).getTime() - new Date(2026, 2, 23).getTime()).toBe(167 * HOUR);
+      expect(new Date(2026, 9, 26).getTime() - new Date(2026, 9, 19).getTime()).toBe(169 * HOUR);
+    });
+
+    it("starts the week on Monday 00:00 local time after the clocks go forward", () => {
+      const monday = new Date(2026, 2, 30, 9);
+      const rows = [
+        row("curl", 3, local(2026, 3, 23, 0, 15)),
+        row("curl", 4, local(2026, 3, 29, 23, 45)),
+        row("curl", 2, local(2026, 3, 30, 0, 15)),
+      ];
+
+      expect(byMuscle(muscleLoad(rows, exercises, monday).muscles).biceps).toMatchObject({
+        weeklySets: 2,
+        hoursSinceLast: 8.75,
+        recovering: true,
+      });
+      // The 167 h week before holds its Monday 00:15 and its Sunday 23:45.
+      expect(byMuscle(muscleLoad(rows, exercises, monday, new Date(2026, 2, 23)).muscles).biceps).toMatchObject({
+        weeklySets: 7,
+        recovering: false,
+      });
+    });
+
+    it("starts the week on Monday 00:00 local time after the clocks go back", () => {
+      const monday = new Date(2026, 9, 26, 0, 30);
+      const rows = [
+        row("curl", 5, local(2026, 10, 19, 0, 15)),
+        row("curl", 1, local(2026, 10, 25, 23, 45)),
+        row("curl", 2, local(2026, 10, 26, 0, 10)),
+      ];
+
+      expect(byMuscle(muscleLoad(rows, exercises, monday).muscles).biceps.weeklySets).toBe(2);
+      expect(byMuscle(muscleLoad(rows, exercises, monday, new Date(2026, 9, 19)).muscles).biceps.weeklySets).toBe(6);
+    });
+  });
+});
+
 describe("loadExerciseIds", () => {
-  it("lists once each exercise with a set in the 5 weeks the load looks at", () => {
+  it("lists once each exercise with a set in the 5 calendar weeks the load looks at", () => {
     const rows = [
       row("curl", 1, hoursAgo(60)),
       row("curl", 1, daysAgo(10)),
@@ -368,5 +520,27 @@ describe("loadExerciseIds", () => {
     ];
 
     expect(loadExerciseIds(rows, now)).toEqual(["curl", "squat", "press"]);
+  });
+
+  it("for this week, starts on the Monday 00:00 four weeks before", () => {
+    const rows = [
+      row("squat", 1, local(2026, 10, 25, 23, 30)),
+      row("curl", 1, local(2026, 10, 26, 0, 30)),
+      row("bench", 1, hoursAgo(60)),
+    ];
+
+    expect(loadExerciseIds(rows, now)).toEqual(["curl", "bench"]);
+  });
+
+  it("for a past week, lists that week and its 4 before, nothing after", () => {
+    const rows = [
+      row("press", 1, hoursAgo(60)),
+      row("curl", 1, local(2026, 11, 18, 10)),
+      row("squat", 1, local(2026, 10, 19, 0, 30)),
+      row("bench", 1, local(2026, 10, 18, 23, 30)),
+      row("row", 1, local(2026, 11, 23, 0, 5)),
+    ];
+
+    expect(loadExerciseIds(rows, now, new Date(2026, 10, 16))).toEqual(["curl", "squat"]);
   });
 });

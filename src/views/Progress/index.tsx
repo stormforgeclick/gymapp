@@ -30,7 +30,15 @@ import {
 } from "@/lib/progress";
 import { loadExerciseIds, muscleLoad } from "@/lib/muscleLoad";
 import { suggestRoutine } from "@/lib/suggestRoutine";
-import { weekDays, weekStreak, weeklyCounts, weeklyGoal } from "@/lib/weeks";
+import {
+  addWeeks,
+  startOfWeek,
+  weekDays,
+  weekStreak,
+  weeklyCounts,
+  weeklyGoal,
+  weeksBetween,
+} from "@/lib/weeks";
 import ExercisePickerSheet from "./components/ExercisePickerSheet";
 import ExerciseProgressCard from "./components/ExerciseProgressCard";
 import HistoryLink from "./components/HistoryLink";
@@ -77,13 +85,22 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
   const [range, setRange] = useState<Range>("3m");
   const [selectedWorkoutId, setSelectedWorkoutId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  // Muscle load: how many calendar weeks back from the current one (0 is this week).
+  const [loadWeeksBack, setLoadWeeksBack] = useState(0);
 
   const data = sessionsQuery.data;
   const trained = useMemo(() => trainedExercises(data ?? []), [data]);
   const records = useMemo(() => personalRecords(data ?? []), [data]);
   const dates = useMemo(() => workoutDates(data ?? []), [data]);
+  // Muscle load goes back to the week of the first workout, and forward to the current week.
+  const oldestWeekBack = dates.length > 0 ? Math.max(0, weeksBetween(dates[0], now)) : 0;
+  const weeksBack = Math.min(loadWeeksBack, oldestWeekBack);
+  const loadWeek = addWeeks(startOfWeek(now), -weeksBack);
   // Only the muscles of what was trained in the weeks muscle load looks at.
-  const { data: exerciseMuscles } = useExerciseMuscles(loadExerciseIds(data ?? [], now));
+  const loadIds = loadExerciseIds(data ?? [], now, loadWeek);
+  const { data: fetchedMuscles } = useExerciseMuscles(loadIds);
+  // With nothing to ask for the query stays idle: there are no muscles to wait for.
+  const exerciseMuscles = loadIds.length === 0 ? {} : fetchedMuscles;
 
   const activeId =
     exerciseId && trained.some((exercise) => exercise.exerciseId === exerciseId)
@@ -163,8 +180,11 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
     const counts = weeklyCounts(dates, now, WEEKS_SHOWN);
     const goal = activeSplit && routines ? weeklyGoal(routines) || null : null;
     const exerciseName = trained.find((exercise) => exercise.exerciseId === activeId)?.name ?? "";
-    // Hidden until the muscles arrive, and when nothing was trained in 28 days.
-    const loads = exerciseMuscles ? muscleLoad(data, exerciseMuscles, now).muscles : [];
+    // null until the muscles arrive. This week's card waits for them; it is also left out when
+    // there is nothing to show this week and no week before it to go to.
+    const loads = exerciseMuscles ? muscleLoad(data, exerciseMuscles, now, loadWeek).muscles : null;
+    const showLoad =
+      weeksBack > 0 || (loads !== null && (loads.length > 0 || oldestWeekBack > 0));
 
     return (
       <>
@@ -207,7 +227,17 @@ const ProgressScreen = ({ now: nowProp }: ProgressScreenProps) => {
 
         <WeeklyChartCard counts={counts} />
 
-        {loads.length > 0 && <MuscleLoadCard loads={loads} />}
+        {showLoad && (
+          <MuscleLoadCard
+            loads={loads}
+            weekStart={loadWeek}
+            isCurrentWeek={weeksBack === 0}
+            canGoBack={weeksBack < oldestWeekBack}
+            onPrevious={() => setLoadWeeksBack(Math.min(weeksBack + 1, oldestWeekBack))}
+            onNext={() => setLoadWeeksBack(Math.max(weeksBack - 1, 0))}
+            now={now}
+          />
+        )}
       </>
     );
   };
