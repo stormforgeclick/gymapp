@@ -347,6 +347,25 @@ export const en: Translations = {
     error: "We couldn't tell your gymbros.",
   },
 
+  splitEdit: {
+    edit: "Edit",
+    editA11y: "Edit the split {name}",
+    editHint: "Reorder, duplicate and manage its routines right here",
+    offlineHint: "You need a connection to edit the split",
+    done: "Done",
+    name: "Split name",
+    menuA11y: "Options for {name}",
+    rowA11y: "{name}, routine {n} of {total}",
+    moved: "{name} is now routine {n} of {total}",
+    reorderError: "We couldn't save the new order",
+    actions: {
+      duplicate: "Duplicate",
+      edit: "Edit",
+      move: "Move to another split",
+      delete: "Delete",
+    },
+  },
+
   activity: {
     title: "ACTIVITY",
     bell: "Activity",

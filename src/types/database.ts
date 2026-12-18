@@ -856,6 +856,9 @@ isOneToOne: true
 "reorder_routine_exercises":
 { Args: { "p_ids": (string)[],"p_routine_id": string }; Returns: undefined
                            },
+"reorder_routines":
+{ Args: { "p_ids": (string)[],"p_split_id": string }; Returns: undefined
+                           },
 "replace_routine_exercise_sets":
 { Args: { "p_routine_exercise_id": string,"p_sets": Json }; Returns: {
               "id": string,"max_reps": number,"min_reps": number,"position": number,"weight": number

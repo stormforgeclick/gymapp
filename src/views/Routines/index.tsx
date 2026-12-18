@@ -4,7 +4,8 @@ import IconButton from "@/components/ui/IconButton";
 import { ScreenContainer } from "@/components/ui/ScreenContainer";
 import ScreenHeader from "@/components/ui/ScreenHeader";
 import { Spacing } from "@/constants/theme";
-import { useActiveSplitRoutines } from "@/hooks/api/splits";
+import type { Routine } from "@/hooks/api/routines/queries";
+import { useActiveSplit, useActiveSplitRoutines } from "@/hooks/api/splits";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
@@ -12,10 +13,11 @@ import { useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { FlatList, RefreshControl, View } from "react-native";
 import AddRoutineComponent from "./Components/AddRoutine";
+import EditableRoutineList from "./Components/EditableRoutineList";
 import RoutineComponent from "./Components/Routine";
 import RoutineSkeleton from "./Components/RoutineSkeleton";
+import SplitEditHeader from "./Components/SplitEditHeader";
 import SplitEditingBar from "./Components/SplitEditingBar";
-import SplitSwitcher from "@/views/Splits/SplitSwitcher";
 
 const makeStyles = () => ({
   list: {
@@ -46,6 +48,18 @@ const RoutinesScreen = () => {
   const { t, language } = useT();
 
   const [showAdd, setShowAdd] = useState(false);
+  // The split edit mode (S1), for the split it was entered for: switching
+  // splits meanwhile leaves it for good (switching back does not resume it).
+  const { activeSplit } = useActiveSplit();
+  const [editingSplitId, setEditingSplitId] = useState<string | null>(null);
+  const [shownSplitId, setShownSplitId] = useState(activeSplit?.id);
+  if (activeSplit && activeSplit.id !== shownSplitId) {
+    setShownSplitId(activeSplit.id);
+    setEditingSplitId(null);
+  }
+  const editing = !!activeSplit && editingSplitId === activeSplit.id;
+  // The routine whose edit sheet is open from its ⋯ menu.
+  const [routineToEdit, setRoutineToEdit] = useState<Routine | null>(null);
 
   const {
     data: routines,
@@ -85,7 +99,11 @@ const RoutinesScreen = () => {
       />
 
       <View style={styles.switcher}>
-        <SplitSwitcher />
+        <SplitEditHeader
+          editing={editing}
+          onEdit={() => setEditingSplitId(activeSplit?.id ?? null)}
+          onDone={() => setEditingSplitId(null)}
+        />
       </View>
 
       <SplitEditingBar />
@@ -124,7 +142,15 @@ const RoutinesScreen = () => {
         </View>
       )}
 
-      {!isLoading && !isError && routines && routines.length > 0 && (
+      {!isLoading && !isError && routines && routines.length > 0 && editing && activeSplit && (
+        <EditableRoutineList
+          routines={routines}
+          splitId={activeSplit.id}
+          onEditRoutine={setRoutineToEdit}
+        />
+      )}
+
+      {!isLoading && !isError && routines && routines.length > 0 && !editing && (
         <FlatList
           style={styles.list}
           contentContainerStyle={styles.routinesContainer}
@@ -150,6 +176,15 @@ const RoutinesScreen = () => {
       )}
 
       {showAdd && <AddRoutineComponent setShowAdd={setShowAdd} />}
+
+      {routineToEdit && (
+        <AddRoutineComponent
+          setShowAdd={(open) => {
+            if (!open) setRoutineToEdit(null);
+          }}
+          routineToEdit={routineToEdit}
+        />
+      )}
     </ScreenContainer>
   );
 };

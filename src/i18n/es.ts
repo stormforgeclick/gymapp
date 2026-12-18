@@ -352,6 +352,25 @@ export const es = {
     error: "No pudimos avisar a tus gymbros.",
   },
 
+  splitEdit: {
+    edit: "Editar",
+    editA11y: "Editar el split {name}",
+    editHint: "Reordena, duplica y gestiona sus rutinas aquí mismo",
+    offlineHint: "Necesitas conexión para editar el split",
+    done: "Listo",
+    name: "Nombre del split",
+    menuA11y: "Opciones de {name}",
+    rowA11y: "{name}, rutina {n} de {total}",
+    moved: "{name} ahora es la rutina {n} de {total}",
+    reorderError: "No pudimos guardar el nuevo orden",
+    actions: {
+      duplicate: "Duplicar",
+      edit: "Editar",
+      move: "Mover a otro split",
+      delete: "Eliminar",
+    },
+  },
+
   activity: {
     title: "ACTIVIDAD",
     bell: "Actividad",

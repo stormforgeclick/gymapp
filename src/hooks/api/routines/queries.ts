@@ -110,6 +110,18 @@ export async function duplicateRoutine(input: DuplicateRoutineInput): Promise<Du
   return data[0];
 }
 
+/**
+ * Saves a new order for the split's routines: `ids` must be exactly its active
+ * routines (reorder_routines refuses anything else, changing nothing).
+ */
+export async function reorderRoutines(splitId: string, ids: string[]): Promise<void> {
+  const { error } = await supabase.rpc("reorder_routines", {
+    p_split_id: splitId,
+    p_ids: ids,
+  });
+  if (error) throw error;
+}
+
 export async function deleteRoutine(id: string): Promise<string> {
   const { data, error } = await supabase.rpc("delete_routine", { p_id: id });
   if (error) throw error;
