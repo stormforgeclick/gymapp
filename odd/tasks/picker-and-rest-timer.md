@@ -14,11 +14,12 @@ Stop the exercise picker from closing by itself while changing an exercise, and 
 
 | ID | Specs | Route | Branch | Commit |
 |---|---|---|---|---|
-| T1 | S1, S3 — picker closing | worker (worktree A) | fix/exercise-picker-closing | — |
-| T2 | S2, S3 — persistent rest timer | worker (worktree B) | feat/persistent-rest-timer | — |
+| T1 | S1, S3 — picker closing | worker (worktree A) | fix/exercise-picker-closing | baf4067 |
+| T2 | S2, S3 — persistent rest timer | worker (worktree B) | feat/persistent-rest-timer | de323a9 |
 
 ## Log
 
 - L1 (user): "A veces crashea cuando quiero cambiar de ejercicio, ese selector siempre ha dado problemas, podras hacer un diagnostico?" then "A veces se cierra el menu cuando quiero cambiar de ejercicio, ese selector siempre ha dado problemas, podras hacer un diagnostico? ademas el timer no persiste entre pantallas"
 - L2 (user, questions): when "Deslizando la lista", "No me acuerdo"; where "Durante un entreno"; timer after closing the app "Sí, que siga (recomendado)"; outside the workout "Sí, en el banner del entreno activo".
 - L3 (parent evidence): picker settings `ExercisePickerSheet.tsx:179-190` (snap 90%, `enableContentPanningGesture={false}`, `keyboardBehavior="interactive"`); swap picks on any row press and closes (`:141-146`); search query key includes the text with no `placeholderData` (`src/hooks/api/exercises/index.tsx:14-15`), list swaps to skeletons while loading (`src/views/Exercises/Components/ExercisesList.tsx:87-100`); backdrop closes on press (`src/components/ui/sheet.tsx:16`); app `windowSoftInputMode="adjustResize"`; Progress picker without the content-panning fix (`src/views/Progress/components/ExercisePickerSheet.tsx:33-42`). Timer: state in `useRestTimer.ts:76-82`, cancel on unmount `:166-170`, workout is a stack screen (`src/app/_layout.tsx:142`), banner pushes a fresh screen (`src/components/ui/ActiveWorkoutBanner.tsx:68`).
+- L4 (evidence): T1 baf4067: 1533 tests, tsc and lint clean; native review not due. T2 de323a9: 1528/1529 before staging (docs test only saw the untracked provider; 32/32 after), tsc and lint clean; native review not due. T2 choices told to the user: "Seguir después" keeps the rest; a session that ends on its own clears it; a rest that ended while the app was closed comes back idle. Device-only checks pending: the tap guard timing on Android, keyboard layout, the alert after killing the app.
