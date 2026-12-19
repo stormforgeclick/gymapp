@@ -111,6 +111,25 @@ describe("ExercisesList", () => {
     });
   });
 
+  // S1: a sheet watches the list's scrolling to tell a tap from the finger that stops a fling.
+  it("hands the scroll and touch handlers it is given to the list", async () => {
+    const scrollHandlers = {
+      onScroll: jest.fn(),
+      onScrollBeginDrag: jest.fn(),
+      onScrollEndDrag: jest.fn(),
+      onMomentumScrollBegin: jest.fn(),
+      onMomentumScrollEnd: jest.fn(),
+      onTouchStart: jest.fn(),
+    };
+    const { list } = await setup({ scrollHandlers });
+
+    // Only those props: a failing match on the whole props would print every row.
+    const received = Object.fromEntries(
+      Object.keys(scrollHandlers).map((name) => [name, list.props![name as keyof typeof scrollHandlers]])
+    );
+    expect(received).toEqual(scrollHandlers);
+  });
+
   it("shows placeholders while the first page loads", async () => {
     await setup({ isLoading: true, exercises: [] });
 

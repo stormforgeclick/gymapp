@@ -6,7 +6,11 @@ import { View } from "react-native";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { ThemedText } from "@/components/themed-text";
 import SearchInput from "@/components/ui/SearchInput";
-import { renderSheetBackdrop, useSheetStyles } from "@/components/ui/sheet";
+import {
+  renderTypingSafeSheetBackdrop,
+  useScrollingTapGuard,
+  useSheetStyles,
+} from "@/components/ui/sheet";
 import { Spacing, type ThemeColors } from "@/constants/theme";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useExercises, useExercisesFilters } from "@/hooks/api/exercises";
@@ -69,6 +73,7 @@ const ExercisePickerSheet = ({
   const styles = useThemedStyles(makeStyles);
   const sheet = useSheetStyles();
   const { t, language } = useT();
+  const { scrollHandlers, shouldIgnoreTap } = useScrollingTapGuard();
 
   const [search, setSearch] = useState("");
   const [categoryId, setCategoryId] = useState<string | undefined>();
@@ -93,14 +98,17 @@ const ExercisePickerSheet = ({
   const { data: filters } = useExercisesFilters(language);
   const categories = filters?.categories ?? [];
 
+  // Keep the last results on screen while a search or filter loads: emptying the list
+  // into skeletons on every key made it (and the sheet's content) jump in height.
   const {
     data,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
     isError,
+    isPlaceholderData,
     refetch,
-  } = useExercises({ category: categoryId }, search, language);
+  } = useExercises({ category: categoryId }, search, language, { keepPreviousResults: true });
   const errors = useRowMutationState<string>();
   const { clearError, fail } = errors;
 
@@ -144,6 +152,9 @@ const ExercisePickerSheet = ({
 
   const handleTap = useCallback(
     async (gymbroExerciseId: string) => {
+      // The finger that stops a fling also taps the row under it on Android: not a choice.
+      if (shouldIgnoreTap()) return;
+
       const pick = onPickRef.current;
       if (pick) {
         pick(gymbroExerciseId);
@@ -172,7 +183,7 @@ const ExercisePickerSheet = ({
       }
       if (added && closeOnAddRef.current) ref.current?.dismiss();
     },
-    [clearError, fail, t]
+    [clearError, fail, shouldIgnoreTap, t]
   );
 
   return (
@@ -187,13 +198,20 @@ const ExercisePickerSheet = ({
       onDismiss={onClose}
       backgroundStyle={sheet.background}
       handleIndicatorStyle={sheet.handleIndicator}
-      backdropComponent={renderSheetBackdrop}
+      // While typing, the strip of backdrop left above the risen sheet doesn't close it.
+      backdropComponent={renderTypingSafeSheetBackdrop}
+      // The app resizes for the keyboard (Expo's default `softwareKeyboardLayoutMode`); the
+      // sheet must be told, or it pans on top of the resize. Hiding the keyboard brings the
+      // sheet back to its snap point.
       keyboardBehavior="interactive"
+      keyboardBlurBehavior="restore"
+      android_keyboardInputMode="adjustResize"
     >
       <ExercisesList
         exercises={exercises}
         isLoading={isLoading}
-        hasNextPage={!!hasNextPage}
+        // The previous results only stand in: their next page is not this search's.
+        hasNextPage={!!hasNextPage && !isPlaceholderData}
         isFetchingNextPage={isFetchingNextPage}
         fetchNextPage={fetchNextPage}
         isError={isError && !data}
@@ -201,6 +219,7 @@ const ExercisePickerSheet = ({
         ListComponent={SheetFlatList}
         stickyHeaderIndices={[0]}
         contentContainerStyle={{ paddingBottom: bottom + Spacing.three }}
+        scrollHandlers={scrollHandlers}
         ListHeaderComponent={
           <View style={styles.header}>
             <ThemedText type="headline" accessibilityRole="header">
