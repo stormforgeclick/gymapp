@@ -265,8 +265,8 @@ const WorkoutScreen = () => {
     else router.replace("/(tabs)");
   };
 
+  // Changing exercise never cuts the rest: it keeps running (or ready) until it is used.
   const handleSelectExercise = (nextIndex: number) => {
-    restTimer.reset();
     setSelectedIndex(nextIndex);
   };
 
@@ -274,12 +274,9 @@ const WorkoutScreen = () => {
     if (patch.completed === undefined && "weight" in patch && "reps" in patch) {
       delete setDraftsRef.current[setId];
     }
-    if (patch.completed === true && exercise) {
-      if (isLastSetOfExercise && activeSet?.id === setId) {
-        restTimer.reset();
-      } else if (restTimer.status === "ready") {
-        restTimer.acknowledge();
-      }
+    // A set checked in its row uses up a finished rest but starts none.
+    if (patch.completed === true && exercise && restTimer.status === "ready") {
+      restTimer.acknowledge();
     }
     updateSet.mutate({ setId, patch }, { onError: showSaveError });
   };
@@ -330,10 +327,7 @@ const WorkoutScreen = () => {
     // Offline it is added once the connection returns; the picker closes meanwhile.
     if (!sync.isOnline) {
       addExercise.mutate(gymbroExerciseId, {
-        onSuccess: (id) => {
-          restTimer.reset();
-          setPendingSelectId(id);
-        },
+        onSuccess: (id) => setPendingSelectId(id),
         onError: () => toast.show(t("workout.toast.addExerciseError"), { tone: "error" }),
       });
       toast.show(t("workout.toast.addExerciseQueued"));
@@ -341,7 +335,6 @@ const WorkoutScreen = () => {
     }
     try {
       const id = await addExercise.mutateAsync(gymbroExerciseId);
-      restTimer.reset();
       setPendingSelectId(id);
       toast.show(t("workout.toast.exerciseAdded"));
     } catch (error) {
@@ -476,7 +469,15 @@ const WorkoutScreen = () => {
             : null
         );
       } else if (!isLastExercise) {
-        restTimer.reset();
+        // The rest also runs between exercises; its alert names the next one's first set to do.
+        const nextExercise = exercises[index + 1];
+        const nextSetIndex = nextExercise.sets.findIndex((set) => !set.completed);
+        restTimer.start(
+          undefined,
+          nextSetIndex >= 0
+            ? { exercise: capitalize(nextExercise.name), setNumber: nextSetIndex + 1 }
+            : null
+        );
         setSelectedIndex(index + 1);
       } else {
         handleFinish(1);
@@ -487,7 +488,6 @@ const WorkoutScreen = () => {
     if (isLastExercise) {
       handleFinish();
     } else {
-      restTimer.reset();
       setSelectedIndex(index + 1);
     }
   };
