@@ -553,6 +553,7 @@ export const es = {
       alarmOff: "La alarma no sonará: activa las notificaciones.",
       enableAlerts: "Activar alertas",
       openSettingsHint: "Abre los ajustes del teléfono",
+      banner: "Descanso {time}",
     },
     close: "Salir del entrenamiento",
     colSet: "SERIE",

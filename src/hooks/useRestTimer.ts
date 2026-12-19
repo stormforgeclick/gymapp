@@ -1,27 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useMyProfile } from "@/hooks/api/profile";
 import { useT } from "@/i18n";
-import { success } from "@/lib/haptics";
-import { cancelRestNotification, scheduleRestNotification } from "@/lib/restNotifications";
 import {
   DEFAULT_REST_TIMER_SECONDS,
-  adjustEndsAt,
   clampRestSeconds,
-  computeRemainingSeconds,
   formatRestTime,
 } from "@/lib/restTimer";
+import {
+  useRestTimerContext,
+  type RestAlert,
+  type RestNextSet,
+  type RestTimerStatus,
+} from "@/providers/RestTimerProvider";
 
-export type RestTimerStatus = "idle" | "resting" | "ready";
-
-/** The set that follows the rest, shown as the rest-complete notification's subtitle. */
-export type RestNextSet = {
-  exercise: string;
-  setNumber: number;
-};
+export type { RestNextSet, RestTimerStatus } from "@/providers/RestTimerProvider";
 
 export type UseRestTimerOptions = {
+  /** The workout whose rest this is; another workout's rest reads as idle. */
+  workoutId?: string;
   /** Overrides the user's profile default rest duration (clamped to 15..600s). */
   defaultSeconds?: number;
   notificationTitle?: string;
@@ -47,10 +44,10 @@ export type UseRestTimerResult = {
   reset: () => void;
 };
 
-const TICK_INTERVAL_MS = 250;
-
 /**
- * Reusable countdown hook for rest periods between sets.
+ * Reads and drives the rest between sets of a workout. The countdown itself lives in
+ * `RestTimerProvider` (above the navigator), so it keeps running, and its end alert stays
+ * scheduled, when the screen using this hook goes away or the app is closed.
  *
  * Uses wall-clock timestamps (`endsAt`) so backgrounding or locking the phone
  * keeps the remaining time accurate, and schedules an OS notification with
@@ -59,9 +56,12 @@ const TICK_INTERVAL_MS = 250;
  * the timer.
  */
 export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult {
+  const context = useRestTimerContext();
+  if (!context) throw new Error("useRestTimer must be used inside RestTimerProvider");
   const { data: profile } = useMyProfile();
   const { t } = useT();
 
+  const workoutId = options?.workoutId ?? null;
   const resolvedDefaultSeconds = clampRestSeconds(
     options?.defaultSeconds ?? profile?.rest_timer_seconds ?? DEFAULT_REST_TIMER_SECONDS
   );
@@ -72,154 +72,70 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
   const channelName = options?.channelName ?? t("workout.rest.channelName");
   const notificationColor = options?.notificationColor;
 
-  const [status, setStatus] = useState<RestTimerStatus>("idle");
-  const [totalSeconds, setTotalSeconds] = useState(resolvedDefaultSeconds);
-  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const timer = context.timer?.workoutId === workoutId ? context.timer : null;
+  const status: RestTimerStatus = timer ? context.status : "idle";
+  const remainingSeconds = status === "resting" ? context.remainingSeconds : 0;
+  const totalSeconds = timer?.totalSeconds ?? resolvedDefaultSeconds;
 
-  const endsAtRef = useRef<number | null>(null);
-  const nextSetRef = useRef<RestNextSet | null>(null);
-  const notificationIdRef = useRef<string | null>(null);
-  const scheduleSeqRef = useRef(0);
   const onCompleteRef = useRef(options?.onComplete);
   useEffect(() => {
     onCompleteRef.current = options?.onComplete;
   }, [options?.onComplete]);
 
-  const cancelPendingNotification = useCallback(() => {
-    scheduleSeqRef.current += 1;
-    const id = notificationIdRef.current;
-    notificationIdRef.current = null;
-    if (id) void cancelRestNotification(id);
-  }, []);
-
-  const scheduleFor = useCallback(
-    (seconds: number) => {
-      cancelPendingNotification();
-      const seq = scheduleSeqRef.current;
-      const next = nextSetRef.current;
-      const request = Promise.resolve().then(() =>
-        scheduleRestNotification({
-          seconds,
-          title: notificationTitle,
-          body: notificationBody,
-          channelName,
-          subtitle: next
-            ? t("workout.rest.nextUp", { exercise: next.exercise, n: next.setNumber })
-            : null,
-          color: notificationColor,
-        })
-      );
-      void request
-        .catch(() => null)
-        .then((id) => {
-          if (!id) return;
-          if (seq !== scheduleSeqRef.current) {
-            void cancelRestNotification(id);
-            return;
-          }
-          notificationIdRef.current = id;
-        });
-    },
-    [
-      cancelPendingNotification,
-      channelName,
-      notificationBody,
-      notificationColor,
-      notificationTitle,
-      t,
-    ]
+  const { subscribeComplete } = context;
+  useEffect(
+    () =>
+      subscribeComplete((completed) => {
+        if (completed === workoutId) onCompleteRef.current?.();
+      }),
+    [subscribeComplete, workoutId]
   );
 
-  const finishCountdown = useCallback(() => {
-    scheduleSeqRef.current += 1;
-    endsAtRef.current = null;
-    // The alert has fired (or is about to): nothing to cancel.
-    notificationIdRef.current = null;
-    setRemainingSeconds(0);
-    setStatus("ready");
-    success();
-    onCompleteRef.current?.();
-  }, []);
+  const alertFor = useCallback(
+    (next: RestNextSet | null): RestAlert => ({
+      title: notificationTitle,
+      body: notificationBody,
+      channelName,
+      subtitle: next
+        ? t("workout.rest.nextUp", { exercise: next.exercise, n: next.setNumber })
+        : null,
+      color: notificationColor,
+    }),
+    [channelName, notificationBody, notificationColor, notificationTitle, t]
+  );
 
-  const syncRemaining = useCallback(() => {
-    const endsAt = endsAtRef.current;
-    if (endsAt === null) return;
-    const next = computeRemainingSeconds(endsAt, Date.now());
-    if (next <= 0) {
-      finishCountdown();
-    } else {
-      setRemainingSeconds(next);
-    }
-  }, [finishCountdown]);
-
-  useEffect(() => {
-    if (status !== "resting") return;
-
-    const timer = setInterval(syncRemaining, TICK_INTERVAL_MS);
-    const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
-      if (nextState === "active") syncRemaining();
-    });
-
-    return () => {
-      clearInterval(timer);
-      sub.remove();
-    };
-  }, [status, syncRemaining]);
-
-  useEffect(() => {
-    return () => {
-      cancelPendingNotification();
-    };
-  }, [cancelPendingNotification]);
+  const { start: startRest, adjust: adjustRest, skip: skipRest, acknowledge: ack } = context;
+  const nextSet = timer?.nextSet ?? null;
+  const mine = timer !== null;
 
   const start = useCallback(
     (seconds?: number, next?: RestNextSet | null) => {
-      const duration = clampRestSeconds(seconds ?? resolvedDefaultSeconds);
-      endsAtRef.current = Date.now() + duration * 1000;
-      nextSetRef.current = next ?? null;
-      setTotalSeconds(duration);
-      setRemainingSeconds(duration);
-      setStatus("resting");
-      scheduleFor(duration);
+      startRest({
+        workoutId,
+        seconds: seconds ?? resolvedDefaultSeconds,
+        nextSet: next ?? null,
+        alert: alertFor(next ?? null),
+      });
     },
-    [resolvedDefaultSeconds, scheduleFor]
+    [alertFor, resolvedDefaultSeconds, startRest, workoutId]
   );
 
   const adjust = useCallback(
     (deltaSeconds: number) => {
-      if (status !== "resting" || endsAtRef.current === null) return;
-      const now = Date.now();
-      const nextEndsAt = adjustEndsAt(endsAtRef.current, deltaSeconds, now);
-      const nextRemaining = computeRemainingSeconds(nextEndsAt, now);
-
-      if (nextRemaining <= 0) {
-        cancelPendingNotification();
-        finishCountdown();
-        return;
-      }
-
-      endsAtRef.current = nextEndsAt;
-      setRemainingSeconds(nextRemaining);
-      setTotalSeconds((prev) => Math.max(prev, nextRemaining));
-      scheduleFor(nextRemaining);
+      if (status !== "resting") return;
+      adjustRest(deltaSeconds, alertFor(nextSet));
     },
-    [cancelPendingNotification, finishCountdown, scheduleFor, status]
+    [adjustRest, alertFor, nextSet, status]
   );
 
+  // Another workout's rest is left alone (the provider clears it if that workout is gone).
   const skip = useCallback(() => {
-    cancelPendingNotification();
-    endsAtRef.current = null;
-    setRemainingSeconds(0);
-    setStatus("idle");
-  }, [cancelPendingNotification]);
+    if (mine) skipRest();
+  }, [mine, skipRest]);
 
   const acknowledge = useCallback(() => {
-    if (status !== "ready") return;
-    setRemainingSeconds(0);
-    setStatus("idle");
-  }, [status]);
-
-  const reset = skip;
+    if (status === "ready") ack();
+  }, [ack, status]);
 
   return {
     status,
@@ -231,6 +147,6 @@ export function useRestTimer(options?: UseRestTimerOptions): UseRestTimerResult 
     adjust,
     skip,
     acknowledge,
-    reset,
+    reset: skip,
   };
 }

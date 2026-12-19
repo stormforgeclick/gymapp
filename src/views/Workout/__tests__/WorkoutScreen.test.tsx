@@ -1,5 +1,7 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
+import { Text } from "react-native";
 
 import { useProgressSessions } from "@/hooks/api/progress";
 import { useRoutines } from "@/hooks/api/routines";
@@ -23,6 +25,7 @@ import {
   getRestAlertsPermission,
   scheduleRestNotification,
 } from "@/lib/restNotifications";
+import { RestTimerProvider } from "@/providers/RestTimerProvider";
 import { makeSet, makeWorkoutExercise } from "@/test-utils/factories";
 import WorkoutScreen from "..";
 
@@ -196,7 +199,8 @@ const setup = async ({
   (useDiscardWorkout as jest.Mock).mockReturnValue(mutations.discard);
   (useAddWorkoutExercise as jest.Mock).mockReturnValue(mutations.addExercise);
   (useSwapWorkoutExercise as jest.Mock).mockReturnValue(mutations.swap);
-  const view = await render(<WorkoutScreen />);
+  // The rest timer lives above the navigator, so it outlives the screen.
+  const view = await render(<WorkoutScreen />, { wrapper: RestTimerProvider });
   return { ...mutations, view };
 };
 
@@ -208,8 +212,10 @@ const removeButton = (n: number) =>
   screen.getByRole("button", { name: `Eliminar serie ${n}` });
 
 describe("WorkoutScreen", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
+    // The rest is kept on the phone; each test starts without one.
+    await AsyncStorage.clear();
   });
 
   describe("planned repetitions", () => {
@@ -689,10 +695,11 @@ describe("WorkoutScreen", () => {
         makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
         makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
       ];
-      const { view } = await setup({ exercises: [bench(sets)] });
+      const mutations = await setup({ exercises: [bench(sets)] });
       showData([bench([{ ...sets[0], reps: 10, completed: true }, sets[1]])]);
       await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
-      await view.rerender(<WorkoutScreen />);
+      await mutations.view.rerender(<WorkoutScreen />);
+      return mutations;
     };
 
     it.each(["blocked", "askable"])(
@@ -792,12 +799,70 @@ describe("WorkoutScreen", () => {
       expect(enableRestAlerts).not.toHaveBeenCalled();
     });
 
-    it("clears the rest notification when the workout screen goes away mid-rest", async () => {
-      await startResting();
+    // S2 (T2): the rest outlives the screen; before, leaving it cancelled the end alert.
+    it("keeps the rest alert when the workout screen goes away mid-rest, and shows the same time left on return", async () => {
+      const { view } = await startResting();
+      expect(screen.getByText("1:30")).toBeTruthy();
+
+      // Another tab or screen takes the workout screen's place.
+      await view.rerender(<Text>otra pantalla</Text>);
+      expect(screen.queryByText("Descanso")).toBeNull();
       expect(cancelRestNotification).not.toHaveBeenCalled();
 
-      await screen.unmount();
+      await act(async () => {
+        jest.advanceTimersByTime(20_000);
+      });
+      expect(cancelRestNotification).not.toHaveBeenCalled();
+
+      await view.rerender(<WorkoutScreen />);
+      expect(screen.getByText("Descanso")).toBeTruthy();
+      expect(screen.getByText("1:10")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Iniciar serie 2" })).toBeTruthy();
+    });
+
+    const closeWith = async (label: string) => {
+      await fireEvent.press(screen.getByRole("button", { name: "Salir del entrenamiento" }));
+      const leave = mockShowDialog.mock.calls[0][0];
+      await act(async () =>
+        leave.actions.find((a: { label: string }) => a.label === label).onPress()
+      );
+    };
+
+    it("keeps the rest and its alert when the workout is kept for later", async () => {
+      await startResting();
+
+      await closeWith("Seguir después");
+
+      expect(cancelRestNotification).not.toHaveBeenCalled();
+      expect(screen.getByText("1:30")).toBeTruthy();
+    });
+
+    it("clears the rest and cancels its alert when the workout is discarded", async () => {
+      const { discard } = await startResting();
+
+      await closeWith("Descartar entrenamiento");
+      const confirm = mockShowDialog.mock.calls[1][0];
+      await act(async () =>
+        confirm.actions.find((a: { variant?: string }) => a.variant === "destructive").onPress()
+      );
+
+      expect(discard.mutate).toHaveBeenCalledWith("w1", expect.anything());
       expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+      expect(screen.queryByText("Descanso")).toBeNull();
+    });
+
+    it("clears the rest and cancels its alert when the workout is finished", async () => {
+      const { finish } = await startResting();
+
+      await fireEvent.press(screen.getAllByRole("button", { name: "Terminar" })[0]);
+      const confirm = mockShowDialog.mock.calls[0][0];
+      await act(async () =>
+        confirm.actions.find((a: { label: string }) => a.label === "Terminar de todos modos").onPress()
+      );
+
+      expect(finish.mutate).toHaveBeenCalledWith("w1", expect.anything());
+      expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+      expect(screen.queryByText("Descanso")).toBeNull();
     });
 
     it("adjusts (-15s / +15s) and skips the rest timer", async () => {

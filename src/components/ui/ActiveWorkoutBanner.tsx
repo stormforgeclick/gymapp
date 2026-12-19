@@ -16,6 +16,8 @@ import { useActiveWorkout } from "@/hooks/api/workouts";
 import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
+import { formatRestTime } from "@/lib/restTimer";
+import { useRestTimerContext } from "@/providers/RestTimerProvider";
 
 const makeStyles = (c: ThemeColors) => ({
   card: {
@@ -45,7 +47,10 @@ const makeStyles = (c: ThemeColors) => ({
   },
 });
 
-/** Shown only while the user has an unfinished workout; tapping resumes it. */
+/**
+ * Shown only while the user has an unfinished workout; tapping resumes it. While that
+ * workout's rest runs it shows the time left ("Descanso 1:12"), updated every second.
+ */
 const ActiveWorkoutBanner = () => {
   const router = useRouter();
   const theme = useTheme();
@@ -54,6 +59,7 @@ const ActiveWorkoutBanner = () => {
 
   const { data: workout } = useActiveWorkout();
   const { data: routines } = useRoutines(language);
+  const restTimer = useRestTimerContext();
 
   const routine = routines?.find((r) => r.id === workout?.routine_id);
   const color = useRoutineColor(routine?.color ?? RoutineColors.routineOne);
@@ -61,6 +67,13 @@ const ActiveWorkoutBanner = () => {
   if (!workout) return null;
 
   const name = routine?.name ?? t("workout.title");
+  const rest =
+    restTimer?.status === "resting" && restTimer.timer?.workoutId === workout.id
+      ? t("workout.rest.banner", { time: formatRestTime(restTimer.remainingSeconds) })
+      : null;
+  const label = [t("workout.inProgress"), rest, name, t("workout.continue")]
+    .filter(Boolean)
+    .join(". ");
 
   return (
     <Pressable
@@ -68,15 +81,21 @@ const ActiveWorkoutBanner = () => {
         router.push({ pathname: "/workout/[id]", params: { id: workout.id } })
       }
       accessibilityRole="button"
-      accessibilityLabel={`${t("workout.inProgress")}. ${name}. ${t("workout.continue")}`}
+      accessibilityLabel={label}
       style={({ pressed }) => [styles.card, pressed && { opacity: Opacity.pressed }]}
     >
       <View style={[styles.stripe, { backgroundColor: color }]} />
 
       <View style={styles.texts}>
-        <ThemedText type="overline" tone="secondary">
-          {t("workout.inProgress")}
-        </ThemedText>
+        {rest ? (
+          <ThemedText type="overline" tone="accent" tabular>
+            {rest}
+          </ThemedText>
+        ) : (
+          <ThemedText type="overline" tone="secondary">
+            {t("workout.inProgress")}
+          </ThemedText>
+        )}
         <ThemedText type="bodyStrong" numberOfLines={1}>
           {name}
         </ThemedText>

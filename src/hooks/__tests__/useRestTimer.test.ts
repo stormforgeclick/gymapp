@@ -1,10 +1,13 @@
-import { act, renderHook } from "@testing-library/react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { act, render, renderHook, screen } from "@testing-library/react-native";
 import * as Haptics from "expo-haptics";
-import { AppState, type AppStateStatus } from "react-native";
+import { createElement } from "react";
+import { AppState, Text, type AppStateStatus } from "react-native";
 
 import { useMyProfile } from "@/hooks/api/profile";
 import { cancelRestNotification, scheduleRestNotification } from "@/lib/restNotifications";
-import { useRestTimer, type UseRestTimerOptions } from "../useRestTimer";
+import { RestTimerProvider } from "@/providers/RestTimerProvider";
+import { useRestTimer, type UseRestTimerOptions, type UseRestTimerResult } from "../useRestTimer";
 
 jest.mock("@/lib/supabase", () => ({ supabase: {} }));
 jest.mock("expo-localization", () => ({
@@ -31,7 +34,13 @@ jest.mock("expo-haptics", () => ({
 
 let appStateListeners: ((state: AppStateStatus) => void)[] = [];
 
-beforeEach(() => {
+// The countdown lives in the provider above the navigator; the hook reads and drives it.
+const renderTimer = (options?: UseRestTimerOptions) =>
+  renderHook(() => useRestTimer(options), { wrapper: RestTimerProvider });
+
+beforeEach(async () => {
+  // The rest is kept on the phone; each test starts without one.
+  await AsyncStorage.clear();
   jest.useFakeTimers();
   jest.setSystemTime(new Date("2026-12-13T12:00:00.000Z"));
   jest.clearAllMocks();
@@ -57,21 +66,21 @@ afterEach(() => {
 describe("useRestTimer", () => {
   it("reads the profile rest duration, falls back to 90s when absent, and honors override", async () => {
     (useMyProfile as jest.Mock).mockReturnValue({ data: undefined });
-    const fallback = await renderHook(() => useRestTimer());
+    const fallback = await renderTimer();
     expect(fallback.result.current.defaultSeconds).toBe(90);
     expect(fallback.result.current.status).toBe("idle");
 
     (useMyProfile as jest.Mock).mockReturnValue({ data: { rest_timer_seconds: 120 } });
-    const fromProfile = await renderHook(() => useRestTimer());
+    const fromProfile = await renderTimer();
     expect(fromProfile.result.current.defaultSeconds).toBe(120);
 
-    const overridden = await renderHook(() => useRestTimer({ defaultSeconds: 45 }));
+    const overridden = await renderTimer({ defaultSeconds: 45 });
     expect(overridden.result.current.defaultSeconds).toBe(45);
   });
 
   it("starts resting, schedules notification, counts down to ready, plays haptic, and calls onComplete once", async () => {
     const onComplete = jest.fn();
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 30, onComplete }));
+    const { result } = await renderTimer({ defaultSeconds: 30, onComplete });
 
     await act(async () => {
       result.current.start();
@@ -110,9 +119,7 @@ describe("useRestTimer", () => {
 
   // S1: "Siguiente: {ejercicio} · serie {n}" on the rest-complete alert, in the accent color.
   it("shows the next set as subtitle and the accent color, and keeps them when the rest is adjusted", async () => {
-    const { result } = await renderHook(() =>
-      useRestTimer({ defaultSeconds: 60, notificationColor: "#4D6600" })
-    );
+    const { result } = await renderTimer({ defaultSeconds: 60, notificationColor: "#4D6600" });
 
     await act(async () => {
       result.current.start(undefined, { exercise: "Press inclinado", setNumber: 3 });
@@ -151,7 +158,7 @@ describe("useRestTimer", () => {
   it("keeps counting when the notification fails", async () => {
     (scheduleRestNotification as jest.Mock).mockRejectedValue(new Error("native"));
     const onComplete = jest.fn();
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 15, onComplete }));
+    const { result } = await renderTimer({ defaultSeconds: 15, onComplete });
 
     await act(async () => {
       result.current.start();
@@ -166,7 +173,7 @@ describe("useRestTimer", () => {
 
   it("adjusts remaining time (+15 / -15), reschedules notification, and finishes immediately when adjusted to 0", async () => {
     const onComplete = jest.fn();
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 30, onComplete }));
+    const { result } = await renderTimer({ defaultSeconds: 30, onComplete });
 
     // Calling adjust while idle is a no-op.
     await act(async () => {
@@ -201,7 +208,7 @@ describe("useRestTimer", () => {
   });
 
   it("skips, resets, and acknowledges ready state while cancelling scheduled notifications", async () => {
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 60 }));
+    const { result } = await renderTimer({ defaultSeconds: 60 });
 
     await act(async () => {
       result.current.start();
@@ -245,7 +252,7 @@ describe("useRestTimer", () => {
         })
     );
 
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 45 }));
+    const { result } = await renderTimer({ defaultSeconds: 45 });
 
     await act(async () => {
       result.current.start();
@@ -263,7 +270,7 @@ describe("useRestTimer", () => {
 
   it("syncs immediately when returning from background via AppState", async () => {
     const onComplete = jest.fn();
-    const { result } = await renderHook(() => useRestTimer({ defaultSeconds: 30, onComplete }));
+    const { result } = await renderTimer({ defaultSeconds: 30, onComplete });
 
     await act(async () => {
       result.current.start();
@@ -280,17 +287,30 @@ describe("useRestTimer", () => {
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 
-  it("cancels pending notification on unmount", async () => {
-    const { result, unmount } = await renderHook(
-      (props: UseRestTimerOptions) => useRestTimer(props),
-      { initialProps: { defaultSeconds: 45 } }
-    );
+  // S2 (T2): the rest outlives the screen that started it. Before, unmounting the hook
+  // cancelled the end alert; now only skip/reset (or the provider's own clears) do.
+  it("keeps the pending notification and the countdown when the screen using it unmounts", async () => {
+    let timer!: UseRestTimerResult;
+    const Screen = () => {
+      timer = useRestTimer({ defaultSeconds: 45 });
+      return createElement(Text, null, `${timer.status} ${timer.formatted}`);
+    };
+    const tree = (showScreen: boolean) =>
+      createElement(RestTimerProvider, null, showScreen ? createElement(Screen) : null);
 
+    const view = await render(tree(true));
     await act(async () => {
-      result.current.start();
+      timer.start();
     });
 
-    await unmount();
-    expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+    await view.rerender(tree(false));
+    expect(cancelRestNotification).not.toHaveBeenCalled();
+
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+    await view.rerender(tree(true));
+    expect(screen.getByText("resting 0:30")).toBeTruthy();
+    expect(cancelRestNotification).not.toHaveBeenCalled();
   });
 });
