@@ -547,6 +547,7 @@ export const en: Translations = {
       alarmOff: "The alarm won't ring: turn on notifications.",
       enableAlerts: "Turn on alerts",
       openSettingsHint: "Opens your phone settings",
+      banner: "Rest {time}",
     },
     close: "Leave workout",
     colSet: "SET",

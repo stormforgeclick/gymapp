@@ -199,7 +199,8 @@ const WorkoutScreen = () => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const scrollRef = useRef<ScrollView>(null);
   const setDraftsRef = useRef<Record<string, Required<SetDraft>>>({});
-  const restTimer = useRestTimer({ notificationColor: theme.accentText });
+  // The rest lives above the navigator: it keeps counting, and its alert stays, after leaving.
+  const restTimer = useRestTimer({ workoutId, notificationColor: theme.accentText });
 
   if (selectedIndex === null && exerciseData) {
     setSelectedIndex(getResumeIndex(exerciseData));
@@ -258,8 +259,8 @@ const WorkoutScreen = () => {
   const showSaveError = () =>
     toast.show(t("workout.toast.saveError"), { tone: "error" });
 
+  // Leaving keeps the rest running (it shows in the active-workout banner).
   const leave = () => {
-    restTimer.reset();
     if (router.canGoBack()) router.back();
     else router.replace("/(tabs)");
   };
@@ -413,6 +414,7 @@ const WorkoutScreen = () => {
             }
             discardWorkout.mutate(workoutId, {
               onSuccess: () => {
+                restTimer.reset();
                 toast.show(t("workout.toast.discarded"));
                 leave();
               },
