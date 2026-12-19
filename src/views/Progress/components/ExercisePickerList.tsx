@@ -3,6 +3,7 @@ import { useState, type ComponentType } from "react";
 import { FlatList, Pressable, View, type FlatListProps, type TextInputProps } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
+import type { ScrollWatchHandlers } from "@/components/ui/sheet";
 import TextField from "@/components/ui/TextField";
 import { IconSize, Opacity, Radius, Spacing, type ThemeColors } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -21,6 +22,8 @@ interface ExercisePickerListProps {
   TextInputComponent?: ComponentType<TextInputProps>;
   /** Room under the last row, for the bottom of the screen. */
   bottomInset?: number;
+  /** Scroll and touch events to watch, e.g. to tell a tap from a touch that stops a fling. */
+  scrollHandlers?: Partial<ScrollWatchHandlers>;
 }
 
 const TREND_ICON = {
@@ -72,6 +75,7 @@ const ExercisePickerList = ({
   ListComponent = FlatList,
   TextInputComponent,
   bottomInset = 0,
+  scrollHandlers,
 }: ExercisePickerListProps) => {
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
@@ -82,6 +86,7 @@ const ExercisePickerList = ({
 
   return (
     <ListComponent
+      {...scrollHandlers}
       data={visible}
       keyExtractor={(item) => item.exerciseId}
       keyboardShouldPersistTaps="handled"

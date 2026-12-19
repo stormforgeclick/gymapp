@@ -8,6 +8,7 @@ import {
 } from "react-native";
 
 import EmptyState from "@/components/ui/EmptyState";
+import type { ScrollWatchHandlers } from "@/components/ui/sheet";
 import { useTheme } from "@/hooks/use-theme";
 import { useT } from "@/i18n";
 import ExerciseCard from "./ExerciseCard";
@@ -42,6 +43,8 @@ interface ExercisesListProps {
   ListHeaderComponent?: FlatListProps<Exercise>["ListHeaderComponent"];
   stickyHeaderIndices?: FlatListProps<Exercise>["stickyHeaderIndices"];
   contentContainerStyle?: FlatListProps<Exercise>["contentContainerStyle"];
+  /** Scroll and touch events to watch, e.g. to tell a tap from a touch that stops a fling. */
+  scrollHandlers?: Partial<ScrollWatchHandlers>;
 }
 
 const SKELETON_DATA: Exercise[] = Array.from({ length: 6 }, (_, index) => ({
@@ -81,6 +84,7 @@ const ExercisesList = ({
   ListHeaderComponent,
   stickyHeaderIndices,
   contentContainerStyle,
+  scrollHandlers,
 }: ExercisesListProps) => {
   const List = (ListComponent ?? FlatList) as ListComponentType;
   const theme = useTheme();
@@ -104,6 +108,7 @@ const ExercisesList = ({
 
   return (
     <List
+      {...scrollHandlers}
       data={exercises}
       keyExtractor={keyOf}
       contentContainerStyle={[
