@@ -528,7 +528,6 @@ export const en: Translations = {
     next: "Next",
     nextSet: "Next · Set {n}/{total}",
     nextExercise: "Next exercise",
-    startSet: "Start set {n}",
     rest: {
       title: "Rest",
       nextSetHint: "Up next: set {n}",

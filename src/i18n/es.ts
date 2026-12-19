@@ -534,7 +534,6 @@ export const es = {
     next: "Siguiente",
     nextSet: "Siguiente · Serie {n}/{total}",
     nextExercise: "Siguiente ejercicio",
-    startSet: "Iniciar serie {n}",
     rest: {
       title: "Descanso",
       nextSetHint: "Siguiente: serie {n}",
