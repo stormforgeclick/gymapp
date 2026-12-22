@@ -95,12 +95,13 @@ describe("QueryProvider", () => {
     onlineManager.setOnline(true);
   });
 
-  it("keeps on the phone only the workout and the changes waiting", async () => {
+  it("keeps on the phone only the workout, Home's routines and splits, and the changes waiting", async () => {
     await closeWithAPendingChange();
 
     const { clientState } = await stored();
     expect(clientState.queries.map((query: { queryKey: unknown }) => query.queryKey)).toEqual([
       ["activeWorkout"],
+      ["routines", "es"],
       keyEs,
     ]);
     expect(clientState.mutations[0]).toMatchObject({
@@ -108,6 +109,42 @@ describe("QueryProvider", () => {
       scope: { id: "workout:w1" },
       state: { variables: { workoutId: "w1", setId: "s1", patch: { reps: 9 } } },
     });
+  });
+
+  // S3: opened offline, Home shows the routines it last saw.
+  it("brings back the routines and splits Home last saw when the app opens offline", async () => {
+    const before = newClient();
+    const view = await open(before);
+    const routines = [{ id: "r1", name: "Empuje", color: "#C8FF00", quantity: 3, tags: [], split_id: "s1" }];
+    const splits = [{ id: "s1", name: "PPL", is_active: true }];
+    await act(async () => {
+      before.setQueryData(["routines", "es"], routines);
+      before.setQueryData(["splits"], splits);
+      // Not something Home needs to open offline.
+      before.setQueryData(["lastWorkouts"], []);
+    });
+    await waitFor(
+      async () =>
+        expect(
+          (await stored())?.clientState.queries.map((query: { queryKey: unknown }) => query.queryKey)
+        ).toEqual([
+          ["routines", "es"],
+          ["splits"],
+        ]),
+      { timeout: 3000 }
+    );
+    await view.unmount();
+    before.clear();
+    await act(async () => onlineManager.setOnline(false));
+
+    const after = newClient();
+    await open(after);
+
+    expect(after.getQueryData(["routines", "es"])).toEqual(routines);
+    expect(after.getQueryData(["splits"])).toEqual(splits);
+    // Kept in memory as long as the save, so the next save still has them.
+    expect(after.getQueryCache().find({ queryKey: ["routines", "es"] })?.gcTime).toBe(Infinity);
+    expect(after.getQueryCache().find({ queryKey: ["splits"] })?.gcTime).toBe(Infinity);
   });
 
   // Nothing of the first session is in memory: only what was saved on the phone.

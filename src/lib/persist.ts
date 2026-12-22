@@ -10,14 +10,15 @@ export const PERSIST_BUSTER = "workout-offline-2";
 /**
  * A save is never dropped for its age: it holds the changes logged offline, which
  * must reach the database however long the phone stays without connection. It is
- * small (the open workout and those changes) and `PERSIST_BUSTER` drops one of an
- * older shape. The saved queries stay in memory as long (their `gcTime`).
+ * small (the open workout, those changes, and Home's routines and splits) and
+ * `PERSIST_BUSTER` drops one of an older shape. Adding Home's lists did not change
+ * the shape: an older save simply has none, so the buster stays. The saved queries stay in memory as long (their `gcTime`).
  */
 export const PERSIST_MAX_AGE = Infinity;
 
 /**
- * Saves part of the React Query cache on the phone, so a workout and the changes
- * not yet uploaded survive closing the app. What is saved is decided by
+ * Saves part of the React Query cache on the phone, so a workout, the changes
+ * not yet uploaded and Home's routines survive closing the app. What is saved is decided by
  * `QueryProvider`.
  */
 export const queryPersister = createAsyncStoragePersister({

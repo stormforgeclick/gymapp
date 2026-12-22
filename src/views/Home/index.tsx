@@ -46,6 +46,7 @@ const HomeScreen = () => {
     data: routines,
     isLoading: routinesLoading,
     isError,
+    isPaused: routinesPaused,
     refetch,
   } = useActiveSplitRoutines(language);
   const { data: activeWorkout, isLoading: activeLoading } = useActiveWorkout();
@@ -87,6 +88,18 @@ const HomeScreen = () => {
           title={t("routines.loadError")}
           actionLabel={t("common.retry")}
           onAction={() => refetch()}
+        />
+      );
+    }
+
+    // Offline with nothing kept on the phone the routines are unknown, not
+    // missing: they load on their own once the connection is back.
+    if (routinesPaused) {
+      return (
+        <EmptyState
+          icon="cloud-off-outline"
+          title={t("home.offlineTitle")}
+          description={t("home.offlineMessage")}
         />
       );
     }
