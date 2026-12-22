@@ -43,4 +43,31 @@ describe("durationMinutes", () => {
   it("never goes below zero when the clock was off", () => {
     expect(durationMinutes("2026-11-20T10:00:00Z", "2026-11-20T09:00:00Z")).toBe(0);
   });
+
+  // "Cuenta hasta que tocas "Terminar", no hasta tu última serie."
+  it("ends at the last set checked, not when the workout was finished", () => {
+    expect(
+      durationMinutes("2026-11-20T09:00:00Z", "2026-11-20T09:52:00Z", [
+        "2026-11-20T09:10:00Z",
+        "2026-11-20T09:35:00Z",
+        null,
+        "2026-11-20T09:20:00Z",
+      ])
+    ).toBe(35);
+  });
+
+  it("ends when the workout was finished when no set has a time", () => {
+    expect(durationMinutes("2026-11-20T09:00:00Z", "2026-11-20T09:52:00Z", [])).toBe(52);
+    expect(durationMinutes("2026-11-20T09:00:00Z", "2026-11-20T09:52:00Z", [null, undefined])).toBe(52);
+  });
+
+  // "Uno dice 1,268 min y sus series ocuparon 35."
+  it("gives 35 minutes to a workout finished 1,268 minutes after it started whose sets took 35", () => {
+    const start = Date.parse("2026-11-20T09:00:00Z");
+    const minutes = (count: number) => new Date(start + count * 60_000).toISOString();
+
+    expect(
+      durationMinutes(minutes(0), minutes(1268), [minutes(3), minutes(20), minutes(35)])
+    ).toBe(35);
+  });
 });

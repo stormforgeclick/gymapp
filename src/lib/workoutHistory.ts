@@ -35,7 +35,22 @@ export function totalsByWorkout(sessions: ProgressSession[]): Map<string, Workou
   return totals;
 }
 
-/** Whole minutes from start to finish, rounded; never negative. */
-export function durationMinutes(startedAt: string, finishedAt: string): number {
-  return Math.max(0, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / MINUTE_MS));
+/**
+ * How long a finished workout took, in whole minutes, rounded; never negative.
+ * It runs from the start to the last set checked, not to the moment "Terminar"
+ * was tapped: only when no set has a time does it end at `finishedAt`.
+ *
+ * @param completedTimes When each set of the workout was checked; null or missing for a set without a time.
+ */
+export function durationMinutes(
+  startedAt: string,
+  finishedAt: string,
+  completedTimes: readonly (string | null | undefined)[] = []
+): number {
+  const lastSet = completedTimes.reduce<number | null>((latest, value) => {
+    const time = value ? Date.parse(value) : NaN;
+    return Number.isNaN(time) || (latest !== null && latest >= time) ? latest : time;
+  }, null);
+  const end = lastSet ?? Date.parse(finishedAt);
+  return Math.max(0, Math.round((end - Date.parse(startedAt)) / MINUTE_MS));
 }
