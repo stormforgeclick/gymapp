@@ -35,6 +35,10 @@ export const useActiveSplit = () => {
 /**
  * Routines of the active split. `useRoutines` still returns every routine,
  * because a workout in progress can belong to another split.
+ *
+ * `isPaused` is true when there is nothing to show because a read waits for the
+ * connection (offline with nothing kept on the phone): the list is unknown, not
+ * empty.
  */
 export const useActiveSplitRoutines = (language: Language) => {
   const routines = useRoutines(language);
@@ -54,6 +58,7 @@ export const useActiveSplitRoutines = (language: Language) => {
     ...routines,
     data,
     isLoading: routines.isLoading || splits.isLoading,
+    isPaused: data === undefined && (routines.isPaused || splits.isPaused),
   };
 };
 

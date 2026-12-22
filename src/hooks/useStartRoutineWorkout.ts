@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 
 import { useRoutines } from "@/hooks/api/routines";
@@ -40,6 +41,16 @@ export function useStartRoutineWorkout() {
   const showStartError = () =>
     toast.show(t("workout.startError"), { tone: "error" });
 
+  /**
+   * Starting (or discarding to start) needs the server: offline it would only
+   * wait, so the person is told instead. Read when tapped, not when rendered.
+   */
+  const refuseOffline = () => {
+    if (onlineManager.isOnline()) return false;
+    toast.show(t("workout.startOffline"), { tone: "error" });
+    return true;
+  };
+
   const showEmptyRoutine = (
     routine: StartableRoutine,
     onAddExercises?: () => void
@@ -62,7 +73,8 @@ export function useStartRoutineWorkout() {
       ],
     });
 
-  const startNew = (routine: StartableRoutine, onAddExercises?: () => void) =>
+  const startNew = (routine: StartableRoutine, onAddExercises?: () => void) => {
+    if (refuseOffline()) return;
     startWorkout.mutate(routine.id, {
       onSuccess: openWorkout,
       onError: (error) => {
@@ -75,6 +87,7 @@ export function useStartRoutineWorkout() {
         }
       },
     });
+  };
 
   const start = (routine: StartableRoutine, onAddExercises?: () => void) => {
     if (activeWorkout && activeWorkout.routine_id === routine.id) {
@@ -102,11 +115,13 @@ export function useStartRoutineWorkout() {
           {
             label: t("workout.discard"),
             variant: "destructive",
-            onPress: () =>
+            onPress: () => {
+              if (refuseOffline()) return;
               discardWorkout.mutate(activeWorkout.id, {
                 onSuccess: () => startNew(routine, onAddExercises),
                 onError: showStartError,
-              }),
+              });
+            },
           },
           { label: t("common.cancel"), variant: "cancel" },
         ],
@@ -119,7 +134,11 @@ export function useStartRoutineWorkout() {
 
   return {
     start,
-    isStarting: startWorkout.isPending || discardWorkout.isPending,
+    // One that ended up waiting for the connection (it dropped right after the
+    // check) does not lock the buttons.
+    isStarting:
+      (startWorkout.isPending && !startWorkout.isPaused) ||
+      (discardWorkout.isPending && !discardWorkout.isPaused),
     activeRoutineId: activeWorkout?.routine_id ?? null,
   };
 }

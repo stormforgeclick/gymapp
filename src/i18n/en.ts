@@ -106,6 +106,8 @@ export const en: Translations = {
     startA11y: "Start {title}",
     go: "Go",
     goA11y: "Start {title}",
+    offlineTitle: "No connection",
+    offlineMessage: "Connect to see your routines",
   },
 
   routines: {
@@ -571,6 +573,7 @@ export const en: Translations = {
     start: "Start workout",
     resume: "Continue workout",
     startError: "Couldn't start the workout",
+    startOffline: "You need a connection to start a workout",
     emptyTitle: "Routine has no exercises",
     emptyMessage:
       "{name} has no exercises. Add at least one to be able to start it.",
