@@ -150,6 +150,27 @@ describe("HistoryScreen", () => {
     ).toBeTruthy();
   });
 
+  // "Uno dice 1,268 min y sus series ocuparon 35."
+  it("times a workout up to its last set, not up to when it was finished", async () => {
+    await setup({
+      pages: [
+        [
+          {
+            id: "long",
+            routine_id: "r1",
+            // Finished 1,268 minutes after it started; its sets took 35.
+            started_at: at(11, 20, 9),
+            finished_at: at(11, 21, 6, 8),
+            completed_times: [at(11, 20, 9, 3), at(11, 20, 9, 35), at(11, 20, 9, 20)],
+          },
+        ],
+      ],
+      sessions: [],
+    });
+
+    expect(screen.getByText("35 min · 0 series · 0 kg")).toBeTruthy();
+  });
+
   // "Alinea los entrenamientos para que tome el dia en el que se hicieron la mayoria de series"
   it("dates a workout by the day most of its sets were checked", async () => {
     await setup({

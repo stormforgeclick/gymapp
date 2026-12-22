@@ -116,6 +116,33 @@ describe("WorkoutSummaryScreen", () => {
     expect(screen.getByLabelText("Series: 3")).toBeTruthy();
   });
 
+  // "Uno dice 1,268 min y sus series ocuparon 35."
+  it("times the workout up to its last set, not up to when it was finished", async () => {
+    const start = Date.parse(finishedWorkout.started_at);
+    const minutes = (count: number) => new Date(start + count * 60_000).toISOString();
+    (useWorkout as jest.Mock).mockReturnValue({
+      data: { ...finishedWorkout, finished_at: minutes(1268) },
+      isLoading: false,
+      isError: false,
+      refetch: refetchWorkout,
+    });
+    (useProgressSessions as jest.Mock).mockReturnValue({
+      data: sessions.map((session) =>
+        session.workout_id === "w3"
+          ? { ...session, checked_times: [minutes(3), minutes(20), minutes(35)] }
+          : session
+      ),
+      isLoading: false,
+      isFetching: false,
+      isError: false,
+      refetch: refetchSessions,
+    });
+    (useRoutines as jest.Mock).mockReturnValue({ data: [] });
+    await render(<WorkoutSummaryScreen />);
+
+    expect(screen.getByLabelText("Duración: 35 min")).toBeTruthy();
+  });
+
   it("compares the workout with the last one of the routine", async () => {
     await setup();
 

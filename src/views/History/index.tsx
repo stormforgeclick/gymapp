@@ -102,7 +102,7 @@ const HistoryScreen = ({ now: nowProp }: HistoryScreenProps) => {
           now
         )}
         routine={routine}
-        durationMinutes={durationMinutes(item.started_at, finishedAt)}
+        durationMinutes={durationMinutes(item.started_at, finishedAt, item.completed_times)}
         totals={totals.get(item.id) ?? NO_TOTALS}
         onPress={() => router.push({ pathname: "/history/[id]", params: { id: item.id } })}
       />

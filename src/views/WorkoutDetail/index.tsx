@@ -95,12 +95,20 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
   const row = workout.data;
   const sessions = progress.data;
   const finishedAt = row?.finished_at ?? null;
+  // When each checked set was checked: the day the workout counts on and where its duration ends.
+  const completedTimes = useMemo(
+    () =>
+      (exercises.data ?? []).flatMap((exercise) =>
+        exercise.sets.filter((set) => set.completed).map((set) => set.completed_at)
+      ),
+    [exercises.data]
+  );
   const summary = useMemo(
     () =>
       row && finishedAt && sessions
-        ? summarizeWorkout(sessions, { ...row, finished_at: finishedAt })
+        ? summarizeWorkout(sessions, { ...row, finished_at: finishedAt, completed_times: completedTimes })
         : null,
-    [row, finishedAt, sessions]
+    [row, finishedAt, sessions, completedTimes]
   );
   const routineName = routines?.find((routine) => routine.id === row?.routine_id)?.name;
 
@@ -157,17 +165,7 @@ const WorkoutDetailScreen = ({ now: nowProp }: WorkoutDetailScreenProps) => {
     });
 
   // The day it counts on: the day most of its checked sets were checked, as in the history.
-  const day = useMemo(
-    () =>
-      row &&
-      workoutDay(
-        row.started_at,
-        (exercises.data ?? []).flatMap((exercise) =>
-          exercise.sets.filter((set) => set.completed).map((set) => set.completed_at)
-        )
-      ),
-    [row, exercises.data]
-  );
+  const day = useMemo(() => row && workoutDay(row.started_at, completedTimes), [row, completedTimes]);
   const title =
     day && finishedAt ? formatWorkoutDate(day.toISOString(), dateLocale, now) : t("history.title");
 
