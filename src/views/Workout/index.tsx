@@ -43,7 +43,7 @@ import type {
   WorkoutExercise,
   WorkoutSetPatch,
 } from "@/hooks/api/workouts/queries";
-import { useRestTimer } from "@/hooks/useRestTimer";
+import { useRestTimer, type RestNextSet } from "@/hooks/useRestTimer";
 import { useRoutineColor, useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
 import { useT } from "@/i18n";
@@ -265,21 +265,36 @@ const WorkoutScreen = () => {
     else router.replace("/(tabs)");
   };
 
+  // Changing exercise never cuts the rest: it keeps running (or ready) until it is used.
   const handleSelectExercise = (nextIndex: number) => {
-    restTimer.reset();
     setSelectedIndex(nextIndex);
+  };
+
+  // The set to do after `setId` (of the exercise at `at`): the next pending set of that
+  // exercise, else the first pending set of a following exercise, else of an earlier one.
+  // null when the workout has nothing left to do.
+  const restNextAfter = (at: number, setId: string): RestNextSet | null => {
+    const order = exercises.map((_, i) => (at + i) % exercises.length);
+    for (const i of order) {
+      const item = exercises[i];
+      const next = item.sets.findIndex((set) => set.id !== setId && !set.completed);
+      if (next >= 0) return { exercise: capitalize(item.name), setNumber: next + 1 };
+    }
+    return null;
   };
 
   const handleUpdateSet = (setId: string, patch: WorkoutSetPatch) => {
     if (patch.completed === undefined && "weight" in patch && "reps" in patch) {
       delete setDraftsRef.current[setId];
     }
-    if (patch.completed === true && exercise) {
-      if (isLastSetOfExercise && activeSet?.id === setId) {
-        restTimer.reset();
-      } else if (restTimer.status === "ready") {
-        restTimer.acknowledge();
-      }
+    // One tap per set: checking a set in its row starts (or restarts) the rest, naming the
+    // next set, and stays on this exercise. Unchecking starts and cancels nothing.
+    const checked = exercise?.sets.find((set) => set.id === setId);
+    if (patch.completed === true && checked && !checked.completed) {
+      const next = restNextAfter(index, setId);
+      // The workout's last set: no rest after it.
+      if (next) restTimer.start(undefined, next);
+      else restTimer.reset();
     }
     updateSet.mutate({ setId, patch }, { onError: showSaveError });
   };
@@ -330,10 +345,7 @@ const WorkoutScreen = () => {
     // Offline it is added once the connection returns; the picker closes meanwhile.
     if (!sync.isOnline) {
       addExercise.mutate(gymbroExerciseId, {
-        onSuccess: (id) => {
-          restTimer.reset();
-          setPendingSelectId(id);
-        },
+        onSuccess: (id) => setPendingSelectId(id),
         onError: () => toast.show(t("workout.toast.addExerciseError"), { tone: "error" }),
       });
       toast.show(t("workout.toast.addExerciseQueued"));
@@ -341,7 +353,6 @@ const WorkoutScreen = () => {
     }
     try {
       const id = await addExercise.mutateAsync(gymbroExerciseId);
-      restTimer.reset();
       setPendingSelectId(id);
       toast.show(t("workout.toast.exerciseAdded"));
     } catch (error) {
@@ -440,18 +451,9 @@ const WorkoutScreen = () => {
       ],
     });
 
+  // One tap per set: even while resting (or once the rest ended) the button completes the
+  // active set, which restarts the rest with the full time.
   const handlePrimaryAction = () => {
-    if (restTimer.status === "resting") {
-      tapLight();
-      restTimer.skip();
-      return;
-    }
-    if (restTimer.status === "ready") {
-      tapLight();
-      restTimer.acknowledge();
-      return;
-    }
-
     if (activeSet && exercise) {
       Keyboard.dismiss();
       const placeholder = resolveSetPlaceholders(exercise.sets)[activeSetIndex]?.min ?? null;
@@ -476,7 +478,15 @@ const WorkoutScreen = () => {
             : null
         );
       } else if (!isLastExercise) {
-        restTimer.reset();
+        // The rest also runs between exercises; its alert names the next one's first set to do.
+        const nextExercise = exercises[index + 1];
+        const nextSetIndex = nextExercise.sets.findIndex((set) => !set.completed);
+        restTimer.start(
+          undefined,
+          nextSetIndex >= 0
+            ? { exercise: capitalize(nextExercise.name), setNumber: nextSetIndex + 1 }
+            : null
+        );
         setSelectedIndex(index + 1);
       } else {
         handleFinish(1);
@@ -487,21 +497,16 @@ const WorkoutScreen = () => {
     if (isLastExercise) {
       handleFinish();
     } else {
-      restTimer.reset();
       setSelectedIndex(index + 1);
     }
   };
 
   const primaryLabel =
-    restTimer.status === "resting" || restTimer.status === "ready"
-      ? activeSetNumber !== null
-        ? t("workout.startSet", { n: activeSetNumber })
-        : t("workout.nextExercise")
-      : activeSet && !isLastSetOfExercise
-        ? `${t("workout.nextSet", { n: activeSetIndex + 1, total: exercise.sets.length })}  →`
-        : !isLastExercise
-          ? `${t("workout.nextExercise")}  →`
-          : t("workout.finish");
+    activeSet && !isLastSetOfExercise
+      ? `${t("workout.nextSet", { n: activeSetIndex + 1, total: exercise.sets.length })}  →`
+      : !isLastExercise
+        ? `${t("workout.nextExercise")}  →`
+        : t("workout.finish");
 
   const renderBody = () => {
     if (isLoading) {

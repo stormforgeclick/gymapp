@@ -774,7 +774,9 @@ describe("WorkoutScreen", () => {
       expect(screen.getByText("EJERCICIO 1 DE 1")).toBeTruthy();
       expect(screen.getByText("Descanso")).toBeTruthy();
       expect(screen.getByText("1:30")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Iniciar serie 2" })).toBeTruthy();
+      // S2 amended (L6): one tap per set — the button keeps naming the set to do.
+      expect(screen.getByRole("button", { name: "Siguiente · Serie 2/3  →" })).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Iniciar serie/ })).toBeNull();
     });
 
     // S1: the rest-complete alert names the next set and uses the accent color; the permission is never asked here (#67).
@@ -817,7 +819,8 @@ describe("WorkoutScreen", () => {
       await view.rerender(<WorkoutScreen />);
       expect(screen.getByText("Descanso")).toBeTruthy();
       expect(screen.getByText("1:10")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Iniciar serie 2" })).toBeTruthy();
+      // The last set of the only exercise: the button finishes the workout.
+      expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
     });
 
     const closeWith = async (label: string) => {
@@ -889,31 +892,195 @@ describe("WorkoutScreen", () => {
       expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
     });
 
-    it("shows the ready banner when rest ends and starts the next set on press", async () => {
-      const sets = [
+    // S2 amended (L6): one tap per set, with the button or the row check.
+    describe("one tap per set", () => {
+      const threeSets = [
         makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
         makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
         makeSet({ id: "s3", position: 3, target_min_reps: 10 }),
       ];
-      const { view } = await setup({ exercises: [bench(sets)] });
+      const done = (set: (typeof threeSets)[number]) => ({ ...set, reps: 10, completed: true });
 
-      showData([bench([{ ...sets[0], reps: 10, completed: true }, sets[1], sets[2]])]);
-      await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/3  →" }));
-      await view.rerender(<WorkoutScreen />);
+      // Set 1 is done with the button and its rest is running.
+      const restAfterSet1 = async () => {
+        const mutations = await setup({ exercises: [bench(threeSets)] });
+        showData([bench([done(threeSets[0]), threeSets[1], threeSets[2]])]);
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/3  →" }));
+        await mutations.view.rerender(<WorkoutScreen />);
+        expect(screen.getByText("1:30")).toBeTruthy();
+        return mutations;
+      };
 
-      await act(async () => {
-        jest.advanceTimersByTime(90_000);
+      const expectRestartedForSet3 = () => {
+        expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(2);
+        expect(scheduleRestNotification).toHaveBeenLastCalledWith(
+          expect.objectContaining({ seconds: 90, subtitle: "Siguiente: Press banca · serie 3" })
+        );
+        expect(screen.getByText("Descanso")).toBeTruthy();
+        expect(screen.getByText("1:30")).toBeTruthy();
+      };
+
+      it("while resting, the button completes the active set and restarts the rest", async () => {
+        const { updateSet, view } = await restAfterSet1();
+        await act(async () => {
+          jest.advanceTimersByTime(30_000);
+        });
+        expect(screen.getByText("1:00")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Iniciar serie/ })).toBeNull();
+
+        showData([bench([done(threeSets[0]), done(threeSets[1]), threeSets[2]])]);
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 2/3  →" }));
+        await view.rerender(<WorkoutScreen />);
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: { completed: true, reps: 10 } },
+          expect.anything()
+        );
+        expectRestartedForSet3();
+        expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
       });
 
-      expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
-      expect(screen.getByText("Listo para la serie 2")).toBeTruthy();
+      it("keeps the finished card, without any tap, until the next set is completed with the button", async () => {
+        const { updateSet, view } = await restAfterSet1();
+        await act(async () => {
+          jest.advanceTimersByTime(90_000);
+        });
+        expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+        expect(screen.getByText("Listo para la serie 2")).toBeTruthy();
 
-      await fireEvent.press(screen.getByRole("button", { name: "Iniciar serie 2" }));
-      expect(screen.queryByText("¡Descanso terminado!")).toBeNull();
-      expect(screen.getByRole("button", { name: "Siguiente · Serie 2/3  →" })).toBeTruthy();
+        // Nothing to confirm: it simply stays.
+        await act(async () => {
+          jest.advanceTimersByTime(120_000);
+        });
+        expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Iniciar serie/ })).toBeNull();
+
+        showData([bench([done(threeSets[0]), done(threeSets[1]), threeSets[2]])]);
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 2/3  →" }));
+        await view.rerender(<WorkoutScreen />);
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: { completed: true, reps: 10 } },
+          expect.anything()
+        );
+        expect(screen.queryByText("¡Descanso terminado!")).toBeNull();
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(2);
+        expect(scheduleRestNotification).toHaveBeenLastCalledWith(
+          expect.objectContaining({ seconds: 90, subtitle: "Siguiente: Press banca · serie 3" })
+        );
+        expect(screen.getByText("1:30")).toBeTruthy();
+      });
+
+      it("a row check on a pending set starts the rest naming the next set, on the same exercise", async () => {
+        const squat = makeWorkoutExercise({
+          id: "we-2",
+          gymbro_exercise_id: "ge-2",
+          position: 2,
+          name: "sentadilla",
+          sets: [makeSet({ id: "s4", position: 1 })],
+        });
+        const { updateSet } = await setup({ exercises: [bench(threeSets), squat] });
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: expect.objectContaining({ completed: true }) },
+          expect.anything()
+        );
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(1);
+        expect(scheduleRestNotification).toHaveBeenCalledWith(
+          expect.objectContaining({ seconds: 90, subtitle: "Siguiente: Press banca · serie 1" })
+        );
+        expect(screen.getByText("Descanso")).toBeTruthy();
+        expect(screen.getByText("1:30")).toBeTruthy();
+        expect(screen.getByText("EJERCICIO 1 DE 2")).toBeTruthy();
+      });
+
+      it("a row check while resting restarts the rest with the full time", async () => {
+        const { updateSet } = await restAfterSet1();
+        await act(async () => {
+          jest.advanceTimersByTime(30_000);
+        });
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: expect.objectContaining({ completed: true }) },
+          expect.anything()
+        );
+        expectRestartedForSet3();
+        expect(screen.getByText("EJERCICIO 1 DE 1")).toBeTruthy();
+      });
+
+      it("unchecking a set neither starts nor cancels a rest", async () => {
+        const { updateSet } = await restAfterSet1();
+        await act(async () => {
+          jest.advanceTimersByTime(10_000);
+        });
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 1 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s1", patch: { completed: false } },
+          expect.anything()
+        );
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(1);
+        expect(cancelRestNotification).not.toHaveBeenCalled();
+        expect(screen.getByText("1:20")).toBeTruthy();
+      });
+
+      it("unchecking a set starts no rest while idle", async () => {
+        const { updateSet } = await setup();
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: { completed: false } },
+          expect.anything()
+        );
+        expect(scheduleRestNotification).not.toHaveBeenCalled();
+        expect(screen.queryByText("Descanso")).toBeNull();
+      });
+
+      it("checking the last pending set of the workout starts no rest and clears a running one", async () => {
+        const sets = [
+          makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
+          makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
+        ];
+        const { updateSet, finish, view } = await setup({ exercises: [bench(sets)] });
+        showData([bench([done(sets[0]), sets[1]])]);
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
+        await view.rerender(<WorkoutScreen />);
+        expect(screen.getByText("1:30")).toBeTruthy();
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: expect.objectContaining({ completed: true }) },
+          expect.anything()
+        );
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(1);
+        expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+        expect(screen.queryByText("Descanso")).toBeNull();
+        // The check never finishes the workout by itself.
+        expect(finish.mutate).not.toHaveBeenCalled();
+      });
+
+      it("checking the last pending set of the workout while idle starts no rest", async () => {
+        await setup({
+          exercises: [bench([makeSet({ id: "s1", completed: true, reps: 10 }), makeSet({ id: "s2", position: 2 })])],
+        });
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(scheduleRestNotification).not.toHaveBeenCalled();
+        expect(screen.queryByText("Descanso")).toBeNull();
+      });
     });
 
-    it("advances directly to the next exercise on the last set without starting a rest timer", async () => {
+    // S2 amended (L5): the rest also runs between exercises; before, it went straight on without one.
+    it("starts the rest when the last set of an exercise is done, naming the next exercise, and shows it", async () => {
       const firstSets = [
         makeSet({ id: "s1", position: 1, completed: true, reps: 10 }),
         makeSet({ id: "s2", position: 2, completed: false, target_min_reps: 10 }),
@@ -940,7 +1107,165 @@ describe("WorkoutScreen", () => {
       );
       expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
       expect(screen.getByText("Sentadilla")).toBeTruthy();
-      expect(screen.queryByText("Descanso")).toBeNull();
+      expect(scheduleRestNotification).toHaveBeenCalledTimes(1);
+      expect(scheduleRestNotification).toHaveBeenCalledWith(
+        expect.objectContaining({ seconds: 90, subtitle: "Siguiente: Sentadilla · serie 1" })
+      );
+      expect(screen.getByText("Descanso")).toBeTruthy();
+      expect(screen.getByText("1:30")).toBeTruthy();
+      // S2 amended (L6): the button keeps naming what to do (the squat's only set finishes).
+      expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: /Iniciar serie/ })).toBeNull();
+    });
+
+    // S2 amended (L5): changing exercise never cuts a running rest.
+    describe("across exercises", () => {
+      const firstSets = [
+        makeSet({ id: "s1", position: 1, target_min_reps: 10 }),
+        makeSet({ id: "s2", position: 2, target_min_reps: 10 }),
+      ];
+      const squat = makeWorkoutExercise({
+        id: "we-2",
+        gymbro_exercise_id: "ge-2",
+        position: 2,
+        name: "sentadilla",
+        sets: [makeSet({ id: "s3", position: 1, target_min_reps: 8 })],
+      });
+      const afterSet1 = () => [
+        bench([{ ...firstSets[0], reps: 10, completed: true }, firstSets[1]]),
+        squat,
+      ];
+
+      // Set 1 of the bench is done and its rest is running.
+      const restOnBench = async (options: Setup = {}) => {
+        const mutations = await setup({ exercises: [bench(firstSets), squat], ...options });
+        showData(afterSet1());
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente · Serie 1/2  →" }));
+        await mutations.view.rerender(<WorkoutScreen />);
+        expect(screen.getByText("1:30")).toBeTruthy();
+        return mutations;
+      };
+
+      const expectRestKept = (time = "1:30") => {
+        expect(cancelRestNotification).not.toHaveBeenCalled();
+        expect(screen.getByText("Descanso")).toBeTruthy();
+        expect(screen.getByText(time)).toBeTruthy();
+      };
+
+      it("keeps the rest when another exercise is selected", async () => {
+        await restOnBench();
+        await act(async () => {
+          jest.advanceTimersByTime(10_000);
+        });
+
+        await fireEvent.press(screen.getByRole("button", { name: "sentadilla, ejercicio 2 de 2" }));
+
+        expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
+        expectRestKept("1:20");
+        expect(screen.getAllByRole("button", { name: "Terminar" })).toHaveLength(2);
+      });
+
+      it("keeps a ready rest when another exercise is selected", async () => {
+        await restOnBench();
+        await act(async () => {
+          jest.advanceTimersByTime(90_000);
+        });
+        expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+
+        await fireEvent.press(screen.getByRole("button", { name: "sentadilla, ejercicio 2 de 2" }));
+
+        expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
+        expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+      });
+
+      it("keeps the rest when an exercise is added", async () => {
+        const { view, addExercise } = await restOnBench();
+        const row = makeWorkoutExercise({
+          id: "we-new",
+          gymbro_exercise_id: "ge-9",
+          position: 3,
+          name: "remo con barra",
+          sets: [makeSet({ id: "s-new" })],
+        });
+
+        await fireEvent.press(screen.getByRole("button", { name: "Agregar ejercicio" }));
+        showData([...afterSet1(), row]);
+        await act(async () => {
+          fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+        });
+        await view.rerender(<WorkoutScreen />);
+
+        expect(addExercise.mutateAsync).toHaveBeenCalledWith("ge-9");
+        expect(screen.getByText("Remo con barra")).toBeTruthy();
+        expectRestKept();
+      });
+
+      it("keeps the rest when an exercise is added offline", async () => {
+        const { addExercise } = await restOnBench({
+          sync: { isOnline: false, pending: 0, uploading: false },
+        });
+
+        await fireEvent.press(screen.getByRole("button", { name: "Agregar ejercicio" }));
+        await act(async () => {
+          fireEvent.press(screen.getByRole("button", { name: "elegir ge-9" }));
+        });
+
+        expect(addExercise.mutate).toHaveBeenCalledWith("ge-9", expect.anything());
+        expectRestKept();
+      });
+
+      it("moves on with the primary button when the exercise has no set left, starting no rest", async () => {
+        await setup({
+          exercises: [bench(), squat],
+        });
+        // The bench is complete, so the workout opens on the squat; go back to it.
+        await fireEvent.press(screen.getByRole("button", { name: "press banca, ejercicio 1 de 2, completo" }));
+
+        await fireEvent.press(screen.getByRole("button", { name: "Siguiente ejercicio  →" }));
+
+        expect(screen.getByText("EJERCICIO 2 DE 2")).toBeTruthy();
+        expect(scheduleRestNotification).not.toHaveBeenCalled();
+        expect(cancelRestNotification).not.toHaveBeenCalled();
+        expect(screen.queryByText("Descanso")).toBeNull();
+      });
+
+      // S2 amended (L6): the check restarts the rest, naming the next exercise, and stays put.
+      it("restarts the rest naming the next exercise when the last set of an exercise is checked in its row", async () => {
+        const { updateSet } = await restOnBench();
+        await act(async () => {
+          jest.advanceTimersByTime(10_000);
+        });
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(updateSet.mutate).toHaveBeenLastCalledWith(
+          { setId: "s2", patch: expect.objectContaining({ completed: true }) },
+          expect.anything()
+        );
+        expect(cancelRestNotification).toHaveBeenCalledWith("notif-1");
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(2);
+        expect(scheduleRestNotification).toHaveBeenLastCalledWith(
+          expect.objectContaining({ seconds: 90, subtitle: "Siguiente: Sentadilla · serie 1" })
+        );
+        expect(screen.getByText("1:30")).toBeTruthy();
+        expect(screen.getByText("EJERCICIO 1 DE 2")).toBeTruthy();
+      });
+
+      it("restarts a ready rest when a set is checked in its row", async () => {
+        await restOnBench();
+        await act(async () => {
+          jest.advanceTimersByTime(90_000);
+        });
+        expect(screen.getByText("¡Descanso terminado!")).toBeTruthy();
+
+        await fireEvent.press(screen.getByRole("checkbox", { name: "Serie 2 hecha" }));
+
+        expect(screen.queryByText("¡Descanso terminado!")).toBeNull();
+        expect(screen.getByText("Descanso")).toBeTruthy();
+        expect(screen.getByText("1:30")).toBeTruthy();
+        expect(scheduleRestNotification).toHaveBeenCalledTimes(2);
+        expect(screen.getByText("EJERCICIO 1 DE 2")).toBeTruthy();
+      });
     });
 
     it("finishes the workout directly when completing the last set of the last exercise", async () => {
@@ -958,6 +1283,9 @@ describe("WorkoutScreen", () => {
       );
       expect(mockShowDialog).not.toHaveBeenCalled();
       expect(finish.mutate).toHaveBeenCalledWith("w1", expect.anything());
+      // The last exercise ends the workout: no rest after it.
+      expect(scheduleRestNotification).not.toHaveBeenCalled();
+      expect(screen.queryByText("Descanso")).toBeNull();
     });
   });
 });
