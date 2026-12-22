@@ -445,10 +445,14 @@ export const en: Translations = {
     userName: "Username",
     userNamePlaceholder: "your_username",
     userNameHint:
-      "Other gymbros find you by your @username. 3 to 20 lowercase letters, numbers or underscores.",
+      "Other gymbros find you by your @username unless your profile is private. 3 to 20 lowercase letters, numbers or underscores.",
     userNameInvalid:
       "Use 3 to 20 characters: lowercase letters, numbers or underscores",
     userNameTaken: "That username is already taken",
+    privateTitle: "Your profile is private",
+    privateMessage:
+      "Nobody can find you by your @username while your profile is private. Want to change it?",
+    keepPrivate: "Keep private",
     bio: "Bio",
     bioPlaceholder: "Tell other gymbros about yourself",
     save: "Save",
