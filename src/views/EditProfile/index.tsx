@@ -20,6 +20,7 @@ import {
   CHECK_VIOLATION,
   UNIQUE_VIOLATION,
   type Profile,
+  type ProfilePrivacy,
 } from "@/hooks/api/profile/queries";
 import { useTheme } from "@/hooks/use-theme";
 import { useThemedStyles } from "@/hooks/use-themed-styles";
@@ -162,6 +163,29 @@ const EditProfileScreen = () => {
       return;
     }
 
+    // Nobody finds a private profile, not even by its @usuario: choosing one is
+    // the moment to offer opening it.
+    const offerPrivacy =
+      profile?.profile_privacy === "private" &&
+      toSave.userName !== "" &&
+      toSave.userName !== saved?.userName;
+
+    const leave = () => {
+      leaving.current = true;
+      router.back();
+    };
+
+    const changePrivacy = (profile_privacy: ProfilePrivacy) => {
+      update.mutate(
+        { profile_privacy },
+        {
+          onError: () =>
+            toast.show(t("profile.privacySaveError"), { tone: "error" }),
+        }
+      );
+      leave();
+    };
+
     update.mutate(
       {
         first_name: toSave.firstName.trim() || null,
@@ -171,9 +195,30 @@ const EditProfileScreen = () => {
       },
       {
         onSuccess: () => {
-          leaving.current = true;
           toast.show(t("editProfile.saved"));
-          router.back();
+          if (!offerPrivacy) return leave();
+
+          leaving.current = true;
+          dialog.show({
+            title: t("editProfile.privateTitle"),
+            message: t("editProfile.privateMessage"),
+            actions: [
+              {
+                label: t("profile.privacy.gymbros"),
+                onPress: () => changePrivacy("gymbros"),
+              },
+              {
+                label: t("profile.privacy.public"),
+                variant: "secondary",
+                onPress: () => changePrivacy("public"),
+              },
+              {
+                label: t("editProfile.keepPrivate"),
+                variant: "cancel",
+                onPress: leave,
+              },
+            ],
+          });
         },
         onError: (error) => {
           const code = (error as { code?: string }).code;

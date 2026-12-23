@@ -453,10 +453,14 @@ export const es = {
     userName: "Usuario",
     userNamePlaceholder: "tu_usuario",
     userNameHint:
-      "Con tu @usuario te encuentran otros gymbros. De 3 a 20 letras minúsculas, números o guion bajo.",
+      "Con tu @usuario te encuentran otros gymbros si tu perfil no es privado. De 3 a 20 letras minúsculas, números o guion bajo.",
     userNameInvalid:
       "Usa de 3 a 20 caracteres: letras minúsculas, números o guion bajo",
     userNameTaken: "Ese usuario ya está en uso",
+    privateTitle: "Tu perfil es privado",
+    privateMessage:
+      "Nadie puede encontrarte con tu @usuario mientras tu perfil sea privado. ¿Quieres cambiarlo?",
+    keepPrivate: "Dejar privado",
     bio: "Bio",
     bioPlaceholder: "Cuéntale a otros gymbros sobre ti",
     save: "Guardar",
