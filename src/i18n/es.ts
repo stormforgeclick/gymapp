@@ -109,6 +109,8 @@ export const es = {
     startA11y: "Empezar {title}",
     go: "Ir",
     goA11y: "Iniciar {title}",
+    offlineTitle: "Sin conexión",
+    offlineMessage: "Conéctate para ver tus rutinas",
   },
 
   routines: {
@@ -577,6 +579,7 @@ export const es = {
     start: "Iniciar entrenamiento",
     resume: "Continuar entrenamiento",
     startError: "No se pudo iniciar el entrenamiento",
+    startOffline: "Necesitas conexión para empezar un entreno",
     emptyTitle: "Rutina sin ejercicios",
     emptyMessage:
       "{name} no tiene ejercicios. Agrega al menos uno para poder iniciarla.",
