@@ -35,6 +35,7 @@ The user listed five bugs "para arreglar ya". Branch `fix/urgent-bugs`. Copy in 
 | T3 | S5 | worker A (SQL search); verify + native review (item 2) | 647eab1 |
 | T4 | S3 | worker C (offline) | 3fec9c9 |
 | T5 | S4 | parent inline, after T4 (shares i18n) | 7587d80 |
+| T6 | S5 | worker (review advisories L6 in a follow-up migration) | 488603d |
 
 ## Log
 
@@ -49,3 +50,5 @@ Buscar personas por nombre completo no funciona. "Juan Pérez" no encuentra a Ju
 - **L4** (risk): T3 is item 2 (security-definer `search_profiles` gates visibility). Independent verify: S5 met, no leak, rollback byte-identical to baseline; its regression test was added as `supabase/tests/people_search_privacy.sql`. T3 was moved to the last commit so native review covers it alone. Native review lineage `review-d8bb8956bdbc85df` first stopped on a missing `review-risk` model; after the user assigned it, the review closed approved (receipt burned).
 - **L5** (deploy): apply migrations `20261226100000` and `20261226110000` to production; they work without an OTA (client unchanged for search). T1, T4 and T5 need the OTA.
 - **L6** (review advisories, non-blocking, follow-up): R1-001/R3-001 the 2-character minimum is checked before tabs/newlines become spaces, so one letter plus a tab can prefix-match public profiles whose first name is one letter; R3-002 DB tests depend on the default limit of 20 and ambient data; R3-003 decomposed (NFD) accents are not folded.
+- **L7** (user, verbatim): "arregla y abres prs". Fix the L6 advisories (T6) and open the PRs.
+- **L8** (evidence): T6 RED→GREEN, rollback RED again, `npm run test:db` 50/50. Native review `review-2517f72e33dc71d0` approved. Non-blocking follow-ups: R3-001 the 50 cap is also the function's hard cap, so the DB tests can still be paged out by 50+ ambient matches; R3-002 an exact Gymbros @usuario followed by a pasted tab/newline now matches (still exact, untested).
