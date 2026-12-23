@@ -10,7 +10,7 @@ create or replace function pg_temp.people(p_uid uuid, p_query text, p_ids uuid[]
 returns text language sql as $$
   select coalesce(pg_temp.scalar_as(p_uid, format(
     $q$select string_agg(t.user_name, ',' order by t.ord)
-         from public.search_profiles(%L) with ordinality
+         from public.search_profiles(%L, 50) with ordinality
               as t(id, user_name, first_name, last_name, avatar_url, relation, ord)
         where t.id = any(%L::uuid[])$q$,
     p_query, p_ids)), '');
