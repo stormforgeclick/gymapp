@@ -303,6 +303,26 @@ describe("WorkoutDetailScreen", () => {
     expect(screen.getByLabelText("Series: 3")).toBeTruthy();
   });
 
+  // "Uno dice 1,268 min y sus series ocuparon 35."
+  it("times the workout up to its last set, not up to when it was finished", async () => {
+    const checkedAt = (id: string, minute: number) =>
+      makeSet({ id, weight: 70, reps: 8, completed: true, completed_at: at(20, 9, minute) });
+    await setup({
+      // Finished 1,268 minutes after it started; its sets took 35.
+      workout: { ...finishedWorkout, started_at: at(20, 9), finished_at: at(21, 6, 8) },
+      logged: [
+        makeWorkoutExercise({
+          id: "we-1",
+          gymbro_exercise_id: "bench",
+          name: "press banca",
+          sets: [checkedAt("s1", 3), checkedAt("s2", 35), checkedAt("s3", 20), makeSet({ id: "s4" })],
+        }),
+      ],
+    });
+
+    expect(screen.getByLabelText("Duración: 35 min")).toBeTruthy();
+  });
+
   it("compares the workout with the one before of the routine, and lists its records", async () => {
     await setup();
 

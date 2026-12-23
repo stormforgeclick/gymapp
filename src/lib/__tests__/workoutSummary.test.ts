@@ -25,7 +25,13 @@ const row = (
   });
 
 const workout = (
-  overrides: Partial<{ id: string; routine_id: string | null; started_at: string; finished_at: string }> = {}
+  overrides: Partial<{
+    id: string;
+    routine_id: string | null;
+    started_at: string;
+    finished_at: string;
+    completed_times: (string | null)[];
+  }> = {}
 ) => ({
   id: "w3",
   routine_id: "r1",
@@ -43,6 +49,67 @@ describe("summarizeWorkout", () => {
       summarizeWorkout([], workout({ finished_at: new Date(Date.parse(day(20, 9, 0)) + 90_000).toISOString() }))
         .durationMinutes
     ).toBe(2);
+  });
+
+  // "Cuenta hasta que tocas "Terminar", no hasta tu última serie."
+  it("ends at the last set checked in the workout, not when it was finished", () => {
+    const summary = summarizeWorkout(
+      [
+        // The same list of the whole workout on every row; the earlier workout does not count.
+        makeProgressSession({
+          workout_id: "w3",
+          gymbro_exercise_id: "bench",
+          checked_times: [day(20, 9, 10), day(20, 9, 35)],
+        }),
+        makeProgressSession({
+          workout_id: "w1",
+          gymbro_exercise_id: "bench",
+          checked_times: [day(20, 11, 0)],
+        }),
+      ],
+      workout({ started_at: day(20, 9, 0), finished_at: day(21, 6, 8) })
+    );
+
+    expect(summary.durationMinutes).toBe(35);
+  });
+
+  it("uses the times of the sets done when the rows have no list of checked sets", () => {
+    const summary = summarizeWorkout(
+      [
+        makeProgressSession({
+          workout_id: "w3",
+          sets: [
+            { weight: 60, reps: 10, completed_at: day(20, 9, 10) },
+            { weight: 60, reps: 10, completed_at: day(20, 9, 35) },
+          ],
+        }),
+      ],
+      workout({ started_at: day(20, 9, 0), finished_at: day(21, 6, 8) })
+    );
+
+    expect(summary.durationMinutes).toBe(35);
+  });
+
+  it("ends at the last of the times it is given for the workout's sets", () => {
+    const summary = summarizeWorkout(
+      [],
+      workout({
+        started_at: day(20, 9, 0),
+        finished_at: day(21, 6, 8),
+        completed_times: [day(20, 9, 35), null, day(20, 9, 10)],
+      })
+    );
+
+    expect(summary.durationMinutes).toBe(35);
+  });
+
+  it("ends when the workout was finished when no set has a time", () => {
+    const summary = summarizeWorkout(
+      [makeProgressSession({ workout_id: "w3", sets: [set(60, 10)] })],
+      workout({ started_at: day(20, 9, 0), finished_at: day(20, 9, 52), completed_times: [null] })
+    );
+
+    expect(summary.durationMinutes).toBe(52);
   });
 
   it("adds weight × reps of this workout's sets, leaving out the sets without weight", () => {

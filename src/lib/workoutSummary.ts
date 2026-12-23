@@ -1,5 +1,6 @@
 import type { ProgressSession, ProgressSet } from "@/hooks/api/progress/queries";
 import { exerciseHistory, groupSessions, isBodyweight, personalRecords } from "@/lib/progress";
+import { durationMinutes } from "@/lib/workoutHistory";
 
 /**
  * The summary shown after finishing a workout, computed from the same rows as
@@ -12,6 +13,11 @@ export type SummaryWorkout = {
   routine_id: string | null;
   started_at: string;
   finished_at: string;
+  /**
+   * When each set of the workout was checked, for its duration. Left out, the
+   * times come from its rows (`checked_times`, or the times of its sets).
+   */
+  completed_times?: readonly (string | null | undefined)[];
 };
 
 export type ExerciseSummary = {
@@ -40,10 +46,14 @@ export type WorkoutSummary = {
   previous: { volumeDelta: number; setsDelta: number } | null;
 };
 
-const MINUTE_MS = 60 * 1000;
-
 const loadedVolume = (sets: ProgressSet[]) =>
   sets.reduce((sum, set) => (set.weight !== null && set.weight > 0 ? sum + set.weight * set.reps : sum), 0);
+
+/** When the sets of the rows of one workout were checked: the list of the whole workout, or the times of its sets. */
+function checkedTimes(rows: ProgressSession[]) {
+  const checked = rows.find((row) => row.checked_times)?.checked_times;
+  return checked ?? rows.flatMap((row) => row.sets.map((set) => set.completed_at));
+}
 
 /** Volume and sets of the rows of one workout. */
 function totals(rows: ProgressSession[]) {
@@ -107,7 +117,11 @@ export function summarizeWorkout(sessions: ProgressSession[], workout: SummaryWo
   const exercises = groupSessions(own).map((session) => summarizeExercise(sessions, session, recordKeys));
 
   return {
-    durationMinutes: Math.round((Date.parse(workout.finished_at) - Date.parse(workout.started_at)) / MINUTE_MS),
+    durationMinutes: durationMinutes(
+      workout.started_at,
+      workout.finished_at,
+      workout.completed_times ?? checkedTimes(own)
+    ),
     volume: ownTotals.volume,
     sets: ownTotals.sets,
     exercises,
